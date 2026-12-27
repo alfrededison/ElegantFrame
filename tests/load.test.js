@@ -191,6 +191,30 @@ test('load: with "return to this screen" off the app is named all the same, and 
   assert.deepEqual(s.launched, []);
 });
 
+test('load: a TV that is slow to open an app: the wait belongs to that app, though its name comes later', () => {
+  for (const free of [false, true]) {
+    const s = start(), what = free ? 'left alone' : 'watched';
+    s.now.cpu = 10;
+    s.pass(60);
+    s.show('Netflix', free);
+    Object.assign(s.now, { cpu: 100, mute: true });
+    s.pass(40, 20);                                  // nothing gets a turn, and then no answer
+    assert.equal(s.load().cpuPeak.app, null, what + ': no name yet');
+    s.now.mute = false;
+    s.pass(15);
+    assert.equal(s.load().cpuPeak.app, 'Netflix', what);
+    assert.ok(s.load().cpuPeak.percent >= 90, what);
+  }
+
+  // An app that never came up is nobody.
+  const s = start();
+  s.now.cpu = 90;
+  s.show('Netflix', true);
+  s.now.front = 'Zalo';
+  s.pass(180);
+  assert.deepEqual([s.load().cpuPeak.percent, s.load().cpuPeak.app], [90, null]);
+});
+
 test('load: a clock that is set back does not stop the measuring, nor leave minutes in the future', () => {
   const s = start();
   s.now.cpu = 90;

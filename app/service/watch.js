@@ -752,9 +752,9 @@ function clean() {
 // after the fact. Not the load average, which stays high on a Samsung TV that has nothing to do.
 
 var LOAD_MS = t(5000), LOAD_MINUTES = 60, loadAt = 0, cpuLast = null, cpuNow = null, ramNow = null;
-var minutes = [];         // [{at, apps: [name | ''], cpu: [%], ram: [%]}], a value for every 5 s, oldest first
+var minutes = [];         // [{at, apps: [watched | opened | null], cpu: [%], ram: [%]}], a value for every 5 s, oldest first
 var PEAK_READS = 6;       // a minute with fewer is no peak: opening any app keeps the processor busy for a moment
-var opened = null;        // {ids, name, seenAt}: the app opened with 'stop'. Not watched, only asked for its name (askOpened)
+var opened = null;        // {ids, name, seenAt, left}: the app opened with 'stop'. Not watched, only asked for its name (askOpened)
 var procTold = {};
 
 /** Why a number is missing, said once for each file. */
@@ -806,9 +806,9 @@ function askOpened() {
   if (!o || watched) return;
   appState(o.ids, function (s, unknown) {
     if (opened !== o || !s && !unknown) return;   // a TV too busy to answer: the app is taken to be where it was
-    o.name = s && s.visible ? s.name : '';
-    if (s && s.visible) o.seenAt = Date.now();
-    else if (Math.abs(Date.now() - o.seenAt) > MINUTE) opened = null;   // left: no more questions
+    o.left = !!o.name && !(s && s.visible);        // (without a name yet: it is still starting)
+    if (s && s.visible) { o.name = s.name; o.seenAt = Date.now(); }
+    else if (Math.abs(Date.now() - o.seenAt) > MINUTE) opened = null;   // no more questions
   });
 }
 
@@ -826,9 +826,11 @@ function measure() {
   minutes = minutes.filter(function (m) { return m.at <= now && now - m.at <= LOAD_MINUTES * MINUTE; });
   var minute = minutes[minutes.length - 1];
   if (!minute || now - minute.at >= MINUTE) minutes.push(minute = { at: now, apps: [], cpu: [], ram: [] });
-  var front = watched || opened;
+  // The app itself and not its name, which the TV tells only once the app is on screen: a TV that is slow to open an app
+  // is slow because of it.
+  var front = watched || (opened && !opened.left ? opened : null);
   while (times--) {
-    minute.apps.push((front && front.name) || '');
+    minute.apps.push(front);
     if (cpuNow !== null) minute.cpu.push(cpuNow);
     if (ramNow) minute.ram.push(ramNow.percent);
   }
@@ -836,11 +838,11 @@ function measure() {
 }
 
 /** The app that was in front at most of the reads; null when at most of them there was none the service knew. */
-function mostSeen(names) {
+function mostSeen(apps) {
   var count = {}, best = '';
   count['app '] = 0;
-  names.forEach(function (name) {
-    var key = 'app ' + name;
+  apps.forEach(function (app) {
+    var name = (app && app.name) || '', key = 'app ' + name;
     count[key] = (count[key] || 0) + 1;
     if (count[key] > count['app ' + best]) best = name;
   });

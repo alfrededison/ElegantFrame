@@ -234,7 +234,8 @@ describe('watch service', SIDE_BY_SIDE, () => {
   it('processor and memory: read from /proc, with the app that was in front; no app is named without the PIN', async (t) => {
     const { set, run } = await setup(t, { frame: false }, { speed: 20, proc: fakeProc(t, { cpu: 90, free: 200 }) });
     await open(set, run);
-    await until(async () => (await run.status()).load.cpuPeak, 'half a minute of reads');
+    // Named, not only there: a computer that is slow to start all these tests has a wait before the app was opened, too.
+    await until(async () => { const p = (await run.status()).load.cpuPeak; return p && p.app; }, 'half a minute of reads, most of them with the app');
     const { load } = await run.status();
     assert.equal(load.cpu, 90);
     assert.deepEqual(load.ram, { percent: 90, usedMb: 1800, totalMb: 2000 });
