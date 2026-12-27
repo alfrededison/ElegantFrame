@@ -1,0 +1,25 @@
+name: Kiểm tra
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test
+        run: node --test tests/*.test.js
+      - name: Kiểm tra JS/CSS cho TV
+        run: python3 tools/tvdev.py check

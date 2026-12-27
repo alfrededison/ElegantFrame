@@ -176,3 +176,7 @@ file đó.
 ```bash
 node -e "require('./tools/walk.js').findPlaywright().chromium.launch().then(async b=>{const p=await b.newPage({viewport:{width:512,height:423}});await p.goto('file://'+require('path').resolve('tools/icon/icon.svg'));await p.screenshot({path:'app/icon-home.png'});await b.close()})"
 ```
+
+**Phát hành.** Sửa `version` trong `app/config.xml` rồi đẩy tag `v<phiên bản>` trùng với nó.
+[release.yml](../.github/workflows/release.yml) chạy test, đóng gói và gắn các file vào GitHub Release; tag lệch phiên
+bản thì dừng ngay.

@@ -248,3 +248,26 @@ test('preview serves app/ and refuses to proxy a host that is not on its list', 
   assert.equal((await get(port, '/proxy?u=' + encodeURIComponent('https://example.com/'))).code, 403);
   assert.equal((await get(port, '/proxy?u=' + encodeURIComponent('http://127.0.0.1:' + port + '/index.html'))).code, 403);
 });
+
+test('release: a tag that is not the version in app/config.xml stops the workflow before anything is packed', () => {
+  const yml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
+  const steps = yml.split(/\n {6}- /).slice(1);
+  const names = steps.map((s) => (/^name: (.*)/.exec(s) || /^uses: (.*)/.exec(s))[1]);
+  const guard = names.findIndex((n) => /^Tag khớp phiên bản/.test(n));
+  assert.notEqual(guard, -1, names.join(' | '));
+  assert.ok(guard < names.findIndex((n) => /^Đóng gói bản chưa ký/.test(n)), 'the check comes before packing');
+  assert.match(steps[guard], /if: startsWith\(github\.ref, 'refs\/tags\/'\)/);   // a run by hand has no tag to compare
+  // The step's own script, run as GitHub would: with the right tag, with another, with a tag that has no "v".
+  const script = steps[guard].split('run: |\n')[1].split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+  const version = /<widget[^>]*\sversion="([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, 'app', 'config.xml'), 'utf8'))[1];
+  const run = (tag) => spawnSync('bash', ['-e', '-c', script], { cwd: ROOT, encoding: 'utf8',
+    env: Object.assign({}, process.env, { GITHUB_REF_NAME: tag, PYTHONDONTWRITEBYTECODE: '1' }) });
+  assert.equal(run('v' + version).status, 0, run('v' + version).stderr);
+  assert.equal(run(version).status, 0);
+  const wrong = run('v9.9.9');
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stdout, /::error::Tag v9\.9\.9 .*phiên bản /);
+  // Which of the two files is for whom is said on the release itself.
+  assert.match(yml, /KHÔNG có chữ `-signed`/);
+  assert.match(yml, /WITHOUT `-signed`/);
+});
