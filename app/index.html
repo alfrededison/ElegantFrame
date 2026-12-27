@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, height=1080">
+  <title>ElegantFrame</title>
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/home.css">
+  <link rel="stylesheet" href="css/calendar.css">
+  <link rel="stylesheet" href="css/weather.css">
+  <link rel="stylesheet" href="css/drawer.css">
+  <link rel="stylesheet" href="css/sheets.css">
+  <link rel="stylesheet" href="css/gallery.css">
+</head>
+<body>
+  <!-- Wallpaper: the photo with its darkening painted in (wall.js), under everything. -->
+  <!-- A 64×36 copy of the last wallpaper, painted on the very first frame while the full photo is read. -->
+  <div id="wallPre"></div>
+  <script>(function () { try {
+    var read = function (key) { try { return JSON.parse(localStorage.getItem('elegantframe.' + key)); } catch (e) { return null; } };
+    var t = read('wallThumb'), st = read('settings') || {};
+    if (t && st.wallpaper !== 'black') document.getElementById('wallPre').style.backgroundImage = 'url(' + t + ')';
+  } catch (e) {} })();</script>
+  <canvas id="wallA" class="wall" width="1920" height="1080"></canvas>
+  <canvas id="wallB" class="wall" width="1920" height="1080"></canvas>
+
+  <!-- Three screens side by side: Lịch · Trang chủ · Thời tiết. The strip slides; the current page has class "on". -->
+  <div id="track">
+    <!-- Lịch vạn niên (calendar.js builds it here). -->
+    <section id="pageCal" class="page"></section>
+
+    <section id="pageHome" class="page on">
+      <!-- Top left: clock, date, lunar date, then the three nearest events. -->
+      <div id="hmLeft">
+        <div id="clock"></div>
+        <div id="dateLine"></div>
+        <div id="lunarLine"></div>
+        <ol id="timeline"></ol>
+      </div>
+
+      <!-- Top right: the weather now, the air quality card. -->
+      <div id="hmRight">
+        <div id="wxNow"></div>
+        <div id="aqiCard"></div>
+      </div>
+
+      <!-- Hint that Down opens the drawer with every app. -->
+      <div id="edgeD"></div>
+
+      <!-- One row of app icons (launcher.js). -->
+      <div id="dock"></div>
+    </section>
+
+    <!-- Thời tiết (weatherpage.js builds it here). -->
+    <section id="pageWx" class="page"></section>
+  </div>
+
+  <!-- Which screen is showing; on Trang chủ only. -->
+  <nav id="tabs"><div class="tab" data-page="cal" data-t>Lịch</div><div class="tab on" data-page="home" data-t>Trang chủ</div><div class="tab" data-page="wx" data-t>Thời tiết</div></nav>
+
+  <!-- Tất cả ứng dụng + Nguồn vào: slides up from the bottom (launcher.js). -->
+  <div id="drawer"></div>
+
+  <!-- The settings sheet: the groups, and beside them the rows of the one the remote is on (settings.js). -->
+  <div id="settings" class="hidden">
+    <div class="sheetSide">
+      <div class="sheetHead" data-t>Cài đặt</div>
+      <div id="settingsGroups"></div>
+    </div>
+    <div id="settingsPane">
+      <div class="sheetHead"><span id="settingsBack">‹</span><span id="settingsTitle"></span></div>
+      <div id="settingsList"></div>
+    </div>
+  </div>
+
+  <!-- Cài đặt bằng điện thoại / máy tính: QR, link and PIN for the page the background service serves. -->
+  <div id="setupPanel" class="hidden">
+    <div class="spHead" data-t>Cài đặt bằng điện thoại / máy tính</div>
+    <div class="spBody">
+      <canvas id="spQr" width="360" height="360"></canvas>
+      <div class="spText">
+        <p data-t>Dùng điện thoại hoặc laptop <b>cùng Wi-Fi</b> với TV: quét mã QR, hoặc mở trình duyệt và gõ</p>
+        <div class="spUrl" id="spUrl"></div>
+        <p data-t>rồi nhập mã PIN</p>
+        <div class="spPin" id="spPin"></div>
+        <p class="spGot" id="spGot"></p>
+      </div>
+    </div>
+    <div class="spHint" data-t>Back để đóng · TV tự cập nhật khi nhận được</div>
+  </div>
+
+  <!-- Thư viện hình nền: pick a photo for now, or keep it. -->
+  <div id="gallery" class="hidden">
+    <div class="glHead" data-t>Chọn hình nền</div><div class="glSub"></div>
+    <div class="glViewport"><div id="glGrid"></div></div>
+    <div id="glMenu" class="hidden"></div>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <script>performance.mark('scripts');</script>
+  <script src="config.js"></script>
+  <script src="js/i18n-en.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/apps.js"></script>
+  <script src="js/lunar.js"></script>
+  <script src="js/events.js"></script>
+  <script src="js/platform.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/imgcache.js"></script>
+  <script src="js/backdrop.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/almanac.js"></script>
+  <script src="js/history.js"></script>
+  <script src="js/calendar.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/wall.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/launcher.js"></script>
+  <script src="js/weatherpage.js"></script>
+  <script>performance.mark('home');</script>
+  <script src="js/home.js"></script>
+  <script>performance.mark('ready');</script>
+</body>
+</html>

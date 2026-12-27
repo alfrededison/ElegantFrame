@@ -1,0 +1,101 @@
+# ElegantFrame
+
+A home screen for Samsung The Frame TVs: the clock, a lunar calendar, the weather and your apps on a beautiful wallpaper.
+
+**[Installing](#installing)** · **[Quick start](#quick-start)** · **[Tiếng Việt](README.md)**
+
+![Home: clock, lunar date, coming events, weather and the app row](docs/screens/home-en.jpg)
+
+## Three pages side by side
+
+*Calendar* on the left, *Home* in the middle, *Weather* on the right.
+
+**Calendar** shows lunar dates, solar terms, auspicious hours, Vietnamese holidays, family birthdays and this day in history.
+
+![Month calendar with lunar dates, holidays and this day in history](docs/screens/calendar-en.jpg)
+
+**Weather** shows the next 24 hours, the next 7 days, and air quality with advice.
+
+![Weather and air quality](docs/screens/weather-en.jpg)
+
+## Every app in one place
+
+Press Down on Home for all the apps on the TV, along with live TV and the HDMI inputs.
+
+![All apps and Sources](docs/screens/drawer.jpg)
+
+| | |
+|---|---|
+| ![Choosing apps for Home](docs/screens/pick.jpg) Choose up to 7 apps for Home | ![Arranging Home](docs/screens/arrange-held.jpg) Pick one up, move it, put it down |
+| ![Day view](docs/screens/day-detail.jpg) A closer look at one day, with all of its history | ![Choosing a wallpaper](docs/screens/gallery.jpg) Wallpapers: Bing's daily photo or your family photos |
+| ![Black background](docs/screens/home-black.jpg) Or plain black, for a quiet room | ![Settings](docs/screens/settings-en.jpg) Everything can be changed on the TV |
+
+*Taken from the preview on a computer, with sample data. Some are in Vietnamese; the app itself is fully available in
+English. More in [docs/screens](docs/screens/).*
+
+## Quick start
+
+| Key | On Home |
+|---|---|
+| Left / Right, OK | choose and open an app; hold OK to rearrange the row |
+| Down | open *All apps* and *Sources* |
+| Up, then Left / Right | go to *Calendar* or *Weather*; Back returns |
+| *Settings* tile, last in the row | wallpaper, weather location, language… |
+
+The colour keys are shortcuts, labelled on the screen. In *All apps*:
+🔴 choose apps for Home · 🟡 arrange Home · 🟢 change the sorting · 🔵 jump to *Sources*.
+
+**Setting up from a phone.** Open *Settings → Phone or computer*, scan the QR code with a phone on the same
+Wi-Fi, and enter the PIN shown on the TV. You can then set the city and birthdays, send family photos, and
+back up or restore the configuration as one file.
+
+![QR code and PIN for setting up from a phone](docs/screens/setup.jpg)
+
+**On The Frame.** The home screen is written to come up when you turn the TV on or leave an app, and to stay out of the
+way of Art Mode: unless it is sure Art Mode is off, it does not open. Details are in the
+[technical notes](docs/ky-thuat.md#the-frame-và-art-mode) (in Vietnamese).
+
+## Installing
+
+Install it with **[Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung)**, a free tool for computers and phones.
+You need a Samsung TV from 2020 (Tizen 5.5) or later.
+
+1. Download `ElegantFrame-<version>.wgt`, the one **without** `-signed`, from the
+   [releases page](https://github.com/alfrededison/ElegantFrame/releases).
+2. Follow the [Apps2Samsung guide](https://github.com/Apps2Samsung/Apps2Samsung#how-it-works) to turn on Developer Mode
+   and connect to the TV.
+3. In Apps2Samsung, choose to install from a file, then pick the file you downloaded.
+4. On the TV, open *Apps → ElegantFrame*.
+
+Update the same way: installing a new version over the old one keeps your settings and photos.
+
+Tested on **The Frame 2022**. If you have another model, please report how it went in
+[Issues](https://github.com/alfrededison/ElegantFrame/issues).
+
+To change the code, build a package or debug: [docs/ky-thuat.md](docs/ky-thuat.md) (in Vietnamese).
+
+## Credits
+
+**Inspired by**
+
+- [Nhà Mình](https://github.com/meocong/prj-tv-samsung) (MIT, © 2026 Nguyễn Trọng Hoàng Việt), includes code from it
+- [AeroTizen](https://github.com/helalaou/AeroTizen) (MIT, © 2026 Hamza El Alaoui), includes code from it
+- [Haven](https://github.com/natureglass/haven-tizen-ha) (MIT, © 2026 natureglass): the layout of the Weather page
+- [couch-tv](https://github.com/Seagey/couch-tv) (MIT, © 2026 Seagey)
+
+**Data and components**
+
+- Weather and air quality: [Open-Meteo](https://open-meteo.com) (CC BY 4.0)
+- On this day: Wikipedia (CC BY-SA 4.0), some items translated with Google Translate
+- Wallpapers: Bing's photo of the day, © the photographers
+- Lunar calendar: algorithm by Hồ Ngọc Đức
+- QR code: library by Kazuhiko Arase (MIT)
+- Fonts: Be Vietnam Pro, Bricolage Grotesque (SIL OFL 1.1)
+- Installation: [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung)
+
+App names and icons are trademarks of their owners and are not covered by this project's MIT licence. ElegantFrame is an
+independent project, not affiliated with Samsung or any company whose app appears here. Full list: [NOTICE](NOTICE).
+
+## Licence
+
+[MIT](LICENSE)

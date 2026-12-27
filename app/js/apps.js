@@ -1,0 +1,187 @@
+// Sinh bởi tools/sync_apps.py: các app trong mục Ứng dụng của TV, nhiều lượt mở nhất trước.
+window.TV_APPS = [
+  {
+    "id": "9Ur5IzDKqV.TizenYouTube",
+    "storeId": "111299001912",
+    "title": "YouTube",
+    "uses": 2331,
+    "icon": "icons/111299001912.jpg"
+  },
+  {
+    "id": "org.tizen.netflix-app",
+    "storeId": "3201907018807",
+    "title": "Netflix",
+    "uses": 1341,
+    "icon": "icons/3201907018807.jpg"
+  },
+  {
+    "id": "org.tizen.primevideo",
+    "storeId": "3201910019365",
+    "title": "Prime Video",
+    "uses": 429,
+    "icon": "icons/3201910019365.jpg"
+  },
+  {
+    "id": "org.tizen.browser",
+    "storeId": "3201907018784",
+    "title": "Internet",
+    "uses": 416,
+    "icon": "icons/3201907018784.jpg"
+  },
+  {
+    "id": "7wiJRozgP7.VieOn",
+    "storeId": "3201812017388",
+    "title": "VieON",
+    "uses": 234,
+    "icon": "icons/3201812017388.jpg"
+  },
+  {
+    "id": "ZTpEFWgfa9.FPTPlay",
+    "storeId": "3201707014491",
+    "title": "FPT Play",
+    "uses": 115,
+    "icon": "icons/3201707014491.jpg"
+  },
+  {
+    "id": "com.samsung.tv.iot-dashboard",
+    "storeId": "3201910019378",
+    "title": "SmartThings",
+    "uses": 79,
+    "icon": "icons/3201910019378.jpg"
+  },
+  {
+    "id": "HJCS8hkoCO.TV360",
+    "storeId": "3202012022488",
+    "title": "TV360",
+    "uses": 45,
+    "icon": "icons/3202012022488.jpg"
+  },
+  {
+    "id": "OxWOiJOOyr.vtv",
+    "storeId": "3202306031471",
+    "title": "VTVgo",
+    "uses": 27,
+    "icon": "icons/3202306031471.jpg"
+  },
+  {
+    "id": "OxWOiJOOyR.vtv",
+    "storeId": "3202106023989",
+    "title": "VTVGo",
+    "uses": 22,
+    "icon": "icons/3202106023989.jpg"
+  },
+  {
+    "id": "com.samsung.tv.aria-video",
+    "storeId": "3201807016597",
+    "title": "Apple TV",
+    "uses": 19,
+    "icon": "icons/3201807016597.jpg"
+  },
+  {
+    "id": "Ylu4JbIR92.Fimplus",
+    "storeId": "3201604008808",
+    "title": "Galaxy Play",
+    "uses": 14,
+    "icon": "icons/3201604008808.jpg"
+  },
+  {
+    "id": "4ovn894vo9.Facebook",
+    "storeId": "11091000000",
+    "title": "Facebook Watch",
+    "uses": 9,
+    "icon": "icons/11091000000.jpg"
+  },
+  {
+    "id": "8gaDu51VDF.VTVGiaiTri",
+    "storeId": "3201910019453",
+    "title": "VTV Giải Trí",
+    "uses": 9,
+    "icon": "icons/3201910019453.jpg"
+  },
+  {
+    "id": "PP2MTMRMs9.MyTV",
+    "storeId": "3201810017174",
+    "title": "MyTV",
+    "uses": 7,
+    "icon": "icons/3201810017174.jpg"
+  },
+  {
+    "id": "com.samsung.tv.gallery",
+    "storeId": "3201710015037",
+    "title": "Gallery",
+    "uses": 6,
+    "icon": "icons/3201710015037.jpg"
+  },
+  {
+    "id": "VSfj7TFNZ5.VTVcabON",
+    "storeId": "3201905018380",
+    "title": "VTVcab ON",
+    "uses": 6,
+    "icon": "icons/3201905018380.jpg"
+  },
+  {
+    "id": "cYfesFGDZE.PuppyRescue",
+    "storeId": "3202205027599",
+    "title": "Puppy Rescue",
+    "uses": 2
+  },
+  {
+    "id": "M4UT1lus28.jumpoon",
+    "storeId": "3201903018099",
+    "title": "Jumpoon",
+    "uses": 2
+  },
+  {
+    "id": "M4UT1lus28.tarmacRace",
+    "storeId": "3201803015859",
+    "title": "Tarmac Race",
+    "uses": 2
+  },
+  {
+    "id": "kdSsm4KCMz.vstv",
+    "storeId": "3202201026334",
+    "title": "K+",
+    "uses": 2
+  },
+  {
+    "id": "xvvl3S1TT1.TizenTubeStandalone",
+    "storeId": "xvvl3S1TT1.TizenTubeStandalone",
+    "title": "TizenTube",
+    "uses": 2,
+    "icon": "icons/xvvl3S1TT1.TizenTubeStandalone.jpg"
+  },
+  {
+    "id": "xvvl3S1bvH.TizenBrewStandalone",
+    "storeId": "xvvl3S1bvH.TizenBrewStandalone",
+    "title": "TizenBrew",
+    "uses": 2,
+    "icon": "icons/xvvl3S1bvH.TizenBrewStandalone.jpg"
+  },
+  {
+    "id": "org.tizen.apple.apple-music",
+    "storeId": "3201908019041",
+    "title": "Apple Music",
+    "uses": 0,
+    "icon": "icons/3201908019041.jpg"
+  },
+  {
+    "id": "rJeHak5zRg.Spotify",
+    "storeId": "3201606009684",
+    "title": "Spotify",
+    "uses": 0,
+    "icon": "icons/3201606009684.jpg"
+  },
+  {
+    "id": "ndQUdtLLMm.ZingMp3",
+    "storeId": "3201909019293",
+    "title": "Zing MP3",
+    "uses": 0,
+    "icon": "icons/3201909019293.jpg"
+  },
+  {
+    "id": "GzL3Txmz15.PinkPanther",
+    "storeId": "3202301029651",
+    "title": "Pink Panther Time Traveler",
+    "uses": 0
+  }
+];

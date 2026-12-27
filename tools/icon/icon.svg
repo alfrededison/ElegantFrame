@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="423" viewBox="0 0 512 423">
+  <!-- ElegantFrame: an ivory picture frame on ink, a gold inner line, a dusk landscape of flat shapes.
+       Ink, ivory and gold are the app's tokens. No text, no gradients,
+       nothing thinner than 8px, so it still reads on a 120px Smart Hub tile. -->
+  <defs>
+    <clipPath id="picture"><rect x="100" y="110" width="312" height="203"/></clipPath>
+  </defs>
+  <rect width="512" height="423" fill="#0F0B08"/>
+  <rect x="56" y="66" width="400" height="291" rx="14" fill="#F7F0E4"/>
+  <rect x="92" y="102" width="328" height="219" fill="#F2CF63"/>
+  <g clip-path="url(#picture)">
+    <rect x="100" y="110" width="312" height="203" fill="#38294E"/>
+    <circle cx="300" cy="240" r="84" fill="#DB734D"/>
+    <circle cx="300" cy="240" r="44" fill="#F2CF63"/>
+    <path d="M100 252 C150 214 206 214 262 240 C316 264 366 250 412 222 V313 H100 Z" fill="#7A4A6E"/>
+    <path d="M100 290 C160 262 214 300 280 284 C334 270 372 262 412 276 V313 H100 Z" fill="#1D1528"/>
+  </g>
+</svg>

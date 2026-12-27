@@ -1,0 +1,419 @@
+/*
+ * What a household sets from a phone: city, birthdays, family photos; and the backup file of the whole
+ * configuration (everything but the photos), which the phone downloads and sends back.
+ *
+ * The phone's page → the watch service (kept in memory) → sync() fetches and stores it here: city and birthdays in
+ * localStorage (elegantframe.profile), photos in IndexedDB (elegantframe-photos, addressed as "idb:<id>"). It is
+ * then laid over CONFIG. The service drops nothing until it is told "stored" (ack).
+ *
+ * Everything is checked when it arrives and again when it is read back: a place is {name, latitude, longitude}, a
+ * birthday {name, day, month, lunar}; anything else is left out.
+ */
+(function (root) {
+  'use strict';
+
+  var C = root.CONFIG, KEY = 'profile', SERVICE = 'http://127.0.0.1:8702';
+  var store = root.Platform && Platform.store;
+  var NAME_MAX = 60, PERSON_MAX = 40, BIRTHDAYS_MAX = 30;
+  var TEXT_MAX = 500, HOME_MAX = 7;
+  var RELOAD_MS = 2000;  // after a restore: long enough to read what the screen says about it
+  var PHOTOS_MAX = 60;   // phone photos kept on the TV; past that the oldest make room
+
+  // ---- only what the screens can show is kept --------------------------------------------------
+
+  function text(v, max) { return typeof v === 'string' ? v.trim().slice(0, max).trim() : ''; }
+
+  function whole(v, low, high) { return typeof v === 'number' && Math.floor(v) === v && v >= low && v <= high; }
+
+  /** {name, latitude, longitude, timezone}, or null when it is not a place on the map. */
+  function cleanLocation(l) {
+    if (!l || typeof l !== 'object') return null;
+    var name = text(l.name, NAME_MAX), lat = l.latitude, lon = l.longitude;
+    if (!name || typeof lat !== 'number' || typeof lon !== 'number') return null;
+    if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return null;   // NaN fails here too
+    var zone = typeof l.timezone === 'string' && /^[A-Za-z0-9_+\-\/]{1,64}$/.test(l.timezone) ? l.timezone : 'auto';
+    return { name: name, latitude: lat, longitude: lon, timezone: zone };
+  }
+
+  /** The entries that are a birthday, as new objects with those four fields only; at most BIRTHDAYS_MAX. */
+  function cleanBirthdays(list) {
+    var out = [];
+    if (!Array.isArray(list)) return out;
+    for (var i = 0; i < list.length && out.length < BIRTHDAYS_MAX; i++) {
+      var b = list[i], name = b && typeof b === 'object' ? text(b.name, PERSON_MAX) : '';
+      if (name && whole(b.day, 1, 31) && whole(b.month, 1, 12)) {
+        out.push({ name: name, day: b.day, month: b.month, lunar: b.lunar === true });
+      }
+    }
+    return out;
+  }
+
+  /** The stored profile, read back: a TV that once kept a malformed entry must not stay broken by it. */
+  function cleanProfile(raw) {
+    var out = { photos: [] };
+    if (!raw || typeof raw !== 'object') return out;
+    if (Array.isArray(raw.photos)) out.photos = raw.photos.filter(function (id) { return typeof id === 'string' && id !== ''; });
+    if (cleanLocation(raw.location)) out.location = cleanLocation(raw.location);
+    if (Array.isArray(raw.birthdays)) out.birthdays = cleanBirthdays(raw.birthdays);   // [] = the family has none
+    if (typeof raw.updated === 'number') out.updated = raw.updated;
+    return out;
+  }
+
+  /** Of a settings object only what this version knows, each of the kind its default has. */
+  function cleanSettings(raw) {
+    var out = {}, defaults = (C && C.defaults) || {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(defaults).forEach(function (k) {
+      var v = raw[k];
+      if (typeof v !== typeof defaults[k]) return;
+      if (typeof v === 'number' ? whole(v, 0, 100000) : typeof v !== 'string' || v.length <= TEXT_MAX) out[k] = v;
+    });
+    return out;
+  }
+
+  /** The Home row's app ids, or null: then the row is the default one. */
+  function cleanHome(ids) {
+    if (!Array.isArray(ids)) return null;
+    return ids.filter(function (id) { return typeof id === 'string' && id !== '' && id.length <= TEXT_MAX; }).slice(0, HOME_MAX);
+  }
+
+  var p = cleanProfile(store && store.get(KEY, null));
+
+  // ---- apply to CONFIG, before the home screen reads it, and again when the phone sends something ----
+
+  // What config.js gave, kept so that applying a second time starts from the same lists.
+  var baseLocations = ((C && C.locations) || []).slice(), basePhotos = ((C && C.familyPhotos) || []).slice();
+
+  function apply() {
+    if (!C) return;
+    if (p.location) {
+      C.location = p.location;
+      C.locations = [p.location].concat(baseLocations.filter(function (l) { return l.name !== p.location.name; }));
+    }
+    if (p.birthdays) C.birthdays = p.birthdays;
+    if (p.photos.length) {
+      // Phone photos replace the sample pictures, and join any others listed in config.js.
+      var own = basePhotos.filter(function (u) { return u.indexOf('img/sample/') === -1; });
+      C.familyPhotos = own.concat(p.photos.map(function (id) { return 'idb:' + id; }));
+    } else {
+      C.familyPhotos = basePhotos.slice();   // every phone photo deleted: the config's own again
+    }
+  }
+  apply();
+
+  // ---- photos in IndexedDB ---------------------------------------------------------------------
+
+  var db = null, dbWaiting = [], urls = {};
+
+  /** cb(database | null). A failure is not remembered: the next call tries again. */
+  function open(cb) {
+    if (db) return cb(db);
+    dbWaiting.push(cb);
+    if (dbWaiting.length > 1) return;
+    function flush(d) { var w = dbWaiting; dbWaiting = []; w.forEach(function (f) { f(d); }); }
+    try {
+      var req = root.indexedDB.open('elegantframe-photos', 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore('photos'); };
+      req.onsuccess = function () {
+        db = req.result;
+        db.onclose = function () { db = null; };   // closed by the system: open it anew
+        flush(db);
+      };
+      req.onerror = req.onblocked = function () { flush(null); };
+    } catch (e) { flush(null); }
+  }
+
+  /** cb(true) once the photo is on the disk, cb(false) when it is not. A full disk may show only as 'abort', at commit. */
+  function putPhoto(id, blob, done) {
+    var told = false;
+    function cb(ok) { if (!told) { told = true; done(ok); } }
+    open(function (d) {
+      if (!d) return cb(false);
+      try {
+        var tx = d.transaction('photos', 'readwrite');
+        tx.objectStore('photos').put(blob, id);
+        tx.oncomplete = function () { cb(true); };
+        tx.onerror = tx.onabort = function () { cb(false); };
+      } catch (e) { cb(false); }
+    });
+  }
+
+  function deletePhoto(id) {
+    open(function (d) {
+      if (!d) return;
+      try { d.transaction('photos', 'readwrite').objectStore('photos').delete(id); } catch (e) { /* gone already */ }
+    });
+    if (urls[id]) { URL.revokeObjectURL(urls[id]); delete urls[id]; }
+  }
+
+  /** Blob URLs are made once per photo and kept: a family has a handful of photos. */
+  function photoUrl(url, cb) {
+    var m = /^idb:(.+)$/.exec(url || '');
+    if (!m) return cb(url);
+    var id = m[1];
+    if (urls[id]) return cb(urls[id]);
+    open(function (d) {
+      if (!d) return cb(null);
+      try {
+        var r = d.transaction('photos').objectStore('photos').get(id);
+        r.onsuccess = function () { cb(r.result ? (urls[id] = URL.createObjectURL(r.result)) : null); };
+        r.onerror = function () { cb(null); };
+      } catch (e) { cb(null); }
+    });
+  }
+
+  // ---- talking to the background service --------------------------------------------------------
+
+  function request(method, path, body, cb) {
+    if (!root.Platform || !Platform.isTV) return cb && cb(null);   // the preview has no service
+    var xhr = new XMLHttpRequest();
+    // The service answers /api/local/… only to the token this page sent it with its app-control messages.
+    var key = path.indexOf('/api/local/') === 0 && Platform.serviceKey ? '?k=' + encodeURIComponent(Platform.serviceKey()) : '';
+    xhr.open(method, SERVICE + path + key);
+    xhr.timeout = 8000;
+    if (body !== undefined) xhr.setRequestHeader('Content-Type', typeof body === 'string' ? 'text/plain' : 'application/json');
+    xhr.onload = function () { cb && cb(xhr.status === 200 ? xhr.responseText : null); };
+    xhr.onerror = xhr.ontimeout = function () { cb && cb(null); };
+    xhr.send(body === undefined ? null : typeof body === 'string' ? body : JSON.stringify(body));
+  }
+
+  function pin() {
+    var v = store.get('setupPin', null);
+    if (!v) { v = String(100000 + randomBelow(900000)); store.set('setupPin', v); }
+    return v;
+  }
+
+  /** The PIN is what keeps a neighbour on the Wi-Fi out of the setup page: from the system's generator where there is one. */
+  function randomBelow(n) {
+    try {
+      var a = new Uint32Array(1);
+      root.crypto.getRandomValues(a);
+      return a[0] % n;
+    } catch (e) { return Math.floor(Math.random() * n); }
+  }
+
+  /** What the backup file holds. Not the photos (too large) and not the PIN. */
+  function backup() {
+    return { settings: cleanSettings(store.get('settings', null)), home: cleanHome(store.get('home', null)),
+      location: p.location || null, birthdays: p.birthdays || null };
+  }
+
+  /**
+   * Puts a backup in the place of what is stored; what the file leaves out is at its default again. The photos stay.
+   * False when it is not a backup.
+   */
+  function restore(config) {
+    if (!config || typeof config !== 'object' || !config.settings || typeof config.settings !== 'object') return false;
+    var s = cleanSettings(config.settings), from = cleanProfile(config);
+    // A family photo kept as wallpaper is not in the file: it may be gone from this TV.
+    if (/^idb:/.test(s.wallpaperPin || '') && p.photos.indexOf(s.wallpaperPin.slice(4)) === -1) s.wallpaperPin = '';
+    store.set('settings', s);
+    // The live settings at once: a Core.save() while a photo behind this is being stored must not undo it.
+    if (root.Core) Object.assign(Core.settings, C.defaults, s);
+    store.set('home', cleanHome(config.home));
+    if (from.location) p.location = from.location; else delete p.location;
+    if (from.birthdays) p.birthdays = from.birthdays; else delete p.birthdays;
+    return true;
+  }
+
+  function state() {
+    return { location: C.location, birthdays: C.birthdays || [], photos: p.photos.length,
+      version: root.Platform ? Platform.version() : '', config: backup() };
+  }
+
+  var told = null;   // the state the service was last given, as text; null: none yet
+
+  function sendState(cb) {
+    var now = state();
+    told = JSON.stringify(now);
+    request('POST', '/api/local/state', { pin: pin(), state: now }, function (answer) {
+      if (answer === null) told = '';   // it did not arrive: any state is news
+      if (cb) cb(answer);
+    });
+  }
+
+  /** A setting changed on the TV since: the phone's backup must have it. */
+  function refreshState() {
+    if (told !== null && JSON.stringify(state()) !== told) sendState();
+  }
+
+  var setupPage = '';   // service/setup.html, read once: a file of this app does not change while it runs
+
+  function readSetupPage(cb) {
+    if (setupPage) return cb(setupPage);
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', 'service/setup.html');
+    xhr.onload = function () { setupPage = xhr.responseText || ''; cb(setupPage); };
+    xhr.onerror = function () { cb(''); };
+    xhr.send();
+  }
+
+  /**
+   * Hands the setup page, the PIN and the current state to the service; cb(true) when it took both. The service
+   * keeps neither across a restart. Off the TV nothing is sent and cb is not called.
+   */
+  function publish(cb) {
+    if (!root.Platform || !Platform.isTV) return;
+    var waiting = 2, ok = true;
+    function done(answer) {
+      if (answer === null) ok = false;
+      if (--waiting === 0 && cb) cb(ok);
+    }
+    sendState(done);
+    readSetupPage(function (html) {
+      if (html) request('POST', '/api/local/page', html, done); else done(null);
+    });
+  }
+
+  function dataUrlToBlob(url) {
+    var m = typeof url === 'string' ? /^data:([^;,]+);base64,(.*)$/.exec(url) : null;
+    if (!m) return null;
+    try {
+      var bin = atob(m[2]), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: m[1] });
+    } catch (e) { return null; }   // not base64 after all
+  }
+
+  function save() { p.updated = Date.now(); store.set(KEY, p); }
+
+  var syncing = false;                 // one batch at a time: storing photos takes a while, the poll comes every 20 s
+  // What is stored already of what the service still holds: from which start of the service (run), everything up to
+  // number upto, and later ones in done.
+  var taken = { run: null, upto: 0, done: {} };
+  var stuck = { run: null, seq: 0, tries: 0 };   // the photo the TV would not store, and how often it was tried
+  var PHOTO_TRIES = 5;                 // with a poll every 20 s: a good minute
+  var restored = null;                 // {run, seq} of a backup taken from the inbox: the page loads again for it
+
+  /**
+   * Takes what the phone sent. When something arrived: cb(list of names, {city, birthdays, photos, cleared, lost?,
+   * restored?}). A new city is first in CONFIG.locations: the caller sets Core.settings.location = 0.
+   * After a backup (restored) the page is loaded again once the service has dropped it; before that it would be
+   * restored a second time.
+   * A photo the TV cannot store stays with the service and is given up after PHOTO_TRIES polls (lost).
+   */
+  function sync(cb) {
+    if (syncing) return;
+    syncing = true;
+    request('GET', '/api/local/inbox', undefined, function (answer) {
+      var box = null;
+      try { box = JSON.parse(answer || 'null'); } catch (e) { /* nothing */ }
+      if (!box || typeof box !== 'object') box = {};
+      var all = Array.isArray(box.items) ? box.items : [];
+      var known = box.run !== undefined && box.run === taken.run ? taken : { upto: 0, done: {} };
+      // What is stored already comes again when its ack was lost, or behind a photo that is still waiting.
+      var items = all.filter(function (it) {
+        return !(it && typeof it.seq === 'number' && (it.seq <= known.upto || known.done[it.seq]));
+      });
+      function reload() {
+        restored = null;
+        setTimeout(function () { root.location.reload(); }, RELOAD_MS);
+      }
+      /** "Stored up to here"; run, because the numbers mean nothing to a service that was started again since. */
+      function ack(upto, more) {
+        if (typeof upto !== 'number') return;   // an answer without numbers: nothing to acknowledge
+        request('POST', '/api/local/ack', { upto: upto, run: box.run }, function (ok) {
+          if (ok === null) return;
+          if (restored && (box.run !== restored.run || upto >= restored.seq)) reload();
+          else if (more) sync(cb);
+        });
+      }
+      if (!items.length) {
+        syncing = false;
+        if (typeof box.upto === 'number' && all.length) {
+          taken = { run: box.run, upto: box.upto, done: {} };
+          ack(box.upto, box.more);
+        }
+        // The service holds nothing any more: the ack did arrive, only its answer was lost.
+        if (restored && Array.isArray(box.items) && !all.length) reload();
+        if (box.ready === false) publish(); else if (box.ready) refreshState();
+        return;
+      }
+      var got = [], what = { city: false, birthdays: false, photos: 0, cleared: false }, i = 0;
+      var held = [], givingUp = false, lost = 0;
+
+      function finish() {
+        var upto = box.upto, done = {};
+        if (held.length) {
+          upto = held[0].seq - 1;
+          var waiting = held.map(function (it) { return it.seq; });
+          all.forEach(function (it) {
+            if (it && typeof it.seq === 'number' && it.seq > upto && waiting.indexOf(it.seq) === -1) done[it.seq] = true;
+          });
+          stuck = { run: box.run, seq: held[0].seq, tries: stuck.run === box.run && stuck.seq === held[0].seq ? stuck.tries + 1 : 1 };
+        } else {
+          stuck = { run: null, seq: 0, tries: 0 };
+        }
+        if (typeof upto === 'number') taken = { run: box.run, upto: upto, done: done };
+        syncing = false;
+        if (held.length && !got.length && !lost) {   // nothing new: the photo is still waiting
+          if (box.ready === false) publish();
+          return;
+        }
+        while (p.photos.length > PHOTOS_MAX) deletePhoto(p.photos.shift());
+        save();
+        apply();
+        publish();
+        if (lost) what.lost = lost;
+        // The screens hear of it first, in the order things arrived; a listener that throws does not cost the ack.
+        try { if (cb) cb(got, what); } finally { ack(upto, !held.length && box.more); }
+      }
+
+      (function next() {
+        if (i >= items.length) return finish();
+        var it = items[i++];
+        if (!it || typeof it !== 'object') return next();
+        if (it.type === 'profile') {
+          var d = it.data && typeof it.data === 'object' ? it.data : {};
+          var place = cleanLocation(d.location);
+          if (place) {
+            p.location = place;
+            var s = store.get('settings', {}) || {};
+            s.location = 0;   // the new city is first in the list now
+            store.set('settings', s);
+            what.city = true;
+            got.push(T('thành phố'));
+          }
+          if (Array.isArray(d.birthdays)) { p.birthdays = cleanBirthdays(d.birthdays); what.birthdays = true; got.push(T('sinh nhật')); }
+          return next();
+        }
+        if (it.type === 'restore') {
+          if (restore(it.data)) {
+            restored = { run: box.run, seq: it.seq };
+            what.restored = true;
+            what.city = false;   // the place now chosen is the backup's
+            got.push(T('cấu hình'));
+          }
+          return next();
+        }
+        if (it.type === 'photo') {
+          if (held.length) { held.push(it); return next(); }   // the one before it did not fit a moment ago
+          var blob = dataUrlToBlob(it.data);
+          if (!blob) return next();
+          var id = 'p-' + Date.now() + '-' + i;
+          return putPhoto(id, blob, function (ok) {
+            if (ok) {
+              p.photos.push(id);
+              what.photos++;
+              got.push(T('ảnh gia đình'));
+              return next();
+            }
+            if (stuck.run === box.run && stuck.seq === it.seq && stuck.tries + 1 >= PHOTO_TRIES) givingUp = true;
+            if (givingUp || typeof it.seq !== 'number') lost++; else held.push(it);
+            next();
+          });
+        }
+        if (it.type === 'clearPhotos') {
+          held = [];   // sent before "delete the photos": no longer wanted
+          p.photos.forEach(deletePhoto);
+          p.photos = [];
+          what.cleared = true;
+          got.push(T('xóa ảnh gia đình'));
+        }
+        next();
+      })();
+    });
+  }
+
+  root.Profile = { photoUrl: photoUrl, sync: sync, publish: publish, pin: pin };
+})(this);

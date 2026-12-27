@@ -1,0 +1,21 @@
+{
+ "latitude": 21,
+ "longitude": 105.899994,
+ "generationtime_ms": 0.3274679183959961,
+ "utc_offset_seconds": 25200,
+ "timezone": "Asia/Bangkok",
+ "timezone_abbreviation": "GMT+7",
+ "elevation": 24,
+ "current_units": {
+  "time": "iso8601",
+  "interval": "seconds",
+  "us_aqi": "USAQI",
+  "pm2_5": "μg/m³"
+ },
+ "current": {
+  "time": "2026-12-25T22:00",
+  "interval": 3600,
+  "us_aqi": 73,
+  "pm2_5": 40.6
+ }
+}

@@ -1,0 +1,173 @@
+@charset "UTF-8";
+/*
+ * Trang Thời tiết (weatherpage.js):
+ *
+ *   #pageWx > .wpScrim
+ *           > #wpBody > #wpNow (ngày đang chọn) + #wpChart (24 giờ tới) + #wpAir (không khí)
+ *                     + #wpDays > .wpDay ×7 (.sel = ngày bảng trái đang hiện, .focused = đang cầm điều khiển)
+ *           > #wpEmpty (chưa có dữ liệu)
+ *           > #wpKeys (chú thích phím)
+ */
+
+.wpScrim {
+  position: absolute;
+  top: 0; left: 0; width: 1920px; height: 1080px;
+  background: rgba(15, 11, 8, 0.3);
+}
+
+.wpCard {
+  position: absolute;
+  border-radius: 28px;
+  background: var(--panel);
+}
+
+/* Heads of the two top cards: a title, and one line of text pushed to the right. */
+.wpHead { display: flex; align-items: baseline; justify-content: space-between; white-space: nowrap; }
+.wpHead h2 { flex: none; font-size: 28px; font-weight: 600; line-height: 36px; }
+.wpNone { margin-top: 120px; color: var(--mute); font-size: 26px; line-height: 36px; text-align: center; }
+
+/* ---- left: the selected day ------------------------------------------------------------------ */
+
+#wpNow {
+  left: 96px; top: 54px;
+  width: 440px; height: 946px;
+  padding: 24px 32px 16px;
+  display: flex;
+  flex-direction: column;
+}
+#wpNow > * { flex: none; }
+.wpTitle { font-size: 28px; font-weight: 600; line-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wpCity { color: var(--mute); font-size: 24px; line-height: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wpStale { color: var(--gold); font-size: 22px; line-height: 28px; white-space: nowrap; }
+.wpBig { display: flex; align-items: center; height: 136px; margin-top: 10px; }
+.wpBig svg { flex: none; margin-right: 20px; }
+.wpTemp { font-family: var(--font-display); font-size: 136px; font-weight: 600; line-height: 136px; letter-spacing: -5px; white-space: nowrap; }
+.wpTemp.long { font-size: 104px; letter-spacing: -4px; }   /* "−12°" */
+.wpText { margin-top: 14px; font-family: var(--font-display); font-size: 38px; font-variation-settings: 'opsz' 38; font-weight: 600; line-height: 46px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wpText.long { font-size: 30px; font-variation-settings: 'opsz' 30; }   /* "Thunderstorm with hail" */
+.wpFeel { height: 32px; color: var(--mute); font-size: 24px; line-height: 32px; white-space: nowrap; }
+
+/* The rows share what is left between the text and the sun: five of them today, four on another day. */
+#wpNow > .wpRows { flex: 1 1 auto; display: flex; flex-direction: column; margin-top: 20px; }
+.wpRow { flex: 1 1 0; display: flex; align-items: center; justify-content: space-between; white-space: nowrap; }
+.wpRows .wpRow { border-top: 2px solid rgba(247, 240, 228, 0.14); font-size: 26px; }
+.wpRow span { flex: none; color: var(--mute); }
+.wpRow b { font-weight: 600; }
+
+/* 6px between the sentence and the svg: room for the halo of a midday sun. */
+.wpSun { height: 188px; padding-top: 8px; border-top: 2px solid rgba(247, 240, 228, 0.14); }
+.wpSunNote { height: 28px; color: var(--mute); font-size: 22px; line-height: 28px; text-align: center; white-space: nowrap; }
+.wpArc { display: block; margin-top: 6px; }
+.wpSunTimes { display: flex; justify-content: space-between; margin-top: 6px; font-size: 25px; line-height: 34px; white-space: nowrap; }
+.wpSunTimes b { font-weight: 600; }
+
+/* ---- top middle: the next 24 hours ----------------------------------------------------------- */
+
+#wpChart { left: 560px; top: 54px; width: 680px; height: 452px; padding: 24px 32px 20px; }
+#wpRain { min-width: 0; margin-left: 24px; color: var(--mute); font-size: 24px; line-height: 32px; overflow: hidden; text-overflow: ellipsis; }
+#wpRain.wet { color: #A9D3F0; }
+/* "Thunderstorm from 10 am tomorrow" beside "Next 24 hours": the smallest size keeps it whole. */
+html[lang="en"] #wpRain { font-size: 22px; }
+.wpPlot { position: relative; width: 616px; height: 364px; margin-top: 8px; }
+.wpPlot > svg { position: absolute; left: 0; top: 0; }
+.wpMark { position: absolute; display: flex; align-items: center; height: 44px; font-size: 26px; font-weight: 600; line-height: 32px; white-space: nowrap; }
+.wpMark svg { flex: none; margin-right: 4px; }
+.wpHour { position: absolute; top: 334px; color: var(--mute); font-size: 22px; line-height: 28px; white-space: nowrap; }
+
+/* ---- top right: air quality ------------------------------------------------------------------ */
+
+#wpAir { left: 1264px; top: 54px; width: 560px; height: 452px; padding: 24px 28px 16px; display: flex; flex-direction: column; }
+#wpAir > * { flex: none; }
+/* 8px, so that the widest figure ("PM2.5: 444 µg/m³") fits beside the title. */
+.wpPm { min-width: 0; margin-left: 8px; color: var(--mute); font-size: 22px; line-height: 30px; overflow: hidden; text-overflow: ellipsis; }
+.wpPm.wpStale { color: var(--gold); }   /* an old reading: when it was taken, in place of the fine dust */
+.wpAqi { display: flex; align-items: center; height: 80px; margin-top: 16px; }
+.wpAqi .face { margin-right: 18px; }
+.wpAqiNum { flex: none; margin-right: 18px; font-family: var(--font-display); font-size: 84px; font-variation-settings: 'opsz' 84; font-weight: 600; line-height: 80px; letter-spacing: -3px; }
+.wpAqi0 { color: var(--aqi0); }
+.wpAqi1 { color: var(--aqi1); }
+.wpAqi2 { color: var(--aqi2); }
+.wpAqi3 { color: var(--aqi3); }
+.wpAqi4 { color: var(--aqi4); }
+.wpAqi5 { color: var(--aqi5); }
+.wpAqiLabel { font-family: var(--font-display); font-size: 40px; font-variation-settings: 'opsz' 40; font-weight: 600; line-height: 48px; white-space: nowrap; }
+.wpAqiLabel.long { font-size: 28px; font-variation-settings: 'opsz' 28; line-height: 34px; white-space: normal; }   /* "Unhealthy for sensitive groups": two lines */
+.wpFaces { display: flex; justify-content: space-between; margin-top: 18px; }
+.wpFace { flex: none; padding: 4px; border-radius: 27px; opacity: 0.55; }
+.wpFace.on { opacity: 1; box-shadow: inset 0 0 0 3px var(--iv); }
+#wpAir > .wpAdvice { flex: 1 1 auto; display: flex; flex-direction: column; margin-top: 8px; font-size: 24px; }
+.wpAdvice .wpRow + .wpRow { border-top: 2px solid rgba(247, 240, 228, 0.14); }
+/* English advice is longer ("Close windows, run purifier"): the smallest size a row may have. */
+html[lang="en"] .wpAdvice { font-size: 22px; }
+
+/* ---- bottom: seven days ---------------------------------------------------------------------- */
+
+#wpDays {
+  position: absolute;
+  left: 560px; top: 530px;
+  width: 1264px; height: 470px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-gap: 12px;
+}
+
+/* A column rises when it takes the focus; it is its own layer, so the rise moves a finished texture. */
+.wpDay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 470px;
+  padding: 18px 8px;
+  border-radius: 28px;
+  background: var(--panel);
+  white-space: nowrap;
+  transition: transform 160ms ease-out;
+  will-change: transform;
+}
+.wpDay > * { flex: none; }
+.wpDayHead { text-align: center; }
+.wpDayHead b { display: block; font-size: 28px; font-weight: 600; line-height: 36px; }
+.wpDayHead span { display: block; color: var(--mute); font-size: 22px; line-height: 28px; }
+.wpChip { width: 92px; height: 80px; padding: 4px 10px; border-radius: 22px; }
+.wpChip svg { display: block; }
+.wpHi { font-family: var(--font-display); font-size: 38px; font-variation-settings: 'opsz' 38; font-weight: 600; line-height: 40px; }
+.wpTrack { position: relative; width: 12px; height: 120px; border-radius: 6px; background: rgba(247, 240, 228, 0.16); }
+.wpTrack i { position: absolute; left: 0; width: 12px; border-radius: 6px; background: linear-gradient(180deg, #F5A54A, #6FB1E4); }
+.wpLo { color: var(--mute); font-family: var(--font-display); font-size: 30px; font-variation-settings: 'opsz' 30; font-weight: 500; line-height: 34px; }
+.wpDrop { display: flex; align-items: center; color: #A9D3F0; font-size: 24px; font-weight: 600; line-height: 30px; }
+.wpDrop svg { flex: none; margin-right: 6px; }
+
+/* The day the left panel shows, while the remote is elsewhere. */
+.wpDay.sel { box-shadow: inset 0 0 0 3px rgba(247, 240, 228, 0.55); }
+
+/* The column that has the remote: the paper card. The near-white cloud of the icons needs a dark chip on it. */
+.wpDay.focused {
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: 0 24px 44px rgba(0, 0, 0, 0.5);
+  transform: translateY(-10px);
+}
+.wpDay.focused .wpDayHead span, .wpDay.focused .wpLo { color: #5B4C3D; }
+.wpDay.focused .wpChip { background: #4A3D33; }
+.wpDay.focused .wpTrack { background: #D8CAB4; }
+.wpDay.focused .wpDrop { color: #1C5F8E; }
+
+/* ---- no forecast yet ------------------------------------------------------------------------- */
+
+#wpEmpty { left: 580px; top: 368px; width: 760px; padding: 44px 48px 52px; text-align: center; }
+#wpEmpty svg { display: block; margin: 0 auto 8px; }
+#wpEmpty b { display: block; font-family: var(--font-display); font-size: 38px; font-variation-settings: 'opsz' 38; font-weight: 600; line-height: 46px; }
+#wpEmpty span { display: block; margin-top: 8px; color: var(--mute); font-size: 26px; line-height: 36px; }
+
+/* ---- what the keys do -------------------------------------------------------------------------- */
+
+/* On the line of the Calendar's legend; the shadow keeps it readable on a bright photo. */
+#wpKeys { position: absolute; right: 96px; top: 1020px; text-shadow: 0 1px 3px rgba(15, 11, 8, 0.9), 0 2px 14px rgba(15, 11, 8, 0.9); }
+#wpKeys .legend { color: var(--iv); }
+
+/* ---- hình nền "Đen": the cards turn light ------------------------------------------------------- */
+
+body.blackWall .wpScrim { display: none; }
+body.blackWall .wpCard, body.blackWall .wpDay { background: rgba(247, 240, 228, 0.08); }
+body.blackWall .wpDay.focused { background: var(--paper); }

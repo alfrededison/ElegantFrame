@@ -1,0 +1,380 @@
+@charset "UTF-8";
+/*
+ * Hàng ứng dụng ở Trang chủ (#dock) và ngăn kéo "Tất cả ứng dụng" + "Nguồn vào" (#drawer); launcher.js dựng.
+ *
+ *    #dock.dkArrange, body.dkArrange   arrange mode, for what is inside and outside #dock
+ *    .dkMove (#dock.dkMoving)          the app that is picked up
+ *    #drawer.drPick, .drPicked         pick mode; an app that is on Home
+ *    #drawer.drJump, #drawer.drNow     placed without gliding; closed without sliding
+ *    body.drOpen                       the drawer is open: what is under it is not drawn
+ *
+ * Nothing inside #drawer sets visibility: its children must follow the closed drawer.
+ */
+
+/* ---- the Home row ---------------------------------------------------------------------------- */
+
+#dock {
+  position: absolute;
+  left: 96px;
+  top: 776px;
+  width: 1728px;
+  height: 188px;
+}
+
+body.drOpen #dock { visibility: hidden; transition: visibility 0s linear 420ms; }
+
+.dkRow { display: flex; height: 188px; }
+
+.dkTile {
+  position: relative;
+  flex: none;
+  width: 188px;
+  height: 188px;
+  margin-right: 32px;
+}
+
+/* The square that takes .ring and .focused. Icons.mount fills it; the neutral colour shows until a picture is in. */
+.dkIcon {
+  position: relative;
+  width: 188px;
+  height: 188px;
+  border-radius: 36px;
+  overflow: hidden;
+  background: #45382E;
+  color: var(--iv);
+}
+
+.dkSettings svg {
+  position: absolute;
+  left: 56px;
+  top: 56px;
+  width: 76px;
+  height: 76px;
+}
+
+/* The focused tile's name. The padding keeps the shadow inside the clipped box. */
+.dkName {
+  position: absolute;
+  z-index: 2;
+  left: -80px;
+  top: 208px;
+  width: 348px;
+  padding: 10px 12px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 32px;
+  text-align: center;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
+}
+.dkIcon.focused + .dkName { opacity: 1; }
+
+/* ---- arrange mode ("Sắp xếp Trang chủ") --------------------------------------------------------- */
+
+/* The app that is picked up. */
+.dkIcon.dkMove {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 6px var(--ink), 0 0 0 12px var(--gold), 0 30px 56px rgba(0, 0, 0, 0.6);
+}
+
+/* 44px off the tiles (a held tile's ring reaches 27px); launcher.js sets the width. */
+.dkFrame {
+  display: none;
+  position: absolute;
+  left: -44px;
+  top: -44px;
+  height: 324px;
+  box-sizing: border-box;
+  border: 4px solid var(--gold);
+  border-radius: 56px;
+  background: rgba(15, 11, 8, 0.45);
+}
+
+/* Above the frame, in the band the page leaves empty: the mode's name and what the keys do now. Part of the mode,
+   never of Trang chủ at rest. */
+.dkBar {
+  display: none;
+  position: absolute;
+  left: -44px;
+  top: -128px;
+  height: 60px;
+  padding: 0 30px 0 8px;
+  border-radius: 30px;
+  background: var(--panel);
+  align-items: center;
+  white-space: nowrap;
+}
+.dkMode {
+  flex: none;
+  height: 44px;
+  margin-right: 28px;
+  padding: 0 22px;
+  border-radius: 22px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 44px;
+}
+.dkKeys { flex: none; }
+.dkKeys .legend { color: var(--iv); }
+
+#dock.dkArrange .dkFrame { display: block; }
+#dock.dkArrange .dkBar { display: flex; }
+#dock.dkArrange .dkSettings { opacity: 0.3; }
+
+/* Down opens nothing while arranging, and the frame stands where the hint is. */
+body.dkArrange #edgeD { visibility: hidden; }
+body.blackWall .dkBar { background: rgba(247, 240, 228, 0.1); }
+body.blackWall .dkFrame { background: none; }
+
+/* ---- the drawer ------------------------------------------------------------------------------ */
+
+#drawer { background: rgba(15, 11, 8, 0.92); }
+#drawer.drNow { transition: none; }
+
+/* The title, and beside it in pick mode how many apps are on Home. */
+.drHead {
+  position: absolute;
+  left: 96px;
+  top: 64px;
+  display: flex;
+  align-items: center;
+  height: 60px;
+  white-space: nowrap;
+}
+
+.drTitle {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 52px;
+  font-variation-settings: 'opsz' 52;
+  font-weight: 600;
+  line-height: 60px;
+  letter-spacing: -1px;
+}
+
+.drCount {
+  display: none;
+  flex: none;
+  height: 60px;
+  margin-left: 20px;
+  padding: 0 24px;
+  border-radius: 30px;
+  background: var(--gold);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-variation-settings: 'opsz' 36;
+  font-weight: 600;
+  line-height: 60px;
+}
+
+/* What the colour keys do here (Core.legend). */
+.drLegend {
+  position: absolute;
+  right: 96px;
+  top: 78px;
+}
+
+/* Three rows show. The window is larger than the grid by the room a focused icon's ring needs. */
+.drView {
+  position: absolute;
+  left: 68px;
+  top: 144px;
+  width: 1792px;
+  height: 712px;
+  overflow: hidden;
+}
+
+.drGrid {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  width: 1792px;
+  padding: 24px 0 0 28px;
+  transition: transform 220ms ease-out;
+  will-change: transform;
+}
+
+/* One app: a 188px column, the 152px icon in its middle, the name on one line under it. */
+.drApp {
+  position: relative;
+  flex: none;
+  width: 188px;
+  height: 208px;
+  margin: 0 32px 26px 0;
+}
+
+.drIcon {
+  position: relative;
+  width: 152px;
+  height: 152px;
+  margin: 0 18px;
+  border-radius: 30px;
+  overflow: hidden;
+  background: #211812;
+  color: var(--iv);
+}
+
+/* A little wider than its column, into the 32px between two columns: "Facebook Watch" fits whole. */
+.drName {
+  position: relative;
+  z-index: 2;                 /* over the shadow of the focused icon above it */
+  width: 212px;
+  margin: 26px 0 0 -12px;
+  color: var(--mute);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 30px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drIcon.focused + .drName { color: var(--iv); }
+
+/* ---- pick mode ("Chọn ứng dụng cho Trang chủ") -------------------------------------------------- */
+
+/* The outline lies outside the title's box, so the words stay put when the mode comes and goes. */
+#drawer.drPick .drTitle {
+  color: var(--gold);
+  font-size: 44px;
+  font-variation-settings: 'opsz' 44;
+  box-shadow: 0 0 0 4px var(--gold);
+  border-radius: 30px;
+  margin-left: 4px;
+  padding: 0 28px;
+}
+#drawer.drPick .drCount { display: block; }
+
+/* The badge of an app: a gold disc with a check when it is on Home, else an empty ring. */
+.drCheck {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  left: 138px;
+  top: -12px;
+  width: 48px;
+  height: 48px;
+  box-sizing: border-box;
+  border: 4px solid var(--mute);
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--ink);
+}
+.drCheck svg { display: none; width: 32px; height: 32px; margin: 4px; }
+#drawer.drPick .drCheck { display: block; }
+.drPicked .drCheck { border-color: var(--gold); background: var(--gold); }
+.drPicked .drCheck svg { display: block; }
+
+/* Nguồn vào is not part of this mode; one line in its place says what the badge means. */
+.drNote {
+  display: none;
+  position: absolute;
+  left: 96px;
+  top: 936px;
+  color: var(--mute);
+  font-size: 26px;
+  line-height: 34px;
+  white-space: nowrap;
+}
+#drawer.drPick .drNote { display: block; }
+#drawer.drPick .drSub, #drawer.drPick .drInView, #drawer.drPick .drMore { display: none; }
+
+/* More than three rows: where the window is in the list. */
+.drBar {
+  position: absolute;
+  left: 1866px;
+  top: 168px;
+  width: 6px;
+  height: 676px;
+  border-radius: 3px;
+  background: rgba(247, 240, 228, 0.12);
+}
+.drThumb {
+  width: 6px;
+  border-radius: 3px;
+  background: var(--mute);
+  transition: transform 220ms ease-out;
+  will-change: transform;
+}
+
+.drSub {
+  position: absolute;
+  left: 96px;
+  top: 868px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 36px;
+  white-space: nowrap;
+}
+
+/* Up to five cards fit; more slide sideways, and .drMore says on which side they wait. */
+.drInView {
+  position: absolute;
+  left: 96px;
+  top: 920px;
+  width: 1728px;
+  height: 96px;
+  overflow: hidden;
+}
+
+.drInputs {
+  display: flex;
+  height: 96px;
+  transition: transform 220ms ease-out;
+  will-change: transform;
+}
+
+.drIn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 408px;
+  height: 96px;
+  margin-right: 32px;
+  padding: 0 28px;
+  border-radius: 28px;
+  background: #2A201A;
+  color: var(--iv);
+}
+.drIn.drTight { width: 320px; }
+
+.drMore {
+  position: absolute;
+  top: 948px;
+  width: 40px;
+  height: 40px;
+  color: var(--mute);
+}
+.drMoreL { left: 34px; }
+.drMoreR { left: 1846px; }
+.drMore svg { display: block; width: 40px; height: 40px; }
+.drIn svg { flex: none; width: 38px; height: 38px; margin-right: 18px; }
+.drIn.focused { background: var(--iv); color: var(--ink); }
+
+.drInText { flex: 1 1 auto; min-width: 0; }
+.drInName, .drInSub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drInName { font-size: 28px; font-weight: 600; line-height: 34px; }
+.drInSub { color: var(--mute); font-size: 22px; line-height: 28px; }
+.drIn.focused .drInSub { color: #4A3D33; }
+
+/* Something is plugged into this input. */
+.drOn .drInSub::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 5px;
+  background: var(--good);
+  vertical-align: 2px;
+}
+.drOn.focused .drInSub::before { background: #1E8A4C; }
+
+#drawer.drJump .drGrid, #drawer.drJump .drInputs, #drawer.drJump .drThumb { transition: none; }

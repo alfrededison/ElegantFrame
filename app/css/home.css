@@ -1,0 +1,230 @@
+@charset "UTF-8";
+/*
+ * Trang chủ, phần của home.js: lớp phủ tối, góc trái (đồng hồ, ngày, sự kiện), góc phải (thời tiết, không khí) và
+ * mũi tên xuống. Hàng ứng dụng ở drawer.css; thanh tab và .face ở base.css.
+ *
+ * .hmStale: on #wxNow this hour's forecast instead of a reading, on #aqiCard a reading over 3 hours old.
+ */
+
+/* ---- scrims ----------------------------------------------------------------------------------
+   One static layer: the two corners with text, the band behind the tabs, the band behind the icons. The boxes are
+   tall enough for the ellipses to fade out, or a straight edge would show on a bright photo. */
+
+#pageHome::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; width: 1920px; height: 1080px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 680px 600px at 0 210px, rgba(15, 11, 8, 0.72) 0%, rgba(15, 11, 8, 0.5) 50%, rgba(15, 11, 8, 0) 100%) 0 0 / 680px 810px no-repeat,
+    radial-gradient(ellipse 700px 420px at 700px 84px, rgba(15, 11, 8, 0.72) 0%, rgba(15, 11, 8, 0.5) 50%, rgba(15, 11, 8, 0) 100%) 1220px 0 / 700px 504px no-repeat,
+    linear-gradient(180deg, rgba(15, 11, 8, 0.6) 0%, rgba(15, 11, 8, 0.25) 45%, rgba(15, 11, 8, 0) 75%) 0 0 / 1920px 360px no-repeat,
+    linear-gradient(180deg, rgba(15, 11, 8, 0) 0%, rgba(15, 11, 8, 0.42) 42%, rgba(15, 11, 8, 0.82) 100%) 0 640px / 1920px 440px no-repeat;
+}
+
+/* Hình nền "Đen": there is no photo to hold back. */
+body.blackWall #pageHome::before { background: none; }
+
+/* ---- top left: clock, date, lunar date, timeline --------------------------------------------- */
+
+#hmLeft {
+  position: absolute;
+  left: 96px;
+  top: 50px;
+  width: 600px;
+}
+
+#clock {
+  height: 132px;
+  font-family: var(--font-display);
+  font-size: 140px;
+  font-weight: 600;
+  line-height: 132px;
+  letter-spacing: -5px;
+  white-space: nowrap;
+}
+
+#dateLine {
+  margin-top: 10px;
+  height: 40px;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 40px;
+  white-space: nowrap;
+}
+
+#lunarLine {
+  margin-top: 10px;
+  height: 34px;
+  font-size: 26px;
+  line-height: 34px;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(15, 11, 8, 0.9), 0 2px 14px rgba(15, 11, 8, 0.9);
+}
+
+#timeline {
+  margin-top: 18px;
+  font-size: 24px;
+  line-height: 32px;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(15, 11, 8, 0.9), 0 2px 14px rgba(15, 11, 8, 0.9);
+}
+
+.hmEv {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding-left: 30px;
+}
+
+/* The line down to the next dot, drawn before the dots so that they sit on it. */
+.hmEv::before {
+  content: '';
+  position: absolute;
+  left: 7px; top: 21px; width: 3px; height: 42px;
+  background: rgba(242, 207, 99, 0.55);
+}
+.hmEv:last-child::before { display: none; }
+
+/* The dot: a gold ring, filled for the nearest event. */
+.hmEv::after {
+  content: '';
+  position: absolute;
+  left: 0; top: 12px; width: 17px; height: 17px;
+  border-radius: 9px;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 3px var(--gold);
+}
+.hmEv:first-child::after { background: var(--gold); box-shadow: none; }
+
+/* One width for every line, so the names start in one column. The widest: "Tomorrow" (122px). */
+.hmEvWhen {
+  flex: none;
+  width: 126px;
+  color: var(--gold);
+  font-weight: 600;
+}
+html[lang="en"] .hmEvWhen { width: 136px; }
+
+/* The box that cuts a long name also cuts its shadow: the padding makes room for it, the margin takes it back. */
+.hmEvName {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: -14px -16px -18px;
+  padding: 14px 16px 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- top right: weather now, air quality ----------------------------------------------------- */
+
+#hmRight {
+  position: absolute;
+  right: 96px;
+  top: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+#wxNow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 76px;
+  text-shadow: 0 2px 12px rgba(15, 11, 8, 0.8);
+}
+#wxNow svg { flex: none; margin-right: 14px; }
+
+.hmWxTemp {
+  flex: none;
+  margin-right: 14px;
+  font-family: var(--font-display);
+  font-size: 76px;
+  font-variation-settings: 'opsz' 76;
+  font-weight: 600;
+  line-height: 76px;
+  letter-spacing: -2px;
+}
+
+/* A column of two lines. Flex, so that the negative margins of the lines (below) are not collapsed into one. */
+.hmWxText {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-width: 420px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 34px;
+}
+/* Room for the shadow, as for .hmEvName. */
+.hmWxText span {
+  display: block;
+  flex: none;
+  margin: -12px -14px -16px;
+  padding: 12px 14px 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#aqiCard {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-top: 16px;
+  padding: 12px 22px 12px 14px;
+  border-radius: 28px;
+  background: var(--panel);
+}
+#aqiCard .face { margin-right: 14px; }
+
+.hmAqiText {
+  max-width: 560px;
+  font-size: 22px;
+  line-height: 28px;
+  white-space: nowrap;
+}
+.hmAqiHead, .hmAqiTip div { overflow: hidden; text-overflow: ellipsis; }
+.hmAqiHead {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-variation-settings: 'opsz' 30;
+  font-weight: 600;
+  line-height: 36px;
+}
+.hmBand0 { color: var(--aqi0); }
+.hmBand1 { color: var(--aqi1); }
+.hmBand2 { color: var(--aqi2); }
+.hmBand3 { color: var(--aqi3); }
+.hmBand4 { color: var(--aqi4); }
+.hmBand5 { color: var(--aqi5); }
+
+/* Before the first forecast both are empty, and stay away (home.js then hides them with .hidden). */
+#wxNow:empty, #aqiCard:empty { display: none; }
+
+/* Only the text steps back: the panel and the shadow keep it readable over a photo. */
+#wxNow.hmStale { color: var(--mute); }
+#wxNow.hmStale svg { opacity: 0.6; }
+#aqiCard.hmStale > * { opacity: 0.7; }
+
+body.blackWall #aqiCard { background: rgba(247, 240, 228, 0.1); }
+
+/* ---- the arrow down: every app is below --------------------------------------------------------- */
+
+/* A hint that Down opens the drawer; never focused. */
+#edgeD {
+  position: absolute;
+  left: 934px;
+  top: 1034px;
+  width: 52px;
+  height: 38px;
+  border-radius: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(247, 240, 228, 0.2);   /* light: the bottom of the page is dark over any photo (the scrim) */
+  color: var(--iv);
+}
+#edgeD svg { display: block; flex: none; width: 32px; height: 32px; }

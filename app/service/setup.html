@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-t>Cài đặt màn hình chính TV</title>
+<style>
+  :root { --bg: #0d0f14; --card: #171a22; --line: #262b36; --text: #f2f3f5; --dim: #9aa1ad; --accent: #ff8a3d; --bad: #ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 24px; margin: 8px 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  p, small { color: var(--dim); }
+  small { display: block; margin-top: 6px; font-size: 13px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin: 16px 0; }
+  input[type=text], input[type=number], input:not([type]) { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: #0f1218; color: var(--text); font-size: 16px; }
+  input[type=file] { color: var(--dim); }
+  button { padding: 11px 16px; border-radius: 10px; border: 1px solid var(--line); background: #222734; color: var(--text); font-size: 15px; cursor: pointer; }
+  button.primary { width: 100%; background: var(--accent); border-color: var(--accent); color: #1b0e04; font-weight: 600; font-size: 16px; padding: 14px; }
+  button.danger { color: var(--bad); }
+  /* Spacing by margin: a phone older than iOS 14.5 or Chrome 84 has no gap in a flex row. */
+  .row { display: flex; align-items: center; margin-top: 10px; }
+  .row > * + * { margin-left: 8px; }
+  .row input { flex: 1; }
+  ul { list-style: none; padding: 0; margin: 8px 0 0; }
+  li { padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+  li:hover, li:focus { background: #222734; }
+  .bday { display: grid; grid-template-columns: 1fr 64px 64px auto auto; grid-gap: 6px; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .bday label { color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .now { color: var(--text); }
+  .err { color: var(--bad); }
+  .ok { color: #7bd88f; }
+  #pin { font-size: 28px; letter-spacing: 8px; text-align: center; }
+  .lang { float: right; margin-top: 12px; color: var(--accent); text-decoration: none; font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <a href="#" class="lang" id="lang"></a>
+  <h1 data-t>Màn hình chính TV</h1>
+  <p id="intro" data-t>Cài đặt thành phố, ảnh gia đình và sinh nhật cho TV.</p>
+
+  <section id="pinBox">
+    <h2 data-t>Mã PIN</h2>
+    <p data-t>Mã 6 số hiện trên TV: <b>Cài đặt → Điện thoại / máy tính</b>.</p>
+    <input id="pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
+    <div class="row"><button class="primary" id="go" data-t>Tiếp tục</button></div>
+    <p class="err" id="pinErr"></p>
+  </section>
+
+  <div id="app" hidden>
+    <section>
+      <h2 data-t>Thành phố (thời tiết, không khí)</h2>
+      <input id="city" data-tp="Gõ tên: Cầu Giấy, Đà Lạt, Huế, Biên Hòa…">
+      <ul id="cities"></ul>
+      <small id="cityNow"></small>
+    </section>
+
+    <section>
+      <h2 data-t>Sinh nhật người nhà</h2>
+      <div id="bdays"></div>
+      <button id="addBday" data-t>+ Thêm sinh nhật</button>
+      <small data-t>Hiện trong danh sách sự kiện ở Trang chủ và trong Lịch. Tích "âm lịch" nếu là ngày âm.</small>
+    </section>
+
+    <button class="primary" id="save" data-t>Lưu thành phố, sinh nhật</button>
+    <p id="saveMsg"></p>
+
+    <section>
+      <h2 data-t>Ảnh gia đình</h2>
+      <p data-t>Chọn một hay nhiều ảnh. Ảnh được thu nhỏ ngay trên máy này (1920×1080) rồi mới gửi lên TV; ảnh dọc được đặt khung
+        trên nền mờ. Ảnh dùng làm hình nền: chọn "Ảnh gia đình" hoặc "Ảnh đẹp + ảnh gia đình" trong Cài đặt trên TV.</p>
+      <input type="file" id="photos" accept="image/*" multiple>
+      <p id="photoMsg"></p>
+      <small id="photoNow"></small>
+      <div class="row"><button class="danger" id="clear" data-t>Xóa hết ảnh gia đình trên TV</button></div>
+    </section>
+
+    <section>
+      <h2 data-t>Sao lưu và khôi phục</h2>
+      <p data-t>File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, hình nền, hàng ứng dụng ở Trang chủ… Ảnh gia đình
+        không nằm trong file.</p>
+      <div class="row"><button id="backup" data-t>Tải file sao lưu</button><button id="restore" data-t>Khôi phục từ file…</button></div>
+      <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+      <p id="backupMsg"></p>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  var W = 1920, H = 1080;
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---- language: the phone's own (vi or English), switchable with the link at the top ------------------
+
+  var EN = {
+    'Cài đặt màn hình chính TV': 'TV home screen setup',
+    'Màn hình chính TV': 'TV home screen',
+    'Cài đặt thành phố, ảnh gia đình và sinh nhật cho TV.': 'Set the city, family photos and birthdays for the TV.',
+    'Mã PIN': 'PIN',
+    'Mã 6 số hiện trên TV: <b>Cài đặt → Điện thoại / máy tính</b>.': 'The 6-digit code shown on the TV: <b>Settings → Phone or computer</b>.',
+    'Tiếp tục': 'Continue',
+    'Thành phố (thời tiết, không khí)': 'City (weather, air quality)',
+    'Gõ tên: Cầu Giấy, Đà Lạt, Huế, Biên Hòa…': 'Type a name: Hanoi, London, Sydney…',
+    'Sinh nhật người nhà': 'Family birthdays',
+    '+ Thêm sinh nhật': '+ Add a birthday',
+    'Hiện trong danh sách sự kiện ở Trang chủ và trong Lịch. Tích "âm lịch" nếu là ngày âm.': 'Shown in the event list on Home and in the Calendar. Tick "lunar" for a date in the lunar calendar.',
+    'Lưu thành phố, sinh nhật': 'Save city and birthdays',
+    'Ảnh gia đình': 'Family photos',
+    'Chọn một hay nhiều ảnh. Ảnh được thu nhỏ ngay trên máy này (1920×1080) rồi mới gửi lên TV; ảnh dọc được đặt khung trên nền mờ. Ảnh dùng làm hình nền: chọn "Ảnh gia đình" hoặc "Ảnh đẹp + ảnh gia đình" trong Cài đặt trên TV.': 'Pick one or more photos. They are resized on this device (1920×1080) before they go to the TV; portrait photos are framed on a blurred background. They are used as wallpaper: choose "Family photos" or "Daily photos + family photos" in Settings on the TV.',
+    'Xóa hết ảnh gia đình trên TV': 'Delete all family photos on the TV',
+    'Phiên bản {0}': 'Version {0}',
+    'Đang dùng: {0}': 'Now: {0}',
+    'Trên TV đang có {0} ảnh gia đình.': 'The TV has {0} family photos.',
+    'Sẽ dùng: {0} (bấm Lưu)': 'Will use: {0} (press Save)',
+    'Không tìm được, thử lại.': 'Nothing found, try again.',
+    'Tên (Bà, Mẹ, Bé An…)': 'Name (Grandma, Mum, Anna…)',
+    'Ngày': 'Day',
+    'Tháng': 'Month',
+    'âm lịch': 'lunar',
+    'Bỏ': 'Remove',
+    'Đang gửi…': 'Sending…',
+    'Đã gửi. TV cập nhật sau vài giây.': 'Sent. The TV updates in a few seconds.',
+    'Không đọc được ảnh {0}': 'Could not read the photo {0}',
+    'Đã gửi {0} ảnh. TV cập nhật sau vài giây.': 'Sent {0} photos. The TV updates in a few seconds.',
+    'Chưa gửi được ảnh nào.': 'No photo could be sent.',
+    'Đang xử lý và gửi {0}/{1}…': 'Resizing and sending {0}/{1}…',
+    'Xóa hết ảnh gia đình trên TV?': 'Delete all family photos on the TV?',
+    'Đã gửi lệnh xóa.': 'Delete sent.',
+    'Sao lưu và khôi phục': 'Backup and restore',
+    'File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, hình nền, hàng ứng dụng ở Trang chủ… Ảnh gia đình không nằm trong file.': 'The backup file holds every setting on the TV: city, birthdays, wallpaper, the apps on Home… Family photos are not in it.',
+    'Tải file sao lưu': 'Download a backup',
+    'Khôi phục từ file…': 'Restore from a file…',
+    'Đã tạo file {0}.': 'Created the file {0}.',
+    'File này không phải file sao lưu tải từ trang này.': 'This is not a backup file downloaded from this page.',
+    'Thay toàn bộ cài đặt trên TV bằng cài đặt trong file {0}?': 'Replace every setting on the TV with those in the file {0}?',
+    'File này không có sinh nhật. {0} sinh nhật đang có trên TV sẽ bị xóa.': 'This file has no birthdays. Birthdays on the TV that will be deleted: {0}.',
+    'Đã gửi. TV nhận sau vài giây rồi tự tải lại màn hình chính.': 'Sent. The TV takes it in a few seconds, then reloads its home screen.',
+    'Sai mã PIN. Xem mã trên TV: Cài đặt → Điện thoại / máy tính.': 'Wrong PIN. See the code on the TV: Settings → Phone or computer.',
+    'Ảnh quá lớn': 'The photo is too large',
+    'Dữ liệu không hợp lệ': 'Invalid data',
+    'Không hiểu yêu cầu': 'Unknown request',
+    'Lỗi dịch vụ': 'Service error',
+    'Nhập sai mã PIN quá nhiều lần. Chờ một lúc rồi thử lại.': 'Too many wrong PINs. Wait a while and try again.',
+    'TV chưa sẵn sàng. Mở màn hình chính trên TV, chờ vài giây rồi thử lại.': 'The TV is not ready. Open the home screen on the TV, wait a few seconds and try again.',
+    'TV chưa nhận kịp những gì đã gửi. Mở màn hình chính trên TV rồi thử lại.': 'The TV has not taken in what was sent yet. Open the home screen on the TV and try again.'
+  };
+  var lang = localStorage.getItem('elegantframe.setupLang') || (/^vi/i.test(navigator.language || '') ? 'vi' : 'en');
+
+  function L(text) {
+    var args = arguments, t = lang === 'en' && EN[text] !== undefined ? EN[text] : text;
+    return t.replace(/\{(\d)\}/g, function (m, i) { return args[+i + 1]; });
+  }
+
+  // Static text: data-t elements (their HTML is the key) and data-tp placeholders, kept in Vietnamese in data-vi.
+  function applyLang() {
+    document.documentElement.lang = lang;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) {
+      if (!el.hasAttribute('data-vi')) el.setAttribute('data-vi', el.innerHTML.replace(/\s+/g, ' ').trim());
+      el.innerHTML = L(el.getAttribute('data-vi'));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tp]'), function (el) { el.placeholder = L(el.getAttribute('data-tp')); });
+    $('lang').textContent = lang === 'en' ? 'Tiếng Việt' : 'English';
+  }
+  $('lang').onclick = function (e) {
+    e.preventDefault();
+    lang = lang === 'en' ? 'vi' : 'en';
+    localStorage.setItem('elegantframe.setupLang', lang);
+    applyLang();
+    if (state) show(state);
+  };
+  var state = null;
+  applyLang();
+  var pin = sessionStorage.getItem('pin') || '';
+  var place = null;   // the city picked from the search
+
+  function api(method, path, body) {
+    return fetch(path + (path.indexOf('?') < 0 ? '?' : '&') + 'pin=' + encodeURIComponent(pin), {
+      method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (r.ok) return j;
+        // full: the TV still holds what was sent before (wait, then the same again); locked: too many wrong PINs.
+        var e = new Error(j.error || r.status);
+        e.full = !!j.full;
+        e.locked = !!j.locked;
+        throw e;
+      });
+    });
+  }
+
+  // ---- PIN --------------------------------------------------------------------------------------------
+
+  function start() {
+    api('GET', '/api/state').then(function (j) {
+      sessionStorage.setItem('pin', pin);
+      $('pinBox').hidden = true;
+      $('app').hidden = false;
+      show(j.state || {});
+    }).catch(function (e) { $('pinErr').textContent = L(e.message); });
+  }
+  $('go').onclick = function () { pin = $('pin').value.trim(); start(); };
+  $('pin').onkeydown = function (e) { if (e.key === 'Enter') $('go').click(); };
+  if (pin) start();
+
+  function show(s) {
+    var first = !state;
+    state = s;
+    if (s.version) $('intro').textContent = L('Phiên bản {0}', s.version);
+    $('cityNow').textContent = s.location ? L('Đang dùng: {0}', s.location.name) : '';
+    $('photoNow').textContent = L('Trên TV đang có {0} ảnh gia đình.', s.photos || 0);
+    if (first) showBdays(s.birthdays);
+  }
+
+  // ---- city search (Open-Meteo geocoding, straight from this browser) ----------------------------------
+
+  var searchTimer = null;
+  $('city').oninput = function () {
+    clearTimeout(searchTimer);
+    var q = this.value.trim();
+    if (q.length < 2) { $('cities').innerHTML = ''; return; }
+    searchTimer = setTimeout(function () {
+      fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&format=json&language=' + lang + '&name=' + encodeURIComponent(q))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          $('cities').innerHTML = '';
+          (j.results || []).forEach(function (c) {
+            var li = document.createElement('li');
+            li.tabIndex = 0;
+            li.textContent = [c.name, c.admin1, c.country].filter(Boolean).join(', ');
+            li.onclick = function () {
+              place = { name: c.name + (c.admin1 && c.admin1 !== c.name ? ', ' + c.admin1 : ''), latitude: c.latitude,
+                longitude: c.longitude, timezone: c.timezone || 'auto' };
+              $('city').value = li.textContent;
+              $('cities').innerHTML = '';
+              $('cityNow').textContent = L('Sẽ dùng: {0} (bấm Lưu)', place.name);
+            };
+            $('cities').appendChild(li);
+          });
+        }).catch(function () { $('cities').innerHTML = '<li>' + L('Không tìm được, thử lại.') + '</li>'; });
+    }, 350);
+  };
+
+  // ---- birthdays ---------------------------------------------------------------------------------------
+
+  function addBday(b) {
+    b = b || {};
+    var row = document.createElement('div');
+    row.className = 'bday';
+    row.innerHTML = '<input class="n" placeholder="' + L('Tên (Bà, Mẹ, Bé An…)') + '"><input class="d" type="number" min="1" max="31" placeholder="' +
+      L('Ngày') + '"><input class="m" type="number" min="1" max="12" placeholder="' + L('Tháng') + '"><label><input class="l" type="checkbox"> ' +
+      L('âm lịch') + '</label><button title="' + L('Bỏ') + '">✕</button>';
+    row.querySelector('.n').value = b.name || '';
+    row.querySelector('.d').value = b.day || '';
+    row.querySelector('.m').value = b.month || '';
+    row.querySelector('.l').checked = !!b.lunar;
+    row.querySelector('button').onclick = function () { row.remove(); };
+    $('bdays').appendChild(row);
+  }
+  function showBdays(list) {
+    $('bdays').innerHTML = '';
+    (list || []).forEach(addBday);
+  }
+  $('addBday').onclick = function () { addBday(); };
+
+  function birthdays() {
+    return Array.prototype.map.call(document.querySelectorAll('.bday'), function (r) {
+      return { name: r.querySelector('.n').value.trim(), day: +r.querySelector('.d').value, month: +r.querySelector('.m').value,
+        lunar: r.querySelector('.l').checked };
+    }).filter(function (b) { return b.name && b.day >= 1 && b.day <= 31 && b.month >= 1 && b.month <= 12; });
+  }
+
+  $('save').onclick = function () {
+    var body = { birthdays: birthdays() };
+    if (place) body.location = place;
+    $('saveMsg').className = '';
+    $('saveMsg').textContent = L('Đang gửi…');
+    api('POST', '/api/profile', body).then(function () {
+      state.birthdays = body.birthdays;
+      $('saveMsg').className = 'ok';
+      $('saveMsg').textContent = L('Đã gửi. TV cập nhật sau vài giây.');
+    }).catch(function (e) { $('saveMsg').className = 'err'; $('saveMsg').textContent = L(e.message); });
+  };
+
+  // ---- photos: resized here, before they are sent ------------------------------------------------------
+
+  function loadImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error(L('Không đọc được ảnh {0}', file.name))); };
+      img.src = url;
+    });
+  }
+
+  function cover(ctx, img, anchorY) {
+    var s = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+    ctx.drawImage(img, (W - w) / 2, -Math.max(0, Math.min(h - H, (h - H) * anchorY)), w, h);
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  /** Wide photos fill the frame; tall or square ones sit framed on a blurred copy of themselves. */
+  function frame(img) {
+    var c = document.createElement('canvas'), ctx = c.getContext('2d');
+    c.width = W; c.height = H;
+    if (img.naturalWidth / img.naturalHeight >= 1.6) {
+      cover(ctx, img, 0.42);
+    } else {
+      // Blur by drawing small and scaling up (Safari has no canvas filter), then darken.
+      var t = document.createElement('canvas'), tc = t.getContext('2d');
+      t.width = 48; t.height = 27;
+      tc.drawImage(img, 0, 0, 48, 27);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(t, 0, 0, W, H);
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(0, 0, W, H);
+      var ph = H - 110, pw = Math.round(img.naturalWidth * ph / img.naturalHeight), x0 = (W - pw) / 2, y0 = 55;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 56; ctx.shadowOffsetX = 8; ctx.shadowOffsetY = 22;
+      roundRect(ctx, x0, y0, pw, ph, 34);
+      ctx.fillStyle = '#000';
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      roundRect(ctx, x0, y0, pw, ph, 34);
+      ctx.clip();
+      ctx.drawImage(img, x0, y0, pw, ph);
+      ctx.restore();
+    }
+    return c.toDataURL('image/jpeg', 0.86);
+  }
+
+  var FULL_WAIT_MS = 5000, FULL_GIVE_UP_MS = 120000;
+
+  function sendPhotos(files, msg) {
+    var i = 0, sent = 0;
+    function fail(e) { $(msg).className = 'err'; $(msg).textContent = L(e.message); }
+    function next() {
+      if (i >= files.length) {
+        $(msg).className = sent ? 'ok' : 'err';
+        $(msg).textContent = sent ? L('Đã gửi {0} ảnh. TV cập nhật sau vài giây.', sent) : L('Chưa gửi được ảnh nào.');
+        return;
+      }
+      var f = files[i++], waited = 0;
+      $(msg).className = '';
+      $(msg).textContent = L('Đang xử lý và gửi {0}/{1}…', i, files.length);
+      // The TV takes photos in a few at a time. While it says it is full, the same photo is sent again every few
+      // seconds (it is not skipped); after two minutes without room the TV's own message stays and the rest waits.
+      function send(data) {
+        return api('POST', '/api/photo', { kind: 'family', data: data }).catch(function (e) {
+          if (!e.full || waited >= FULL_GIVE_UP_MS) throw e;
+          waited += FULL_WAIT_MS;
+          return new Promise(function (resolve) { setTimeout(resolve, FULL_WAIT_MS); }).then(function () { return send(data); });
+        });
+      }
+      loadImage(f).then(function (img) { return send(frame(img)); })
+        .then(function () { sent++; next(); })
+        .catch(function (e) {
+          fail(e);
+          if (!e.full && !e.locked) next();   // a photo that could not be read or sent: the others still go
+        });
+    }
+    next();
+  }
+
+  $('photos').onchange = function () { sendPhotos(Array.prototype.slice.call(this.files), 'photoMsg'); this.value = ''; };
+  $('clear').onclick = function () {
+    if (!confirm(L('Xóa hết ảnh gia đình trên TV?'))) return;
+    api('POST', '/api/clear-photos', {}).then(function () { $('photoMsg').className = 'ok'; $('photoMsg').textContent = L('Đã gửi lệnh xóa.'); })
+      .catch(function (e) { $('photoMsg').className = 'err'; $('photoMsg').textContent = L(e.message); });
+  };
+
+  // ---- backup: one JSON file, {app, v, at, version, config}; config goes back as it came ---------------
+
+  var BACKUP_MAX = 60000;   // bytes; the TV takes 64 KB, and a real one has a few
+
+  function say(text, kind) { $('backupMsg').className = kind || ''; $('backupMsg').textContent = text; }
+
+  $('backup').onclick = function () {
+    say('');
+    api('GET', '/api/state').then(function (j) {   // asked again: something may have been changed on the TV
+      var s = j.state || {}, now = new Date(), two = function (n) { return (n < 10 ? '0' : '') + n; };
+      if (!s.config) throw new Error('TV chưa sẵn sàng. Mở màn hình chính trên TV, chờ vài giây rồi thử lại.');
+      var file = { app: 'ElegantFrame', v: 1, at: now.toISOString(), version: s.version, config: s.config };
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+      a.download = 'elegantframe-' + now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate()) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+      say(L('Đã tạo file {0}.', a.download), 'ok');
+    }).catch(function (e) { say(L(e.message), 'err'); });
+  };
+
+  /** The config in the text of a backup file, or null when it is not one. */
+  function configIn(text) {
+    var f = null;
+    try { f = JSON.parse(text); } catch (e) { /* not JSON */ }
+    var c = f && f.app === 'ElegantFrame' ? f.config : null;
+    return c && typeof c === 'object' && c.settings && typeof c.settings === 'object' ? c : null;
+  }
+
+  $('restore').onclick = function () { $('restoreFile').click(); };
+  $('restoreFile').onchange = function () {
+    var file = this.files[0], reader = new FileReader();
+    this.value = '';   // the same file can be picked again
+    if (!file) return;
+    function notOne() { say(L('File này không phải file sao lưu tải từ trang này.'), 'err'); }
+    if (file.size > BACKUP_MAX) return notOne();
+    reader.onerror = notOne;
+    reader.onload = function () {
+      var config = configIn(reader.result);
+      if (!config) return notOne();
+      var bdays = Array.isArray(config.birthdays) ? config.birthdays : [];
+      say('');
+      api('GET', '/api/state').then(function (j) {
+        // pending: the TV has not taken in yet what was sent, so this page knows better than its answer.
+        var lost = bdays.length ? 0 : (((j.pending ? state : j.state) || {}).birthdays || []).length;
+        var question = L('Thay toàn bộ cài đặt trên TV bằng cài đặt trong file {0}?', file.name);
+        if (lost) question = L('File này không có sinh nhật. {0} sinh nhật đang có trên TV sẽ bị xóa.', lost) + '\n\n' + question;
+        if (!confirm(question)) return;
+        say(L('Đang gửi…'));
+        return api('POST', '/api/restore', config).then(sent);
+      }).catch(function (e) { say(L(e.message), 'err'); });
+
+      function sent() {
+        // The form too: Save must not send back what was there before.
+        place = null;
+        $('city').value = '';
+        state.location = config.location;
+        state.birthdays = bdays;
+        show(state);
+        showBdays(bdays);
+        say(L('Đã gửi. TV nhận sau vài giây rồi tự tải lại màn hình chính.'), 'ok');
+      }
+    };
+    reader.readAsText(file);
+  };
+})();
+</script>
+</body>
+</html>

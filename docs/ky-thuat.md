@@ -1,0 +1,178 @@
+# Ghi chú kỹ thuật
+
+Dành cho người muốn hiểu app chạy thế nào trên TV, gỡ lỗi hoặc sửa code. Chỉ muốn dùng app thì [README](../README.md) là
+đủ.
+
+- [App gồm gì](#app-gồm-gì)
+- [The Frame và Art Mode](#the-frame-và-art-mode)
+- [TV đã thử](#tv-đã-thử)
+- [Gói cài và chứng chỉ](#gói-cài-và-chứng-chỉ)
+- [Gỡ lỗi bằng trang /status](#gỡ-lỗi-bằng-trang-status)
+- [Cài đặt bằng điện thoại: cổng 8702 và mã PIN](#cài-đặt-bằng-điện-thoại-cổng-8702-và-mã-pin)
+- [TV liên lạc với đâu](#tv-liên-lạc-với-đâu)
+- [Giới hạn của TV Samsung](#giới-hạn-của-tv-samsung)
+- [Phát triển](#phát-triển)
+
+## App gồm gì
+
+Một app web Tizen, không có bước build: thư mục `app/` được đóng gói nguyên như thế.
+
+- **Trang** (`app/index.html`, `app/js/`, `app/css/`) chạy trên Chromium của TV.
+- **Dịch vụ nền** (`app/service/watch.js`) chạy trên Node của TV. Nó đưa màn hình chính trở lại khi bạn thoát một ứng
+  dụng, đóng ứng dụng chạy ẩn quá lâu, và phục vụ trang cài đặt cho điện thoại ở cổng 8702.
+
+Khi một ứng dụng đang mở, dịch vụ hỏi TV 0,3 giây một lần xem ứng dụng đó còn hiện không. Ứng dụng tắt hẳn, hoặc khuất
+quá 1,2 giây (The Frame: 1,5 giây), được coi là đã thoát.
+
+## The Frame và Art Mode
+
+Ở Art Mode, màn hình chính "khuất" y như khi một ứng dụng khác đang hiện. Mở nó lên lúc đó là kéo TV ra khỏi Art Mode,
+nên dịch vụ nền theo các quy tắc sau:
+
+1. **Nhận biết TV.** Đọc `device.FrameTVSupport` ở `http://127.0.0.1:8001/api/v2/`. TV chưa trả lời thì không mở gì.
+2. **Lần mở nào cũng phải kiểm tra.** Nguồn đọc được `on` hai lần liền, TV trả lời Art Mode là `off` (kênh
+   `com.samsung.art-app`), không ứng dụng nào khác đang hiện, rồi đọc nguồn và hỏi Art Mode thêm một lần nữa.
+3. **Không biết thì không mở.** TV im lặng, mất kết nối hay trả lời lạ đều tính là không được mở. Câu trả lời cũ không
+   được dùng lại.
+4. **Bấm nút nguồn để vào Art Mode:** dừng mọi việc đang làm dở.
+5. **Art Mode vừa tắt khi TV đang bật** được coi như vừa bật TV: đưa màn hình chính lên, trừ khi bạn đang xem một ứng
+   dụng.
+6. **Lệnh mở bị TV bỏ qua** được thử lại sau 3 giây, nhiều nhất 3 lần, lần nào cũng kiểm tra lại từ đầu.
+7. **Trong lúc Art Mode bật:** không dò và không đóng ứng dụng nào.
+
+*Cài đặt → TV và Art Mode → The Frame: chờ hết Art Mode* (`frameGuard`, mặc định Bật) là công tắc của các quy tắc này.
+Chỉ tắt khi TV không bao giờ trả lời về Art Mode, tức là `/status` cứ hiện `"art": "unknown"` và màn hình chính không bao
+giờ tự lên.
+**Khi tắt, dịch vụ có thể kéo TV ra khỏi Art Mode.**
+
+## TV đã thử
+
+App được thử trên **The Frame 2022** trong suốt quá trình phát triển. Code nhắm tới Tizen 5.5 (đời 2020) trở lên; TV
+Samsung không phải The Frame thì dùng app như một màn hình chính bình thường, không qua các bước kiểm tra Art Mode.
+
+Trên TV đời khác, nếu chuyển trang bị giật thì thử *Cài đặt → Giao diện → Chuyển trang → Mờ dần*. Khi báo lỗi ở
+[Issues](https://github.com/alfrededison/ElegantFrame/issues), xin kèm đời TV và nội dung trang `/status`.
+
+## Gói cài và chứng chỉ
+
+| File | Dùng khi nào |
+|---|---|
+| `ElegantFrame-<phiên bản>.wgt` | Mặc định. Gói chưa ký, Apps2Samsung ký bằng chứng chỉ của bạn lúc cài, nên bản sau cài đè được. |
+| `ElegantFrame-<phiên bản>-signed.wgt` | Dự phòng, khi công cụ cài từ chối gói chưa ký. Mỗi bản phát hành ký bằng một chứng chỉ khác, nên lên bản mới phải gỡ bản cũ. |
+
+- **"Author certificate not match":** app trên TV được ký bằng chứng chỉ khác. Phải gỡ rồi cài lại, và mất cài đặt cùng
+  ảnh đã gửi. Trước khi gỡ, tải file sao lưu ở [trang cài đặt bằng điện thoại](#cài-đặt-bằng-điện-thoại-cổng-8702-và-mã-pin)
+  để khôi phục sau; ảnh gia đình thì gửi lại, hoặc dùng `tvdev.py backup`.
+- **Cấp Partner:** TV chỉ cho dịch vụ nền chạy lúc khởi động khi app được ký bằng chứng chỉ Samsung cấp Partner. Đây là
+  ghi nhận từ TV Samsung đời 2020; trên The Frame 2022 chưa thử rút điện rồi cắm lại.
+- **Có bản mới:** mỗi ngày một lần, app so phiên bản của mình với bản phát hành mới nhất trên GitHub và báo ở *Cài đặt →
+  Thông tin*.
+- **Gỡ app:** *Ứng dụng → ⚙ → ElegantFrame → Xóa*.
+
+## Gỡ lỗi bằng trang /status
+
+Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nêu tên ứng dụng nào; thêm `?pin=<mã PIN>` (mã hiện ở
+*Cài đặt → Điện thoại / máy tính*) để xem đầy đủ.
+
+| Hiện tượng | Xem gì |
+|---|---|
+| Trang không mở được | Dịch vụ nền không chạy. Mở ElegantFrame trên TV một lần. |
+| Không tự lên trên The Frame | `frame` phải là `true`. `art` cứ `unknown` thì đọc `artWhy`, rồi xem [phần Art Mode](#the-frame-và-art-mode). |
+| Thoát ứng dụng mà không về màn hình chính | `returnHome` có `true` không, `watching` có phải `null` ngay sau khi mở ứng dụng không, `dropped` có ghi ứng dụng đó không. |
+| Rút điện, bật lại mà không tự lên | `since` và `tvUptimeS` cho biết TV có chạy dịch vụ lúc khởi động không. |
+| Điện thoại không mở được trang cài đặt | `setupReady` là `false`: mở màn hình chính trên TV một lần rồi tải lại. |
+
+| Trường | Nghĩa |
+|---|---|
+| `since`, `tvUptimeS` | dịch vụ chạy từ lúc nào; TV đã chạy bao nhiêu giây |
+| `power`, `powerOnReads` | trạng thái nguồn; số lần liền nhau đọc được `on` |
+| `frame` | `true`: The Frame · `false`: TV khác · `null`: TV chưa trả lời |
+| `art`, `artAgeS`, `artWhy` | Art Mode `on` / `off` / `unknown`; ghi nhận bao nhiêu giây trước; vì sao biết hoặc không biết |
+| `frameGuard`, `returnHome`, `closeAfterMin` | ba cài đặt mà dịch vụ dùng (`closeAfterMin` là `0`: không đóng ứng dụng chạy ẩn) |
+| `watching`, `watchingSeen` | ứng dụng đang được canh; nó đã từng hiện lên chưa |
+| `dropped` | lần canh gần nhất bị bỏ vì TV không biết ứng dụng đó |
+| `knownApps` | số mã ứng dụng dịch vụ biết. Một ứng dụng có thể có nhiều mã |
+| `inbox`, `setupReady`, `paired` | số mục điện thoại đã gửi đang chờ; trang cài đặt và mã PIN đã sẵn sàng chưa; đã nhận mã riêng của màn hình chính chưa |
+| `full`, `log` | địa chỉ có kèm mã PIN đúng không; 40 việc gần nhất |
+
+## Cài đặt bằng điện thoại: cổng 8702 và mã PIN
+
+- Trang chạy ngay trên TV, qua HTTP không mã hóa, và chỉ mở bằng địa chỉ IP trong mạng nhà. **Đừng mở cổng 8702 ra
+  internet.**
+- Mã PIN 6 số tạo một lần cho mỗi TV. Nhập sai 5 lần từ một máy (hoặc 20 lần tính chung) thì khóa 30 giây; mỗi lần sau
+  lâu gấp đôi, nhiều nhất 1 giờ. Mã này chỉ ngăn người cùng mạng sửa bừa, không phải lớp bảo mật mạnh.
+- Ảnh được thu nhỏ còn 1920×1080 trên điện thoại trước khi gửi. TV giữ nhiều nhất 60 ảnh, ảnh cũ nhất nhường chỗ.
+- File sao lưu (JSON) tải từ trang này giữ cài đặt, hàng ứng dụng ở Trang chủ, thành phố và sinh nhật; không có ảnh gia
+  đình và mã PIN. Khôi phục thì thay toàn bộ những mục đó, ảnh trên TV giữ nguyên, rồi màn hình chính tự tải lại. Cần cả
+  ảnh thì dùng `tvdev.py backup` (hai loại file không dùng lẫn cho nhau).
+
+## TV liên lạc với đâu
+
+App không có máy chủ riêng, không cần tài khoản và không gửi số liệu sử dụng.
+
+| Nơi | Để làm gì | Gửi đi |
+|---|---|---|
+| `api.open-meteo.com`, `air-quality-api.open-meteo.com` | thời tiết, chất lượng không khí | tọa độ nơi đã chọn |
+| `geocoding-api.open-meteo.com` | tìm thành phố (từ điện thoại) | tên đang gõ |
+| `www.bing.com` | hình nền | không gì thêm |
+| `vi.wikipedia.org`, `en.wikipedia.org` | ngày này năm xưa | ngày đang xem |
+| `translate.googleapis.com` | dịch các mục lấy từ Wikipedia tiếng Anh | chính các mục đó |
+| `api.github.com` | hỏi có bản mới không | tên kho mã |
+
+Sinh nhật, ảnh và cài đặt chỉ nằm trên TV. Muốn TV không hỏi GitHub thì để `repo: ''` trong `app/config.js` rồi tự đóng
+gói.
+
+## Giới hạn của TV Samsung
+
+- Nút Home luôn mở thanh Home của Samsung; không app nào thay được.
+- Developer Mode không cho quyền root, nên không tắt được dịch vụ hệ thống.
+- Developer Mode có thể tự tắt sau khi TV cập nhật phần mềm. Bật lại trước khi cài bản mới.
+- App không đọc được danh sách "xem tiếp" của YouTube, Netflix.
+
+## Phát triển
+
+Cần Python 3.9+ và Node.js 18+. Trên Windows thay `python3` bằng `py`.
+
+**Không cần TV**
+
+| Lệnh | Làm gì |
+|---|---|
+| `python3 tools/preview.py 8765` | xem thử ở `http://localhost:8765` |
+| `node --test tests/*.test.js` | toàn bộ test |
+| `python3 tools/tvdev.py check` | tìm cú pháp, hàm và CSS quá mới cho TV |
+| `python3 tools/tvdev.py pack` | tạo `dist/ElegantFrame-<phiên bản>.wgt` chưa ký |
+| `node tools/walk.js http://127.0.0.1:8765` | đi hết các đường điều hướng bằng phím thật |
+| `node tools/shots.js http://127.0.0.1:8765` | chụp lại mọi ảnh trong `docs/screens/` |
+
+Trên trình duyệt: mũi tên, Enter = OK, Esc = Back, R G Y B = phím màu, PageUp / PageDown = CH+ / CH−. `walk.js` và
+`shots.js` cần [Playwright](https://playwright.dev) và `preview.py` đang chạy.
+
+**Cần TV** (thêm `--tv <IP TV>`, hoặc đặt biến `TV_HOST`; Host PC IP trên TV là IP của máy chạy lệnh)
+
+| Lệnh | Làm gì |
+|---|---|
+| `python3 tools/tvdev.py setup` | một lần: tải Tizen Studio CLI (khoảng 280 MB), tạo chứng chỉ Tizen thường |
+| `python3 tools/tvdev.py deploy` | kiểm tra, đóng gói, ký, cài và mở app |
+| `python3 tools/tvdev.py partner` | chuyển sang ký bằng chứng chỉ Partner; chạy `apps2samsung-cli cert --tv <IP TV> --partner --prepare` trước |
+| `python3 tools/tvdev.py debug` | mở app ở chế độ debug (cổng 9333), dùng với `tools/inspect.js` |
+| `python3 tools/tvdev.py backup` | chép cài đặt và ảnh trên TV về `backup/` (không lên Git) |
+| `python3 tools/tvdev.py restore <file>` | trả lại bản sao lưu đó sau khi cài lại app |
+
+**Ràng buộc**
+
+- Trang phải chạy trên **Chromium 69** (Tizen 5.5): script viết kiểu ES5, cú pháp tối đa ES2018, không có `fetch`, `?.`,
+  `??`, `replaceAll`. CSS không có `gap` trong flex, `inset`, `aspect-ratio`, `backdrop-filter`, `clamp()`. Chỉ chuyển
+  động bằng `transform` và `opacity`.
+- Dịch vụ nền phải chạy trên **Node 4**: ES5 và CommonJS.
+- Bố cục cố định 1920×1080, chữ không nhỏ hơn 22px.
+- Chữ trên màn hình viết bằng tiếng Việt trong `T('…')`, có bản tiếng Anh trong `app/js/i18n-en.js`.
+- Dữ liệu từ ngoài (tên ứng dụng, sự kiện, thành phố) chỉ đưa vào trang bằng `textContent` hoặc `Core.esc`.
+
+**Cấu hình mặc định** nằm trong `app/config.js`. Cài đặt của từng nhà thì đặt trên TV hoặc bằng điện thoại, đừng ghi vào
+file đó.
+
+**Biểu tượng của app.** Bản vẽ gốc là `tools/icon/icon.svg`. Sửa xong thì xuất ra `app/icon-home.png` (512×423):
+
+```bash
+node -e "require('./tools/walk.js').findPlaywright().chromium.launch().then(async b=>{const p=await b.newPage({viewport:{width:512,height:423}});await p.goto('file://'+require('path').resolve('tools/icon/icon.svg'));await p.screenshot({path:'app/icon-home.png'});await b.close()})"
+```

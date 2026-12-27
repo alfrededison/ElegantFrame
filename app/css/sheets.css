@@ -1,0 +1,236 @@
+@charset "UTF-8";
+/*
+ * Bảng Cài đặt (#settings) và màn "Cài đặt bằng điện thoại / máy tính" (#setupPanel); settings.js dựng các dòng:
+ *
+ *   #settings [.inside: đang ở trong một nhóm]
+ *     > .sheetSide > .sheetHead + #settingsGroups > .setGroup [.focused] [.current] [.direct] > .sgIcon + .sgText [+ .chev]
+ *     > #settingsPane > .sheetHead + #settingsList > .sheetRows > .inputRow [.focused] [.info] > .lbl + .val [+ .chev]
+ *                     > .sheetHint (lời giải thích của dòng đang chọn) + .sheetBar (con chạy)
+ *   #setupPanel > .spHead + .spBody (#spQr + .spText) + .spHint
+ *
+ * Một dòng cao 72px + 4px, 8 dòng: trùng với ROW_PITCH và VISIBLE trong settings.js.
+ */
+
+/* ---- the sheet ------------------------------------------------------------------------------- */
+
+#settings {
+  position: absolute;
+  top: 106px; left: 290px; width: 1340px; height: 868px;   /* centred; the page behind is not drawn (base.css) */
+  z-index: 7;
+  border-radius: 44px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px rgba(247, 240, 228, 0.14), 0 30px 80px rgba(0, 0, 0, 0.6);
+  animation: sheetIn 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform, opacity;
+}
+
+@keyframes sheetIn { from { opacity: 0; transform: translate3d(0, 32px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+
+/* Hình nền "Đen": ink on ink, so the outline carries the sheet. */
+body.blackWall #settings { box-shadow: 0 0 0 2px rgba(247, 240, 228, 0.26); }
+
+/* While the setup panel covers the screen: out of sight without .hidden, so coming back does not replay sheetIn. */
+#settings.under { visibility: hidden; }
+
+.sheetHead {
+  position: relative;
+  height: 60px;
+  margin: 0 0 24px 28px;
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-variation-settings: 'opsz' 48;
+  font-weight: 600;
+  line-height: 60px;
+  letter-spacing: -1px;
+  white-space: nowrap;
+}
+
+/* ---- the groups ---- */
+
+.sheetSide { position: absolute; top: 0; left: 0; width: 460px; height: 868px; padding: 44px 16px 0; }
+.sheetSide .sheetHead { margin-left: 20px; }
+
+.setGroup {
+  display: flex;
+  align-items: center;
+  height: 82px;
+  margin-bottom: 4px;
+  padding: 0 20px;
+  border-radius: 24px;
+  white-space: nowrap;
+}
+
+/* The entry that is not a group stands apart, under a line. */
+.setGroup.direct { position: relative; margin-top: 21px; }
+.setGroup.direct:before {
+  content: '';
+  position: absolute;
+  top: -13px; left: 20px; right: 20px; height: 2px;
+  background: rgba(247, 240, 228, 0.14);
+}
+
+.sgIcon { flex: none; width: 34px; height: 34px; margin-right: 18px; color: var(--gold); }
+.sgIcon svg { display: block; width: 34px; height: 34px; }
+.sgText { flex: 1 1 auto; min-width: 0; }
+.sgName, .sgHint { display: block; overflow: hidden; text-overflow: ellipsis; }
+.sgName { font-size: 26px; font-weight: 600; line-height: 34px; }
+.sgHint { color: var(--mute); font-size: 22px; line-height: 30px; }
+
+/* As the tabs: ivory where the remote is, a lighter plate on the group whose rows have it. */
+.setGroup.current { background: rgba(247, 240, 228, 0.14); }
+.setGroup.focused { background: var(--iv); }
+.setGroup.focused .sgIcon, .setGroup.focused .sgName, .setGroup.focused .sgHint, #settings .setGroup.focused .chev { color: var(--ink); }
+
+/* ---- the rows of the group ---- */
+
+#settingsPane {
+  position: absolute;
+  top: 0; left: 460px; width: 880px; height: 868px;
+  padding: 44px 36px 0;
+  border-left: 2px solid rgba(247, 240, 228, 0.14);
+}
+
+/* Only looked into from the groups: quieter until the remote goes in. */
+#settingsPane > * { opacity: 0.6; }
+#settings.inside #settingsPane > * { opacity: 1; }
+
+/* The "‹" of a page inside a group stands in the margin before the title, in the text font. */
+#settingsBack {
+  position: absolute;
+  left: -30px; top: -3px;
+  color: var(--mute);
+  font-family: var(--font-text);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+#settingsTitle { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+/* Eight rows: 8 × 76 − 4. */
+#settingsList { position: relative; height: 604px; overflow: hidden; }
+
+.sheetRows { transition: transform 180ms ease-out; will-change: transform; }
+
+#settings .inputRow {
+  display: flex;
+  align-items: center;
+  height: 72px;
+  margin-bottom: 4px;
+  padding: 0 28px;
+  border-radius: 24px;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 36px;
+  white-space: nowrap;
+}
+
+#settings .lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+#settings .val {
+  flex: none;
+  max-width: 470px;
+  margin-left: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--gold);
+  font-weight: 600;
+}
+#settings .val svg { display: block; width: 32px; height: 32px; }
+
+/* A value that Left and Right change: the arrows appear with the focus. */
+#settings .val.cycle:before { content: '‹'; margin-right: 16px; color: transparent; }
+#settings .val.cycle:after { content: '›'; margin-left: 16px; color: transparent; }
+
+/* A value without an arrow keeps the room of one, so that it ends where the others end. */
+#settings .val.plain:after { content: '›'; margin-left: 16px; visibility: hidden; }
+
+#settings .chev { flex: none; margin-left: 16px; color: var(--mute); font-size: 34px; line-height: 36px; }
+
+/* Read-only rows of Thông tin: their value may be a short sentence. */
+#settings .inputRow.info .val { max-width: 600px; }
+#settings .inputRow.info .lbl { color: var(--mute); }
+
+/* The focused row is like the focused tab: ivory with ink text. Gold does not read on ivory, so the value turns ink. */
+#settings .inputRow.focused { background: var(--iv); color: var(--ink); }
+#settings .inputRow.focused .lbl, #settings .inputRow.focused .val, #settings .inputRow.focused .chev { color: var(--ink); }
+#settings .inputRow.focused .val.cycle:before, #settings .inputRow.focused .val.cycle:after { color: rgba(15, 11, 8, 0.5); }
+
+/* What the focused row does, when it needs saying: two lines at most. */
+.sheetHint {
+  height: 60px;
+  margin-top: 18px;
+  padding: 0 28px;
+  overflow: hidden;
+  color: var(--mute);
+  font-size: 22px;
+  line-height: 30px;
+}
+
+/* How far down a long list is: beside the rows, moved by settings.js. */
+.sheetBar {
+  position: absolute;
+  top: 128px; right: 15px; width: 6px;
+  border-radius: 3px;
+  background: rgba(247, 240, 228, 0.3);
+  transition: transform 180ms ease-out;
+  will-change: transform;
+}
+
+/* ---- Cài đặt bằng điện thoại / máy tính ------------------------------------------------------ */
+
+#setupPanel {
+  position: absolute;
+  top: 0; left: 0; width: 1920px; height: 1080px;
+  z-index: 8;
+  background: var(--ink);   /* solid: the clock and the captions of the page behind would show through as ghosts */
+  animation: fadeIn 200ms ease;
+  will-change: opacity;
+}
+
+.spHead {
+  position: absolute;
+  left: 96px; top: 64px;
+  font-family: var(--font-display);
+  font-size: 52px;
+  font-variation-settings: 'opsz' 52;
+  font-weight: 600;
+  line-height: 60px;
+  letter-spacing: -1px;
+  white-space: nowrap;
+}
+
+.spBody { position: absolute; left: 96px; top: 236px; display: flex; align-items: flex-start; }
+
+/* White, whatever the theme: a phone's camera needs the contrast and the quiet zone. */
+#spQr { flex: none; width: 360px; height: 360px; border-radius: 24px; background: #fff; }
+#spQr.off { visibility: hidden; }   /* the TV has no address yet */
+
+.spText { width: 1100px; margin-left: 72px; }
+.spText p { margin-bottom: 14px; color: var(--mute); font-size: 28px; line-height: 40px; }
+.spText p b { color: var(--iv); font-weight: 600; }
+
+.spUrl {
+  margin-bottom: 30px;
+  font-family: var(--font-display);
+  font-size: 54px;
+  font-variation-settings: 'opsz' 54;
+  font-weight: 600;
+  line-height: 64px;
+  white-space: nowrap;
+}
+
+.spPin {
+  margin-bottom: 30px;
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 96px;
+  font-weight: 600;
+  line-height: 104px;
+  letter-spacing: 6px;
+  white-space: nowrap;
+}
+
+.spText p.spGot { margin-bottom: 0; font-size: 26px; line-height: 36px; }
+.spText p.spGot.got { color: var(--good); font-weight: 600; }   /* something has just arrived */
+.spText p.spGot.bad { color: var(--bad); font-weight: 600; }    /* the service that serves the page is silent */
+
+.spHint { position: absolute; left: 96px; bottom: 64px; color: var(--mute); font-size: 24px; line-height: 32px; }

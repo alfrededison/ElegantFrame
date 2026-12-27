@@ -1,0 +1,1876 @@
+'use strict';
+// The settings sheet, the phone setup panel and the update check: which rows there are, what each key does to
+// them, what is stored and announced, the scroll maths. The real Core and the real QR generator run under it, on a
+// small stand-in for the DOM (elements keep children, classes, text and style) and for Platform, Profile and Wall.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const DEFAULTS = { language: 'auto', pageMotion: 'slide', returnHome: true, closeHidden: 5, frameGuard: true,
+  wallpaper: 'photo', wallpaperEvery: 60, wallpaperPin: '', clock24: true, showLunar: true, showWeather: true,
+  location: 0, drawerSort: 'name' };
+
+const PLACES = [
+  { name: 'Hà Nội (Hoàn Kiếm)', latitude: 21.03, longitude: 105.85 },
+  { name: 'TP. Hồ Chí Minh', latitude: 10.78, longitude: 106.7 },
+  { name: 'Đà Nẵng', latitude: 16.05, longitude: 108.21 }
+];
+
+const APPS = [
+  { id: 'yt.app', storeId: '111', title: 'YouTube' },
+  { id: 'nf.app', storeId: '222', title: 'Netflix' },
+  { id: 'vtv.app', storeId: '444', title: 'VTVgo' }
+];
+
+const SETUP = 'Điện thoại / máy tính';
+
+// Each group of the sheet and its rows. The two lists that TV and phone fill in are looked at in their own tests.
+const GROUPS = {
+  'Hình nền': ['Kiểu hình nền', 'Chọn hình nền', 'Đổi hình nền mỗi'],
+  'Thời tiết': ['Vị trí', 'Hiện thời tiết ở Trang chủ'],
+  'Giao diện': ['Đồng hồ 24 giờ', 'Hiện ngày âm', 'Chuyển trang'],
+  'Ứng dụng': ['Ứng dụng ở Trang chủ', 'Sắp xếp Trang chủ', 'Xếp Tất cả ứng dụng'],
+  'TV và Art Mode': ['Về màn hình này khi thoát ứng dụng', 'Đóng ứng dụng chạy ẩn sau', 'The Frame: chờ hết Art Mode', 'Cài đặt của TV'],
+  'Ngôn ngữ / Language': ['Theo ngôn ngữ của TV', 'Tiếng Việt', 'English'],
+  'Thông tin': null
+};
+const MAIN = Object.keys(GROUPS).concat(SETUP);
+
+function fakeDocument(ids) {
+  const byId = {};
+  function element(tag) {
+    const classes = new Set();
+    const node = {
+      tag, id: '', textContent: '', style: {}, children: [], html: '', width: 360, height: 360, fills: [],
+      classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+      appendChild(child) { node.children.push(child); return child; },
+      getContext() {
+        return { fillStyle: '', fillRect(x, y, w, h) { node.fills.push([this.fillStyle, x, y, w, h]); } };
+      }
+    };
+    Object.defineProperty(node, 'className', {
+      get: () => Array.from(classes).join(' '),
+      set(v) { classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach((c) => classes.add(c)); }
+    });
+    Object.defineProperty(node, 'innerHTML', {
+      get: () => node.html,
+      set(v) { node.html = v; node.children = []; }
+    });
+    return node;
+  }
+  ids.forEach((id) => { byId[id] = element('div'); byId[id].id = id; });
+  return { createElement: element, getElementById: (id) => byId[id] || null, body: element('body') };
+}
+
+/**
+ * A fresh Settings. o: stored (settings on the TV), config (over the test CONFIG), version, net (Platform.network),
+ * launcher (the Launcher there is; default: one with 5 apps on Home, null: none), service (see state.service).
+ * calls.next lists what onClose was given, one entry per call. The clock and the timers are the test's: tick(ms)
+ * moves them. A timer set by a timer that fires inside a tick (Core.idle after boot's 4 s) needs a tick of its own.
+ */
+function boot(t, o) {
+  o = o || {};
+  t.mock.timers.reset();   // a test may boot twice
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.UTC(2026, 0, 10, 5) });
+  const data = {};
+  if (o.stored) data.settings = JSON.stringify(o.stored);
+  if (o.update) data.update = JSON.stringify(o.update);
+  const calls = { events: [], option: [], json: [], gallery: [], close: 0, next: [], reload: 0, publish: 0, sync: 0, tvSettings: 0, toast: [],
+    hello: 0, launcher: [] };
+  // service: what Profile.publish tells its callback (true = the service took page and PIN, false = no answer);
+  // undefined = no callback at all, as in the preview. A function is called with the callback, to answer later.
+  const state = { net: o.net === undefined ? { type: 'wifi', ssid: 'Nha', ip: '192.168.1.7' } : o.net, inbox: null, jsonCb: null,
+    service: o.service };
+
+  global.CONFIG = Object.assign({
+    location: PLACES[0], locations: PLACES.slice(), hidden: ['e-manual'], hiddenIds: ['3202106023989'],
+    repo: '', birthdays: [], defaults: JSON.parse(JSON.stringify(DEFAULTS))
+  }, o.config);
+  global.Platform = {
+    store: {
+      get: (key, fallback) => (key in data ? JSON.parse(data[key]) : fallback),
+      set: (key, value) => { data[key] = JSON.stringify(value); }
+    },
+    version: () => o.version || '0.1.0',
+    setServiceOption: (key, value) => calls.option.push([key, value]),
+    getJSON: (url, cb) => { calls.json.push(url); state.jsonCb = cb; },
+    deviceInfo: (cb) => cb({ model: 'QA55LS03B', firmware: 'T-1700', network: 'Wi-Fi · Nha', ip: '192.168.1.7', storage: '2.1 GB' }),
+    network: (cb) => cb(state.net),
+    helloService: (done) => { calls.hello++; if (done) done(); },
+    openTvSettings: (onError) => { calls.tvSettings++; onError(new Error('no settings app')); }
+  };
+  global.Profile = {
+    pin: () => '778543',
+    publish: (cb) => {
+      calls.publish++;
+      if (typeof state.service === 'function') state.service(cb);
+      else if (cb && state.service !== undefined) cb(state.service);
+    },
+    // As profile.js: nothing waiting, no callback.
+    sync: (cb) => { calls.sync++; if (state.inbox) { const got = state.inbox; state.inbox = null; got(cb); } }
+  };
+  global.Wall = { openGallery: (cb) => calls.gallery.push(cb) };
+  // The modes are the launcher's and home.js starts them: the sheet must call none of these itself.
+  const launcher = { homeCount: () => 5 };
+  for (const name of ['pick', 'arrange', 'openDrawer', 'closeDrawer', 'focus']) launcher[name] = () => { calls.launcher.push(name); };
+  if (o.launcher === null) delete global.Launcher; else global.Launcher = Object.assign(launcher, o.launcher);
+  global.I18n = { en: false, lang: 'vi' };
+  global.T = function (text) { const a = arguments; return text.replace(/\{(\d)\}/g, (m, i) => a[+i + 1]); };
+  global.qrcode = require('../app/js/vendor/qrcode.js');
+  global.location = { reload: () => { calls.reload++; } };
+  global.document = fakeDocument(['settings', 'settingsGroups', 'settingsPane', 'settingsList', 'settingsTitle', 'settingsBack', 'setupPanel', 'spQr', 'spUrl',
+    'spPin', 'spGot', 'toast']);
+  global.document.getElementById('settings').classList.add('hidden');
+  global.document.getElementById('setupPanel').classList.add('hidden');
+
+  delete require.cache[require.resolve('../app/js/core.js')];
+  delete require.cache[require.resolve('../app/js/settings.js')];
+  const { Core } = require('../app/js/core.js');
+  global.Core = Core;
+  const toast = Core.toast;
+  Core.toast = (text) => { calls.toast.push(text); toast(text); };
+  const { Settings } = require('../app/js/settings.js');
+  Core.on('settings', (key) => calls.events.push(key));
+  Settings.init({ onClose: function (next) { calls.close++; calls.next.push(arguments.length ? next : 'no argument'); } });
+  if (o.apps !== null) Core.emit('apps', o.apps || APPS);
+
+  const $ = (id) => global.document.getElementById(id);
+  const press = (action, n) => { let r; for (let i = 0; i < (n === undefined ? 1 : n); i++) r = Settings.key(action, 'down'); return r; };
+  const view = () => Settings.view();
+  const has = (label) => view().rows.some((r) => r.label === label);
+  /** Walk to the row with this label: on the page that is showing, else in the group it belongs to. */
+  const goTo = (label) => {
+    if (!has(label)) {
+      const group = MAIN.find((g) => (GROUPS[g] || []).indexOf(label) !== -1);
+      while (view().title !== 'Cài đặt') press('back');
+      if (group) { goTo(group); press('ok'); }
+    }
+    const i = view().rows.findIndex((r) => r.label === label);
+    assert.notEqual(i, -1, 'no row ' + label);
+    press('up', 40);
+    press('down', i);
+    assert.equal(view().rows[view().focus].label, label);
+  };
+  /** The row with this label, walking to its group when another page is showing. */
+  const row = (label) => { if (!has(label)) goTo(label); return view().rows.find((r) => r.label === label); };
+  return { Settings, Core, calls, state, data, $, press, view, row, goTo,
+    saved: () => JSON.parse(data.settings), tick: (ms) => t.mock.timers.tick(ms),
+    shown: (id) => !$(id).classList.contains('hidden') };
+}
+
+// ---- the row model ---------------------------------------------------------------------------------
+
+test('settings: the sheet opens on its groups, in this order, each with a name, a short hint and an icon', (t) => {
+  const s = boot(t);
+  assert.equal(s.Settings.isOpen(), false);
+  s.Settings.open();
+  assert.equal(s.Settings.isOpen(), true);
+  assert.equal(s.shown('settings'), true);
+  const v = s.view();
+  assert.equal(v.title, 'Cài đặt');
+  assert.equal(v.focus, 0);
+  assert.deepEqual(v.rows.map((r) => r.label), MAIN);
+  assert.deepEqual(v.rows.map((r) => r.kind), ['open', 'open', 'open', 'open', 'open', 'open', 'open', 'run']);
+  const drawn = s.$('settingsGroups').children;
+  assert.equal(drawn.length, MAIN.length);
+  drawn.forEach((el, i) => {
+    assert.match(el.children[0].html, /^<svg /);
+    assert.deepEqual(el.children[1].children.map((c) => c.textContent), [v.rows[i].label, v.rows[i].hint]);
+    assert.ok(v.rows[i].hint.length > 0 && v.rows[i].hint.length <= 26, v.rows[i].hint);
+    assert.equal(el.children.length, v.rows[i].kind === 'open' ? 3 : 2);   // no chevron on the one that opens no group
+    assert.equal(el.classList.contains('direct'), v.rows[i].kind === 'run');
+  });
+});
+
+test('settings: each group has these rows, in this order, and none of a dropped feature', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  const kinds = { 'Hình nền': ['cycle', 'run', 'cycle'], 'Thời tiết': ['open', 'cycle'], 'Giao diện': ['cycle', 'cycle', 'cycle'],
+    'Ứng dụng': ['run', 'run', 'cycle'], 'TV và Art Mode': ['cycle', 'cycle', 'cycle', 'run'] };
+  for (const group of Object.keys(kinds)) {
+    s.goTo(group);
+    s.press('ok');
+    const v = s.view();
+    assert.equal(v.title, group);
+    assert.equal(v.focus, 0);
+    assert.equal(s.$('settingsTitle').textContent, group);
+    assert.deepEqual(v.rows.map((r) => r.label), GROUPS[group]);
+    assert.deepEqual(v.rows.map((r) => r.kind), kinds[group], group);
+    const text = JSON.stringify(v.rows);
+    for (const gone of ['Màn hình chờ', 'Tin', 'vàng', 'tiếng Anh', 'CPU', 'Số ô', 'tối hơn', 'Bing', 'Wikimedia', 'đang hiện', 'Đang ẩn']) {
+      assert.equal(text.includes(gone), false, gone);
+    }
+    s.press('back');
+  }
+});
+
+test('settings: the rows of the focused group show beside it, without a focus or a hint until the remote goes in', (t) => {
+  const s = boot(t, { stored: { wallpaper: 'family' } });
+  s.Settings.open();
+  const marked = (els, name) => els.map((el, i) => (el.classList.contains(name) ? i : -1)).filter((i) => i !== -1);
+  const groups = () => s.$('settingsGroups').children;
+  const rows = () => s.$('settingsList').children[0].children;
+  const look = () => ({ inside: s.$('settings').classList.contains('inside'), title: s.$('settingsTitle').textContent, back: s.$('settingsBack').style.visibility,
+    focused: marked(groups(), 'focused'), current: marked(groups(), 'current'), row: marked(rows(), 'focused') });
+  const hint = () => s.$('settingsPane').children[1].textContent;
+  const labels = () => rows().map((el) => el.children[0].textContent);
+  MAIN.forEach((group, i) => {
+    assert.deepEqual(look(), { inside: false, title: group === SETUP ? 'Cài đặt bằng điện thoại / máy tính' : group, back: 'hidden', focused: [i], current: [], row: [] });
+    if (GROUPS[group]) assert.deepEqual(labels(), GROUPS[group]);
+    assert.equal(hint(), '');
+    s.press('down');
+  });
+  assert.equal(labels().length, 3);                    // the phone's entry says what it is for
+  s.goTo('Hình nền');
+  s.press('ok');
+  assert.match(hint(), /Chưa có ảnh gia đình/);
+  s.press('back');
+  assert.equal(hint(), '');
+
+  s.goTo('Thời tiết');
+  s.press('right');
+  assert.deepEqual(look(), { inside: true, title: 'Thời tiết', back: 'hidden', focused: [], current: [1], row: [0] });
+  s.press('ok');                                       // Vị trí: a page inside the group, with a way back drawn
+  assert.deepEqual(look(), { inside: true, title: 'Thời tiết: vị trí', back: 'visible', focused: [], current: [1], row: [0] });
+  s.press('back');
+  s.press('back');
+  assert.deepEqual(look(), { inside: false, title: 'Thời tiết', back: 'hidden', focused: [1], current: [], row: [] });
+  // Closed from inside a group, it opens on the first group again.
+  s.press('ok');
+  s.Settings.reset();
+  s.Settings.open();
+  assert.deepEqual(look(), { inside: false, title: 'Hình nền', back: 'hidden', focused: [0], current: [], row: [] });
+  assert.equal(groups().length, MAIN.length);          // built once
+});
+
+test('settings: the values shown are the stored settings', (t) => {
+  const s = boot(t, { stored: { wallpaper: 'family', wallpaperEvery: 0, wallpaperPin: 'idb:p-1', location: 2, showWeather: false,
+    clock24: false, pageMotion: 'fade', closeHidden: 0, frameGuard: false, drawerSort: 'recent' } });
+  s.Settings.open();
+  const value = (label) => s.row(label).value;
+  assert.equal(value('Kiểu hình nền'), 'Ảnh gia đình');
+  assert.equal(value('Chọn hình nền'), 'Đang giữ cố định');
+  assert.equal(value('Đổi hình nền mỗi'), '1 ngày');
+  assert.equal(value('Vị trí'), 'Đà Nẵng');
+  assert.equal(value('Hiện thời tiết ở Trang chủ'), 'Tắt');
+  assert.equal(value('Hiện ngày âm'), 'Bật');
+  assert.equal(value('Đồng hồ 24 giờ'), 'Tắt');
+  assert.equal(value('Chuyển trang'), 'Mờ dần');
+  assert.equal(value('Ứng dụng ở Trang chủ'), '5/7');       // what the launcher says
+  assert.equal(value('Sắp xếp Trang chủ'), '');
+  assert.equal(value('Xếp Tất cả ứng dụng'), 'Mới cài trước');
+  assert.equal(value('Về màn hình này khi thoát ứng dụng'), 'Bật');
+  assert.equal(value('Đóng ứng dụng chạy ẩn sau'), 'Không đóng');
+  assert.equal(value('The Frame: chờ hết Art Mode'), 'Tắt');
+  assert.match(s.row('Chuyển trang').hint, /Mờ dần nhẹ hơn cho TV/);
+  assert.match(s.row('The Frame: chờ hết Art Mode').hint, /Tắt nếu TV không tự về màn hình này sau khi rời Art Mode/);
+});
+
+test('settings: Right, Left and OK step through the values; each change is saved, then announced with its key', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  const cases = [
+    ['Kiểu hình nền', 'wallpaper', ['mix', 'family', 'black', 'photo']],
+    ['Đổi hình nền mỗi', 'wallpaperEvery', [180, 0, 5, 15, 30, 60]],
+    ['Hiện thời tiết ở Trang chủ', 'showWeather', [false, true]],
+    ['Hiện ngày âm', 'showLunar', [false, true]],
+    ['Đồng hồ 24 giờ', 'clock24', [false, true]],
+    ['Chuyển trang', 'pageMotion', ['fade', 'slide']],
+    ['Xếp Tất cả ứng dụng', 'drawerSort', ['recent', 'name']],
+    ['Về màn hình này khi thoát ứng dụng', 'returnHome', [false, true]],
+    ['Đóng ứng dụng chạy ẩn sau', 'closeHidden', [15, 0, 5]],
+    ['The Frame: chờ hết Art Mode', 'frameGuard', [false, true]]
+  ];
+  for (const [label, key, values] of cases) {
+    s.goTo(label);
+    s.calls.events.length = 0;
+    for (const v of values) {
+      // The listener sees the value already stored.
+      let seen;
+      const check = (k) => { if (k === key && seen === undefined) seen = s.saved()[key]; };
+      s.Core.on('settings', check);
+      assert.equal(s.press('right'), true);
+      assert.equal(s.Core.settings[key], v, label);
+      assert.equal(seen, v, label + ' saved before the event');
+    }
+    assert.deepEqual(s.calls.events, values.map(() => key), label);
+    // Left goes the other way round, OK goes forward: back where it started.
+    s.press('left');
+    assert.equal(s.Core.settings[key], values[values.length - 2], label);
+    s.press('ok');
+    assert.equal(s.Core.settings[key], values[values.length - 1], label);
+  }
+  assert.equal(s.Settings.isOpen(), true);
+  assert.equal(s.calls.close, 0);
+});
+
+test('settings: a stored value that is not among the choices reads as the first, and steps from there', (t) => {
+  const s = boot(t, { stored: { wallpaperEvery: 7, wallpaper: 'sky', drawerSort: 'size' } });
+  s.Settings.open();
+  assert.equal(s.row('Kiểu hình nền').value, 'Ảnh đẹp mỗi ngày');
+  assert.equal(s.row('Xếp Tất cả ứng dụng').value, 'Theo tên');
+  assert.equal(s.row('Đổi hình nền mỗi').value, '5 phút');
+  s.goTo('Đổi hình nền mỗi');
+  s.press('right');
+  assert.equal(s.Core.settings.wallpaperEvery, 15);
+});
+
+test('settings: page motion switches body.fadePages at once; the service hears closeAfter and frameGuard', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  const body = global.document.body;
+  s.goTo('Chuyển trang');
+  s.press('right');
+  assert.equal(body.classList.contains('fadePages'), true);
+  s.press('right');
+  assert.equal(body.classList.contains('fadePages'), false);
+  assert.deepEqual(s.calls.option, []);
+
+  s.goTo('Đóng ứng dụng chạy ẩn sau');
+  s.press('right');
+  s.press('right');
+  s.goTo('The Frame: chờ hết Art Mode');
+  s.press('ok');
+  s.press('left');
+  assert.deepEqual(s.calls.option, [['closeAfter', 15], ['closeAfter', 0], ['frameGuard', false], ['frameGuard', true]]);
+  // "Come back here when an app closes" off is for the service too: it must not pick up apps opened by the remote.
+  s.goTo('Về màn hình này khi thoát ứng dụng');
+  s.press('ok');
+  s.press('ok');
+  assert.deepEqual(s.calls.option.slice(4), [['returnHome', false], ['returnHome', true]]);
+});
+
+test('settings: a held key walks the list but never changes a value, opens a page or closes the sheet', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  assert.equal(s.Settings.key('down', 'repeat'), true);
+  assert.equal(s.view().focus, 1);
+  for (const action of ['right', 'left', 'ok', 'back', 'blue']) assert.equal(s.Settings.key(action, 'repeat'), true);
+  s.Settings.key('up', 'repeat');
+  for (const action of ['right', 'left', 'ok', 'back', 'blue']) assert.equal(s.Settings.key(action, 'repeat'), true);
+  assert.deepEqual(s.calls.events, []);
+  assert.equal(s.calls.gallery.length, 0);
+  assert.equal(s.Settings.isOpen(), true);
+  assert.equal(s.view().title, 'Cài đặt');
+  // Releases are swallowed too and do nothing.
+  for (const action of ['ok', 'back', 'right', 'blue']) assert.equal(s.Settings.key(action, 'up'), true);
+  assert.equal(s.Settings.isOpen(), true);
+  assert.deepEqual(s.Core.settings, DEFAULTS);
+  // The same on the two rows that close the sheet: a held OK must not run through them into a mode.
+  for (const label of ['Ứng dụng ở Trang chủ', 'Sắp xếp Trang chủ']) {
+    s.goTo(label);
+    assert.equal(s.Settings.key('ok', 'repeat'), true);
+    assert.equal(s.Settings.key('ok', 'up'), true);
+  }
+  assert.equal(s.Settings.isOpen(), true);
+  assert.equal(s.calls.close, 0);
+});
+
+test('settings: every key is used while the sheet is open, none when it is closed', (t) => {
+  const s = boot(t);
+  const all = ['left', 'right', 'up', 'down', 'ok', 'red', 'green', 'yellow', 'info', '1', '7', 'chup', 'chdown', 'play'];
+  for (const a of all.concat('back', 'blue')) for (const phase of ['down', 'repeat', 'up']) assert.equal(s.Settings.key(a, phase), false);
+  s.Settings.open();
+  s.goTo('Chọn hình nền');   // a row on which Left, Right and the colours have nothing to do
+  for (const a of ['left', 'right', 'red', 'green', 'yellow', 'info', '1', '7', 'play']) {
+    for (const phase of ['down', 'repeat', 'up']) assert.equal(s.Settings.key(a, phase), true, a + ' ' + phase);
+  }
+  assert.equal(s.Settings.isOpen(), true);
+  assert.deepEqual(s.calls.events, []);
+  assert.equal(s.calls.gallery.length, 0);
+});
+
+// ---- Back, sub-pages -----------------------------------------------------------------------------------
+
+test('settings: Back goes group → groups (on the one that was open) → closed → onClose, once', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
+  assert.equal(s.view().title, 'Thông tin');
+  assert.equal(s.press('back'), true);
+  assert.equal(s.view().title, 'Cài đặt');
+  assert.equal(s.view().rows[s.view().focus].label, 'Thông tin');
+  assert.equal(s.calls.close, 0);
+  assert.equal(s.press('back'), true);
+  assert.equal(s.Settings.isOpen(), false);
+  assert.equal(s.shown('settings'), false);
+  assert.equal(s.calls.close, 1);
+  assert.equal(s.press('back'), false);   // closed: the key is somebody else's
+  assert.equal(s.calls.close, 1);
+});
+
+test('settings: Right opens a page as OK does, Left leaves it; Left on the groups stays', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  const at = () => [s.view().title, s.view().rows[s.view().focus].label];
+  s.goTo('Thời tiết');
+  s.press('left');
+  assert.equal(s.Settings.isOpen(), true);
+  assert.deepEqual(at(), ['Cài đặt', 'Thời tiết']);
+  s.press('right');
+  assert.deepEqual(at(), ['Thời tiết', 'Vị trí']);
+  s.press('right');
+  assert.deepEqual(at(), ['Thời tiết: vị trí', PLACES[0].name]);
+  s.press('left');
+  assert.deepEqual(at(), ['Thời tiết', 'Vị trí']);
+  s.press('left');
+  assert.deepEqual(at(), ['Cài đặt', 'Thời tiết']);
+  // On a row whose value Left changes, Left is the value's: Back is the way out.
+  s.goTo('Hiện thời tiết ở Trang chủ');
+  s.press('left');
+  assert.deepEqual(at(), ['Thời tiết', 'Hiện thời tiết ở Trang chủ']);
+  assert.equal(s.Core.settings.showWeather, false);
+  s.press('back');
+  assert.deepEqual(at(), ['Cài đặt', 'Thời tiết']);
+});
+
+test('settings: the colour keys do nothing in the sheet, on any kind of row, on a sub-page or on the setup panel', (t) => {
+  const s = boot(t);
+  const COLOURS = ['red', 'green', 'yellow', 'blue'];
+  const before = () => JSON.stringify([s.view(), s.Core.settings, s.shown('settings'), s.shown('setupPanel')]);
+  s.Settings.open();
+  // A group, a row that cycles, one that runs, one that leads to a mode, one that opens a page.
+  for (const label of ['Thông tin', 'Kiểu hình nền', 'Chọn hình nền', 'Ứng dụng ở Trang chủ', 'Sắp xếp Trang chủ', 'Xếp Tất cả ứng dụng', 'Vị trí']) {
+    s.goTo(label);
+    const was = before();
+    for (const colour of COLOURS) for (const phase of ['down', 'repeat', 'up']) assert.equal(s.Settings.key(colour, phase), true, colour + ' on ' + label);
+    assert.equal(before(), was, label);
+  }
+  s.goTo('Vị trí');
+  s.press('ok');
+  s.press('down');
+  const sub = before();
+  for (const colour of COLOURS) assert.equal(s.press(colour), true);
+  assert.equal(before(), sub);
+  assert.equal(s.view().title, 'Thời tiết: vị trí');
+  s.press('back');
+  s.goTo(SETUP);
+  s.press('ok');
+  for (const colour of COLOURS) assert.equal(s.press(colour), true);
+  assert.equal(s.view().setup, true);
+  assert.equal(s.Settings.isOpen(), true);
+  assert.deepEqual([s.calls.close, s.calls.events, s.calls.gallery.length, s.calls.launcher, s.calls.reload], [0, [], 0, [], 0]);
+});
+
+test('settings: opening again starts at the first group, wherever it was left', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
+  s.press('down', 11);
+  s.press('back');
+  s.press('back');
+  assert.equal(s.Settings.isOpen(), false);
+  assert.equal(s.calls.close, 1);
+  s.Settings.open();
+  assert.equal(s.view().title, 'Cài đặt');
+  assert.equal(s.view().focus, 0);
+  assert.equal(s.view().first, 0);
+});
+
+test('settings: reset closes sheet, sub-page and setup panel at once, without onClose', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
+  s.Settings.reset();
+  assert.equal(s.Settings.isOpen(), false);
+  assert.equal(s.shown('settings'), false);
+  s.Settings.open();
+  s.goTo(SETUP);
+  s.press('ok');
+  assert.equal(s.shown('setupPanel'), true);
+  s.Settings.reset();
+  assert.equal(s.Settings.isOpen(), false);
+  assert.equal(s.shown('setupPanel'), false);
+  assert.equal(s.shown('settings'), false);
+  assert.equal(s.$('settings').classList.contains('under'), false);
+  const polls = s.calls.sync;
+  s.tick(60000);
+  assert.equal(s.calls.sync, polls);   // the panel's poll stopped with it
+  assert.equal(s.calls.close, 0);
+  s.Settings.reset();                  // closed already: nothing
+  assert.equal(s.calls.close, 0);
+});
+
+test('settings: Thời tiết: vị trí lists the places, ticks the current one, OK chooses', (t) => {
+  const phone = { name: 'Đà Lạt', latitude: 11.94, longitude: 108.44 };
+  const s = boot(t, { config: { location: phone, locations: [phone].concat(PLACES) } });   // as profile.js leaves CONFIG
+  s.Settings.open();
+  assert.equal(s.row('Vị trí').value, 'Đà Lạt');
+  s.goTo('Vị trí');
+  s.press('ok');
+  assert.deepEqual(s.view().rows.map((r) => [r.label, r.value]), [['Đà Lạt', '✓'], ['Hà Nội (Hoàn Kiếm)', ''],
+    ['TP. Hồ Chí Minh', ''], ['Đà Nẵng', '']]);
+  s.press('ok');                                   // the one that is chosen already
+  assert.deepEqual(s.calls.events, []);
+  s.press('down', 2);
+  s.press('right');                                // Right is not OK on a row that runs something
+  assert.deepEqual(s.calls.events, []);
+  s.press('ok');
+  assert.equal(s.Core.settings.location, 2);
+  assert.equal(s.saved().location, 2);
+  assert.deepEqual(s.calls.events, ['location']);
+  assert.deepEqual(s.view().rows.map((r) => r.value), ['', '', '✓', '']);
+  assert.equal(s.view().title, 'Thời tiết: vị trí');   // stays, the tick is the answer
+  s.press('back');
+  assert.equal(s.row('Vị trí').value, 'TP. Hồ Chí Minh');
+});
+
+test('settings: a stored place that no longer exists reads as the first; without a list there is CONFIG.location', (t) => {
+  const s = boot(t, { stored: { location: 9 }, config: { locations: [] } });
+  s.Settings.open();
+  assert.equal(s.row('Vị trí').value, 'Hà Nội (Hoàn Kiếm)');
+  s.goTo('Vị trí');
+  s.press('ok');
+  assert.deepEqual(s.view().rows.map((r) => [r.label, r.value]), [['Hà Nội (Hoàn Kiếm)', '✓']]);
+});
+
+test('settings: Ngôn ngữ saves the choice, announces it and reloads; the current one does nothing', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo('Ngôn ngữ / Language');
+  s.press('ok');
+  assert.deepEqual(s.view().rows.map((r) => [r.label, r.value]), [['Theo ngôn ngữ của TV', '✓'], ['Tiếng Việt', ''], ['English', '']]);
+  s.press('ok');
+  assert.equal(s.calls.reload, 0);
+  s.press('down', 2);
+  s.press('ok');
+  assert.equal(s.saved().language, 'en');
+  assert.deepEqual(s.calls.events, ['language']);
+  assert.equal(s.calls.reload, 1);
+});
+
+test('settings: Cài đặt của TV asks the TV, and says which button to press when it cannot', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo('Cài đặt của TV');
+  s.press('right');
+  assert.equal(s.calls.tvSettings, 0);
+  s.press('ok');
+  assert.equal(s.calls.tvSettings, 1);
+  assert.equal(s.calls.toast.length, 1);
+  assert.match(s.calls.toast[0], /remote/);
+  assert.equal(s.Settings.isOpen(), true);
+});
+
+test('settings: Chọn hình nền opens the gallery on top; the sheet stays open and redraws when the gallery closes', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo('Chọn hình nền');
+  assert.equal(s.row('Chọn hình nền').value, '');
+  s.press('ok');
+  assert.equal(s.calls.gallery.length, 1);
+  assert.equal(s.Settings.isOpen(), true);
+  assert.equal(s.shown('settings'), true);
+  s.Core.settings.wallpaperPin = 'https://example.test/kept.jpg';   // what Wall does when a photo is kept
+  s.calls.gallery[0]();
+  assert.equal(s.row('Chọn hình nền').value, 'Đang giữ cố định');
+  assert.equal(s.view().rows[s.view().focus].label, 'Chọn hình nền');
+  // After a resume the gallery's callback finds the sheet closed and leaves it so.
+  s.Settings.reset();
+  s.calls.gallery[0]();
+  assert.equal(s.Settings.isOpen(), false);
+});
+
+test('settings: a value with neither arrows nor a chevron is marked, so it lines up with the values around it', (t) => {
+  // "Đang giữ cố định" stood 28px right of every other value: sheets.css gives .val.plain the room of the arrow.
+  // "5/7" of Ứng dụng ở Trang chủ is such a value too.
+  const s = boot(t, { stored: { wallpaperPin: 'idb:p-1' } });
+  s.Settings.open();
+  const classes = () => s.$('settingsList').children[0].children.map((el) => el.children[1].className);
+  const PLAIN = ['Chọn hình nền', 'Ứng dụng ở Trang chủ'];
+  const plain = [];
+  for (const group of ['Hình nền', 'Thời tiết', 'Giao diện', 'Ứng dụng', 'TV và Art Mode']) {
+    s.goTo(group);
+    s.press('ok');
+    const rows = s.view().rows;
+    assert.deepEqual(classes(), rows.map((r) => (r.kind === 'cycle' ? 'val cycle' : PLAIN.indexOf(r.label) !== -1 ? 'val plain' : 'val')), group);
+    rows.forEach((r, i) => { if (classes()[i] === 'val plain') plain.push(r.label); });
+    s.press('back');
+  }
+  assert.deepEqual(plain, PLAIN);
+  // Not where every row is alike: ticks and the rows of Thông tin end at the edge.
+  for (const [row, page] of [['Vị trí', 'Thời tiết: vị trí'], ['Ngôn ngữ / Language', 'Ngôn ngữ / Language'], ['Thông tin', 'Thông tin']]) {
+    while (s.view().title !== 'Cài đặt') s.press('back');
+    s.goTo(row);
+    s.press('ok');
+    assert.equal(s.view().title, page);
+    assert.deepEqual(classes().filter((c) => c !== 'val'), [], page);
+  }
+});
+
+// ---- Trang chủ: which apps, in which order ------------------------------------------------
+
+test('settings: Ứng dụng ở Trang chủ shows how many are there; OK closes the sheet and hands "pick" to home.js', (t) => {
+  let count = 5;
+  const s = boot(t, { launcher: { homeCount: () => count } });
+  s.Settings.open();
+  assert.deepEqual([s.row('Ứng dụng ở Trang chủ').value, s.row('Ứng dụng ở Trang chủ').kind], ['5/7', 'run']);
+  assert.match(s.row('Ứng dụng ở Trang chủ').hint, /Nhiều nhất 7 ứng dụng/);
+  s.goTo('Ứng dụng ở Trang chủ');
+  s.press('right');                                       // not a page to enter
+  assert.equal(s.view().title, 'Ứng dụng');
+  s.press('left');                                        // not a value to step through: out of the group
+  assert.equal(s.view().title, 'Cài đặt');
+  s.goTo('Ứng dụng ở Trang chủ');
+  assert.equal(s.calls.close, 0);
+  assert.equal(s.press('ok'), true);
+  assert.equal(s.Settings.isOpen(), false);
+  assert.equal(s.shown('settings'), false);
+  assert.deepEqual(s.calls.next, ['pick']);               // once, and with what comes next
+  assert.deepEqual(s.calls.launcher, []);                 // home.js starts the mode, not the sheet: never twice
+  assert.deepEqual(s.calls.events, []);                   // nothing was set
+  assert.equal(s.press('ok'), false);                     // closed: the keys are the drawer's now
+  // Back from the mode does not bring the sheet back; opened again it starts at the top with the new count.
+  count = 6;
+  s.Settings.open();
+  assert.deepEqual([s.view().title, s.view().focus], ['Cài đặt', 0]);
+  assert.equal(s.row('Ứng dụng ở Trang chủ').value, '6/7');
+});
+
+test('settings: Sắp xếp Trang chủ closes the sheet and hands "arrange" to home.js; Back hands over nothing', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  assert.deepEqual([s.row('Sắp xếp Trang chủ').value, s.row('Sắp xếp Trang chủ').kind], ['', 'run']);
+  s.goTo('Sắp xếp Trang chủ');
+  s.press('right');
+  assert.equal(s.Settings.isOpen(), true);
+  s.press('ok');
+  assert.equal(s.Settings.isOpen(), false);
+  assert.equal(s.shown('settings'), false);
+  assert.deepEqual(s.calls.next, ['arrange']);
+  assert.deepEqual(s.calls.launcher, []);
+  assert.deepEqual(s.calls.events, []);
+  s.Settings.open();
+  s.press('back');
+  assert.deepEqual(s.calls.next, ['arrange', undefined]);   // onClose(undefined): only the focus goes back
+});
+
+test('settings: the count follows the launcher: a new app list repaints it, a launcher that cannot say leaves it empty', (t) => {
+  let count = 3;
+  const s = boot(t, { launcher: { homeCount: () => count } });
+  s.Settings.open();
+  s.goTo('Ứng dụng ở Trang chủ');
+  const shown = () => s.$('settingsList').children[0].children[0].children[1].textContent;   // the first row of its group
+  assert.equal(shown(), '3/7');
+  count = 7;
+  s.Core.emit('apps', APPS);
+  assert.equal(shown(), '7/7');
+  count = 0;
+  s.Core.emit('apps', []);
+  assert.equal(shown(), '0/7');
+  // In another group, on the setup panel or closed, an app list changes nothing that is on screen.
+  s.press('back');                                         // the group is still the one that shows
+  count = 4;
+  s.Core.emit('apps', APPS);
+  assert.equal(s.view().title, 'Cài đặt');
+  assert.equal(shown(), '4/7');
+  s.goTo('Thông tin');
+  s.press('ok');
+  s.Core.emit('apps', APPS);
+  assert.equal(s.view().title, 'Thông tin');
+  s.Settings.reset();
+  s.Core.emit('apps', APPS);
+  assert.equal(s.Settings.isOpen(), false);
+
+  for (const launcher of [null, { homeCount: undefined }, { homeCount: () => { throw new Error('not ready'); } }, { homeCount: () => 'many' },
+    { homeCount: () => -1 }, { homeCount: () => NaN }]) {
+    const none = boot(t, { launcher });
+    none.Settings.open();
+    assert.equal(none.row('Ứng dụng ở Trang chủ').value, '');
+    none.goTo('Ứng dụng ở Trang chủ');
+    none.press('ok');                                      // the row still leads to the mode
+    assert.deepEqual(none.calls.next, ['pick']);
+  }
+});
+
+test('settings: Xếp Tất cả ứng dụng switches drawerSort between name and recent, saved and announced', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  assert.deepEqual([s.row('Xếp Tất cả ứng dụng').value, s.row('Xếp Tất cả ứng dụng').kind], ['Theo tên', 'cycle']);
+  s.goTo('Xếp Tất cả ứng dụng');
+  s.press('ok');
+  assert.equal(s.row('Xếp Tất cả ứng dụng').value, 'Mới cài trước');
+  assert.equal(s.saved().drawerSort, 'recent');
+  s.press('left');
+  assert.equal(s.saved().drawerSort, 'name');
+  s.press('right');
+  assert.equal(s.Core.settings.drawerSort, 'recent');
+  assert.deepEqual(s.calls.events, ['drawerSort', 'drawerSort', 'drawerSort']);
+  assert.equal(s.Settings.isOpen(), true);                 // a value like the others: the sheet stays
+  assert.match(s.row('Xếp Tất cả ứng dụng').hint, /vừa cài hoặc vừa cập nhật/);
+});
+
+test('settings: the sheet has no list of apps of its own any more: the count is the launcher\'s', (t) => {
+  const s = boot(t, { launcher: { homeCount: () => 4 } });
+  s.Settings.open();
+  assert.equal(s.row('Ứng dụng ở Trang chủ').value, '4/7');
+  const source = require('node:fs').readFileSync(require.resolve('../app/js/settings.js'), 'utf8');
+  for (const gone of ['hideable', 'listable']) assert.equal(source.includes(gone), false, gone);
+  assert.equal('listable' in s.Settings, false);
+});
+
+// ---- Thông tin, update check -----------------------------------------------------------------------
+
+test('settings: Thông tin shows version, TV, network, address and storage; no update row without a repo', (t) => {
+  const s = boot(t, { update: { at: Date.UTC(2026, 0, 10), latest: '9.9.9' } });   // left over from another build
+  s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
+  assert.deepEqual(s.view().rows.map((r) => [r.label, r.value, r.kind]), [
+    ['Phiên bản', '0.1.0', 'info'], ['TV', 'QA55LS03B', 'info'], ['Phần mềm TV', 'T-1700', 'info'], ['Mạng', 'Wi-Fi · Nha', 'info'],
+    ['Địa chỉ IP', '192.168.1.7', 'info'], ['Bộ nhớ trống', '2.1 GB', 'info'],
+    ['Ở Trang chủ', 'Xuống: mọi ứng dụng · Giữ OK: sắp xếp', 'info'], ['Tải lại màn hình chính', '', 'run'],
+    ['Dữ liệu thời tiết', 'Open-Meteo.com (CC BY 4.0)', 'info'], ['Ngày này năm xưa', 'Wikipedia (CC BY-SA 4.0)', 'info'],
+    ['Ảnh đẹp mỗi ngày', 'Bing · © tác giả từng ảnh', 'info'], ['Giấy phép phần mềm', 'MIT', 'info']]);
+  s.press('ok');                    // a row that only informs
+  s.press('right');
+  assert.equal(s.view().title, 'Thông tin');
+  s.goTo('Tải lại màn hình chính');
+  s.press('ok');
+  assert.equal(s.calls.reload, 1);
+  s.press('down', 9);               // the credits are rows that only inform, too
+  s.press('ok');
+  assert.equal(s.calls.reload, 1);
+  assert.deepEqual(s.calls.events, []);
+});
+
+test('settings: Thông tin names where weather, history and photos come from, and the licence', (t) => {
+  // Open-Meteo (CC BY 4.0) and Wikipedia (CC BY-SA 4.0) ask for credit where the data is shown; NOTICE is not on the TV.
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
+  const credit = (label) => { const r = s.row(label); return r.value + ' | ' + r.hint; };
+  assert.match(credit('Dữ liệu thời tiết'), /Open-Meteo\.com \(CC BY 4\.0\) \| .*chất lượng không khí/);
+  assert.match(credit('Ngày này năm xưa'), /Wikipedia \(CC BY-SA 4\.0\) \| .*Google Dịch/);
+  assert.match(credit('Ảnh đẹp mỗi ngày'), /Bing/);
+  assert.equal(credit('Giấy phép phần mềm'), 'MIT | ');
+  // They are the end of a list that scrolls: the last one comes into view, and its hint with it.
+  s.press('down', 20);
+  assert.equal(s.view().rows[s.view().focus].label, 'Giấy phép phần mềm');
+  assert.equal(s.view().first, s.view().rows.length - s.Settings.VISIBLE);
+  const withRepo = boot(t, { config: { repo: 'someone/elegantframe' } });
+  withRepo.Settings.open();
+  withRepo.goTo('Thông tin');
+  withRepo.press('ok');
+  assert.match(withRepo.row('Giấy phép phần mềm').hint, /Mã nguồn: github\.com\/someone\/elegantframe$/);
+});
+
+test('settings: Thông tin tells of a newer release only when one is known and CONFIG.repo is set', (t) => {
+  const s = boot(t, { config: { repo: 'someone/elegantframe' }, update: { at: Date.UTC(2026, 0, 10), latest: '0.2.0' } });
+  s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
+  assert.deepEqual([s.view().rows[1].label, s.view().rows[1].value], ['Có bản mới', '0.2.0']);
+  const same = boot(t, { config: { repo: 'someone/elegantframe' }, update: { at: Date.UTC(2026, 0, 10), latest: '0.1.0' } });
+  same.Settings.open();
+  same.goTo('Thông tin');
+  same.press('ok');
+  assert.equal(same.view().rows.some((r) => r.label === 'Có bản mới'), false);
+});
+
+test('settings: newer() compares version numbers, not text', (t) => {
+  const { Settings } = boot(t);
+  assert.equal(Settings.newer('1.10.0', '1.9.2'), true);
+  assert.equal(Settings.newer('v0.2.0', '0.1.9'), true);
+  assert.equal(Settings.newer('0.1.0', '0.1.0'), false);
+  assert.equal(Settings.newer('0.1.0', '0.2.0'), false);
+  assert.equal(Settings.newer('1.0', '0.9.9'), true);
+  assert.equal(Settings.newer('nightly', '0.1.0'), false);
+  assert.equal(Settings.newer('', '0.1.0'), false);
+});
+
+test('settings: the update check does nothing with an empty repo', (t) => {
+  const s = boot(t);
+  assert.equal(s.Settings.checkUpdate(), false);
+  s.Settings.boot();
+  s.tick(10000);
+  s.tick(10);
+  assert.equal(s.calls.publish, 1);                   // the boot work did run
+  assert.deepEqual(s.calls.json, []);
+  assert.equal('update' in s.data, false);
+});
+
+test('settings: with a repo the check asks GitHub once a day and keeps the answer', (t) => {
+  const s = boot(t, { config: { repo: 'someone/elegantframe' } });
+  assert.equal(s.Settings.checkUpdate(), true);
+  assert.deepEqual(s.calls.json, ['https://api.github.com/repos/someone/elegantframe/releases/latest']);
+  assert.equal(s.Settings.checkUpdate(), false);      // one question at a time
+  s.state.jsonCb(new Error('HTTP 403'));
+  assert.equal('update' in s.data, false);            // a failure keeps nothing: asked again next time
+  assert.equal(s.Settings.checkUpdate(), true);
+  s.state.jsonCb(new Error('network'));
+  assert.equal('update' in s.data, false);
+  assert.equal(s.Settings.checkUpdate(), true);
+  s.state.jsonCb(null, { name: 'no tag' });
+  assert.equal('update' in s.data, false);
+  assert.equal(s.Settings.checkUpdate(), true);
+  s.state.jsonCb(null, { tag_name: 'v0.3.0' });
+  assert.deepEqual(JSON.parse(s.data.update), { at: Date.now(), latest: '0.3.0' });
+  assert.equal(s.Settings.checkUpdate(), false);      // today's answer is there
+  s.tick(23 * 3600000);
+  assert.equal(s.Settings.checkUpdate(), false);
+  s.tick(2 * 3600000);
+  assert.equal(s.Settings.checkUpdate(), true);
+  assert.equal(s.calls.json.length, 5);
+});
+
+test('settings: a repository without a release, or one that cannot be reached, says nothing and shows no row', (t) => {
+  const s = boot(t, { config: { repo: 'alfrededison/ElegantFrame' } });
+  const rows = () => { s.Settings.open(); s.goTo('Thông tin'); s.press('ok'); const l = s.view().rows.map((r) => r.label); s.press('back'); s.press('back'); return l; };
+  // GitHub answers 404 for "no release yet" and for a repository that is not public: an answer, kept for a day.
+  assert.equal(s.Settings.checkUpdate(), true);
+  s.state.jsonCb(new Error('HTTP 404'));
+  assert.deepEqual(JSON.parse(s.data.update), { at: Date.now(), latest: '' });
+  assert.equal(rows().indexOf('Có bản mới'), -1);
+  assert.deepEqual(s.calls.toast, []);
+  assert.equal(s.Settings.checkUpdate(), false);      // not asked again at every start
+  s.tick(25 * 3600000);
+  // Not reachable at all: nothing kept, nothing said, asked again the next time the app comes back.
+  s.Core.emit('resume');
+  assert.equal(s.calls.json.length, 2);
+  s.state.jsonCb(new Error('timeout'));
+  assert.deepEqual(JSON.parse(s.data.update).latest, '');
+  assert.equal(rows().indexOf('Có bản mới'), -1);
+  assert.deepEqual(s.calls.toast, []);
+  s.Core.emit('resume');
+  assert.equal(s.calls.json.length, 3);
+  s.state.jsonCb(null, { tag_name: 'v0.2.0' });       // the first release is out
+  assert.notEqual(rows().indexOf('Có bản mới'), -1);
+  s.Core.emit('resume');
+  assert.equal(s.calls.json.length, 3);               // and today's answer stands
+});
+
+test('settings: "Hình nền" says so while a family mode has no photo of the family to show', (t) => {
+  const s = boot(t, { stored: { wallpaper: 'family' }, config: { familyPhotos: ['img/sample/1.jpg', 'img/sample/2.jpg'] } });
+  s.Settings.open();
+  assert.match(s.row('Kiểu hình nền').hint, /Chưa có ảnh gia đình/);
+  s.press('right');                                    // Đen
+  assert.equal(s.row('Kiểu hình nền').hint, '');
+  s.press('right');                                    // Ảnh đẹp mỗi ngày
+  assert.equal(s.row('Kiểu hình nền').hint, '');
+  s.press('right');                                    // Ảnh đẹp + ảnh gia đình
+  assert.match(s.row('Kiểu hình nền').hint, /Chưa có ảnh gia đình/);
+  global.CONFIG.familyPhotos = ['img/sample/1.jpg', 'idb:p-1'];   // the phone sent one
+  assert.equal(s.row('Kiểu hình nền').hint, '');
+});
+
+// ---- boot, the phone -----------------------------------------------------------------------------------
+
+test('settings: boot publishes the setup page and takes the phone\'s profile about 4 s later, not before', (t) => {
+  const s = boot(t, { config: { repo: 'someone/elegantframe' } });
+  s.Settings.boot();
+  s.tick(3900);
+  assert.deepEqual([s.calls.publish, s.calls.sync, s.calls.json.length], [0, 0, 0]);
+  s.tick(200);
+  s.tick(10);                                                  // Core.idle
+  assert.deepEqual([s.calls.publish, s.calls.sync, s.calls.json.length], [1, 1, 1]);
+  s.tick(60000);
+  assert.deepEqual([s.calls.publish, s.calls.sync], [1, 1]);   // the 20 s poll outside the panel is home.js's
+});
+
+test('settings: birthdays() is always the list CONFIG holds now', (t) => {
+  const s = boot(t, { config: { birthdays: [{ name: 'Bà', day: 10, month: 11, lunar: false }] } });
+  assert.deepEqual(s.Settings.birthdays(), [{ name: 'Bà', day: 10, month: 11, lunar: false }]);
+  global.CONFIG.birthdays = [{ name: 'Mẹ', day: 4, month: 1, lunar: true }];   // profile.js replaces the array
+  assert.deepEqual(s.Settings.birthdays(), [{ name: 'Mẹ', day: 4, month: 1, lunar: true }]);
+  global.CONFIG.birthdays = null;
+  assert.deepEqual(s.Settings.birthdays(), []);
+});
+
+test('settings: a restored backup is said so, with the reload that follows', (t) => {
+  const s = boot(t);
+  s.state.inbox = (cb) => cb(['cấu hình'], { city: false, birthdays: false, photos: 0, cleared: false, restored: true });
+  s.Settings.syncProfile();
+  assert.deepEqual(s.calls.toast, ['Đã khôi phục cấu hình. Đang tải lại…']);
+});
+
+/** What profile.js does when the phone sent something: CONFIG first, then the callback. */
+function arrives(s, what, change) {
+  s.state.inbox = (cb) => {
+    if (change) change();
+    cb(['thành phố', 'sinh nhật'], Object.assign({ city: false, birthdays: false, photos: 0, cleared: false }, what));
+  };
+}
+
+test('settings: syncProfile with nothing waiting changes nothing', (t) => {
+  const s = boot(t);
+  s.Settings.syncProfile();
+  assert.equal(s.calls.sync, 1);
+  assert.deepEqual(s.calls.events, []);
+  assert.deepEqual(s.calls.toast, []);
+});
+
+test('settings: photos the TV could not store are named on the screen, also when nothing else came', (t) => {
+  const s = boot(t);
+  s.state.inbox = (cb) => cb([], { city: false, birthdays: false, photos: 0, cleared: false, lost: 2 });
+  s.Settings.syncProfile();
+  assert.deepEqual(s.calls.toast, ['TV không lưu được 2 ảnh, có thể đã hết chỗ. Hãy gửi lại sau.']);
+});
+
+test('settings: a profile from the phone is announced as "profile", with a toast that names what came', (t) => {
+  const s = boot(t, { stored: { location: 2 } });
+  const phone = { name: 'Đà Lạt', latitude: 11.94, longitude: 108.44 };
+  arrives(s, { city: true, birthdays: true, photos: 2 }, () => {
+    global.CONFIG.location = phone;
+    global.CONFIG.locations = [phone].concat(PLACES);
+    global.CONFIG.birthdays = [{ name: 'Bà', day: 10, month: 11, lunar: false }];
+  });
+  let seen = null;
+  s.Core.on('settings', (key) => { if (key === 'profile') seen = { location: s.Core.settings.location, birthdays: s.Settings.birthdays().length }; });
+  s.Settings.syncProfile();
+  assert.deepEqual(s.calls.events, ['profile']);
+  assert.deepEqual(seen, { location: 0, birthdays: 1 });   // the listeners find the new city and birthdays in place
+  assert.equal(s.saved().location, 0);
+  assert.deepEqual(s.calls.toast, ['Đã nhận: thành phố, sinh nhật, ảnh gia đình']);
+});
+
+test('settings: without a new city the chosen place stays', (t) => {
+  const s = boot(t, { stored: { location: 2 } });
+  arrives(s, { birthdays: true, cleared: true });
+  s.Settings.syncProfile();
+  assert.equal(s.Core.settings.location, 2);
+  assert.deepEqual(s.calls.toast, ['Đã nhận: sinh nhật, xóa ảnh gia đình']);
+});
+
+test('settings: a profile that arrives while the sheet is open redraws it', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  const phone = { name: 'Huế', latitude: 16.46, longitude: 107.59 };
+  arrives(s, { city: true }, () => { global.CONFIG.locations = [phone].concat(PLACES); });
+  s.Settings.syncProfile();
+  assert.equal(s.row('Vị trí').value, 'Huế');
+});
+
+// ---- the setup panel -----------------------------------------------------------------------------------
+
+test('settings: the setup panel shows link, QR and PIN, and belongs to Settings while it is open', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo(SETUP);
+  s.press('ok');
+  assert.equal(s.Settings.isOpen(), true);
+  assert.equal(s.view().setup, true);
+  assert.equal(s.shown('setupPanel'), true);
+  assert.equal(s.$('settings').classList.contains('under'), true);
+  assert.equal(s.$('spUrl').textContent, 'http://192.168.1.7:8702/');
+  assert.equal(s.$('spPin').textContent, '778 543');
+  assert.equal(s.$('spGot').textContent, 'Đặt được thành phố, sinh nhật và ảnh gia đình.');
+  assert.equal(s.$('spGot').classList.contains('got'), false);
+  assert.equal(s.calls.publish, 1);
+  assert.equal(s.calls.sync, 1);
+  assert.equal(s.calls.hello, 1);          // the service is woken: it may have stopped since the app started
+
+  // The QR: a white ground, then dark squares inside the canvas, all of one size.
+  const qr = s.$('spQr');
+  assert.equal(qr.classList.contains('off'), false);
+  assert.deepEqual(qr.fills[0], ['#fff', 0, 0, 360, 360]);
+  const cells = qr.fills.slice(1);
+  assert.ok(cells.length > 150, 'dark modules: ' + cells.length);
+  const size = cells[0][3];
+  assert.ok(size >= 8);
+  for (const c of cells) {
+    assert.deepEqual([c[0], c[3], c[4]], ['#000', size, size]);
+    assert.ok(c[1] >= 2 * size && c[2] >= 2 * size && c[1] + size <= 360 - 2 * size && c[2] + size <= 360 - 2 * size, 'quiet zone');
+  }
+
+  // Every key is the panel's; only Back and OK do something.
+  for (const a of ['up', 'down', 'left', 'right', 'blue', 'green', '3']) assert.equal(s.press(a), true);
+  assert.equal(s.view().setup, true);
+  assert.equal(s.Settings.key('back', 'repeat'), true);
+  assert.equal(s.view().setup, true);
+  assert.deepEqual(s.calls.events, []);
+});
+
+test('settings: Back closes the setup panel back to the sheet, on its row; OK does the same', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo(SETUP);
+  for (const action of ['back', 'ok']) {
+    s.press('ok');
+    assert.equal(s.view().setup, true);
+    assert.equal(s.press(action), true);
+    assert.equal(s.view().setup, false);
+    assert.equal(s.Settings.isOpen(), true);
+    assert.equal(s.shown('setupPanel'), false);
+    assert.equal(s.shown('settings'), true);
+    assert.equal(s.$('settings').classList.contains('under'), false);
+    assert.equal(s.view().rows[s.view().focus].label, SETUP);
+  }
+  assert.equal(s.calls.close, 0);
+  s.press('back');
+  assert.equal(s.calls.close, 1);
+});
+
+test('settings: the open panel asks every 20 s, says what arrived, and stops when closed', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo(SETUP);
+  s.press('ok');
+  assert.equal(s.calls.sync, 1);
+  s.tick(19000);
+  assert.equal(s.calls.sync, 1);
+  s.tick(1000);
+  assert.equal(s.calls.sync, 2);
+  const phone = { name: 'Đà Lạt', latitude: 11.94, longitude: 108.44 };
+  arrives(s, { city: true, birthdays: true, photos: 1 }, () => { global.CONFIG.locations = [phone].concat(PLACES); });
+  s.tick(20000);
+  assert.equal(s.calls.sync, 3);
+  assert.deepEqual(s.calls.events, ['profile']);
+  assert.equal(s.$('spGot').textContent, 'Đã nhận: thành phố, sinh nhật, ảnh gia đình');
+  assert.equal(s.$('spGot').classList.contains('got'), true);
+  assert.deepEqual(s.calls.toast, []);                 // on the panel itself, not as a toast over it
+  s.press('back');
+  assert.equal(s.row('Vị trí').value, 'Đà Lạt');   // the sheet shows the new city
+  s.tick(60000);
+  assert.equal(s.calls.sync, 3);
+  // Opened again: the line starts over.
+  s.goTo(SETUP);
+  s.press('ok');
+  assert.equal(s.$('spGot').textContent, 'Đặt được thành phố, sinh nhật và ảnh gia đình.');
+  assert.equal(s.$('spGot').classList.contains('got'), false);
+});
+
+test('settings: a TV without an address shows no QR, and gets one when the network is there', (t) => {
+  const s = boot(t, { net: { type: 'none' } });
+  s.Settings.open();
+  s.goTo(SETUP);
+  s.press('ok');
+  assert.equal(s.$('spUrl').textContent, 'TV chưa nối mạng');
+  assert.equal(s.$('spQr').classList.contains('off'), true);
+  assert.equal(s.$('spQr').fills.length, 0);
+  s.state.net = { type: 'wifi', ssid: 'Nha', ip: '10.0.0.5' };
+  s.tick(20000);
+  assert.equal(s.$('spUrl').textContent, 'http://10.0.0.5:8702/');
+  assert.equal(s.$('spQr').classList.contains('off'), false);
+  const drawn = s.$('spQr').fills.length;
+  assert.ok(drawn > 150);
+  s.tick(20000);
+  assert.equal(s.$('spQr').fills.length, drawn);       // same address: not drawn again
+});
+
+/** The sheet open, the setup panel on top of it. */
+function panel(t, o) {
+  const s = boot(t, o);
+  s.Settings.open();
+  s.goTo(SETUP);
+  s.press('ok');
+  return s;
+}
+
+const IDLE = 'Đặt được thành phố, sinh nhật và ảnh gia đình.';
+const SILENT = /^Dịch vụ nền của TV chưa trả lời/;
+
+test('settings: the panel says when the service does not answer, after one more try, and keeps trying', (t) => {
+  const s = panel(t, { service: false });
+  // The first miss says nothing: a service that hello has just started may not listen yet.
+  assert.deepEqual([s.calls.hello, s.calls.publish], [1, 1]);
+  assert.equal(s.$('spGot').textContent, IDLE);
+  s.tick(2900);
+  assert.equal(s.calls.publish, 1);
+  s.tick(100);
+  assert.deepEqual([s.calls.hello, s.calls.publish], [2, 2]);   // woken and asked again
+  assert.match(s.$('spGot').textContent, SILENT);
+  assert.equal(s.$('spGot').classList.contains('bad'), true);
+  assert.equal(s.$('spGot').classList.contains('got'), false);
+  assert.equal(s.$('spUrl').textContent, 'http://192.168.1.7:8702/');   // link and PIN stay
+  // Every poll tries again; one line, not a new one each time.
+  s.tick(17000);
+  assert.deepEqual([s.calls.hello, s.calls.publish], [3, 3]);
+  s.tick(19000);
+  assert.equal(s.calls.publish, 3);
+  assert.match(s.$('spGot').textContent, SILENT);
+  // The service is back: the line is what it was.
+  s.state.service = true;
+  s.tick(1000);
+  assert.deepEqual([s.calls.hello, s.calls.publish], [4, 4]);
+  assert.equal(s.$('spGot').textContent, IDLE);
+  assert.equal(s.$('spGot').classList.contains('bad'), false);
+  assert.deepEqual(s.calls.toast, []);
+});
+
+test('settings: a service that answers on the second try is never reported; one that stops later is', (t) => {
+  const s = panel(t, { service: false });
+  s.state.service = true;
+  s.tick(3000);
+  assert.equal(s.calls.publish, 2);
+  assert.equal(s.$('spGot').textContent, IDLE);
+  // With every poll page and PIN go out again: a service that restarted has lost both.
+  s.tick(17000);
+  assert.equal(s.calls.publish, 3);
+  assert.equal(s.$('spGot').textContent, IDLE);
+  s.state.service = false;
+  s.tick(20000);
+  assert.equal(s.calls.publish, 4);
+  assert.equal(s.$('spGot').textContent, IDLE);
+  s.tick(3000);
+  assert.equal(s.calls.publish, 5);
+  assert.match(s.$('spGot').textContent, SILENT);
+  // Something from the phone means the service answers: that line wins, in its own colour.
+  arrives(s, { birthdays: true });
+  s.tick(17000);
+  assert.equal(s.$('spGot').textContent, 'Đã nhận: sinh nhật');
+  assert.deepEqual([s.$('spGot').classList.contains('got'), s.$('spGot').classList.contains('bad')], [true, false]);
+});
+
+test('settings: closing the panel stops the retry, and a late answer does not write on a panel opened again', (t) => {
+  const s = panel(t, { service: false });
+  s.press('back');
+  s.tick(60000);
+  assert.deepEqual([s.calls.hello, s.calls.publish], [1, 1]);
+  // Opened again it starts over: one miss is not yet a silent service.
+  s.press('ok');
+  assert.equal(s.calls.publish, 2);
+  assert.equal(s.$('spGot').textContent, IDLE);
+  s.Settings.reset();
+  s.tick(60000);
+  assert.equal(s.calls.publish, 2);
+
+  // An answer that comes after the panel was closed and opened again belongs to the old panel.
+  const late = [];
+  const slow = panel(t, { service: (cb) => late.push(cb) });
+  slow.press('back');
+  slow.press('ok');
+  assert.equal(late.length, 2);
+  late[0](false);
+  late[0](false);
+  slow.tick(5000);
+  assert.equal(slow.calls.publish, 2);
+  assert.equal(slow.$('spGot').textContent, IDLE);
+});
+
+test('settings: in the preview, where publish never answers, the panel says nothing about the service', (t) => {
+  const s = panel(t);
+  s.tick(61000);
+  assert.equal(s.$('spGot').textContent, IDLE);
+  assert.equal(s.calls.publish, 4);
+});
+
+// ---- the phone's page ------------------------------------------------------------------------------------
+
+test('setup.html: no flex row is spaced with gap (a phone before iOS 14.5 / Chrome 84 has none)', () => {
+  // Such a phone ignores gap, and the items of a row would touch. tvdev.py check leaves this file alone.
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'app', 'service', 'setup.html'), 'utf8');
+  const css = /<style>([\s\S]*?)<\/style>/.exec(html)[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = css.match(/[^{}]+\{[^{}]*\}/g).map((r) => r.trim());
+  const flex = rules.filter((r) => /display:\s*(inline-)?flex/.test(r));
+  assert.ok(flex.length > 0);
+  for (const rule of flex) assert.equal(/(^|[\s;{])((row|column)-)?gap\s*:/.test(rule), false, rule);
+  // What the gap did is done by a margin between neighbours, once: 8px, not 8 + 8.
+  assert.ok(rules.some((r) => /^\.row\s*>\s*\*\s*\+\s*\*\s*\{\s*margin-left:\s*8px;?\s*\}$/.test(r)), 'the margin rule');
+  // A grid keeps its gap, under the older name too.
+  assert.match(rules.find((r) => /^\.bday\s*\{/.test(r)), /grid-gap:\s*6px;\s*gap:\s*6px/);
+});
+
+// ---- focus and scroll maths ----------------------------------------------------------------------------
+
+test('settings: windowFirst keeps the focused row and its neighbour in view, moving no further than needed', (t) => {
+  const { Settings } = boot(t);
+  const w = Settings.windowFirst;
+  assert.equal(w(0, 0, 16, 10), 0);
+  assert.equal(w(0, 8, 16, 10), 0);          // rows 0..9 show: 8 and the one after it are in view
+  assert.equal(w(0, 9, 16, 10), 1);          // the last row in view: one more comes up
+  assert.equal(w(1, 10, 16, 10), 2);
+  assert.equal(w(5, 15, 16, 10), 6);         // the end of the list: no empty space under it
+  assert.equal(w(6, 12, 16, 10), 6);         // going back up inside the window: nothing moves
+  assert.equal(w(6, 7, 16, 10), 6);
+  assert.equal(w(6, 6, 16, 10), 5);
+  assert.equal(w(5, 0, 16, 10), 0);
+  assert.equal(w(0, 2, 3, 10), 0);           // a list that fits never scrolls
+  assert.equal(w(4, 0, 3, 10), 0);
+  assert.equal(w(0, 21, 22, 10), 12);        // a jump lands with the row in view
+  for (let count = 1; count <= 30; count++) {
+    let first = 0;
+    for (const at of [...Array(count).keys(), ...Array(count).keys()].map((i, k) => (k < count ? i : count - 1 - i))) {
+      first = w(first, at, count, 10);
+      assert.ok(first >= 0 && first <= Math.max(0, count - 10), 'range');
+      assert.ok(at >= first && at < first + 10, 'focused row in view: ' + at + ' of ' + count);
+    }
+  }
+});
+
+test('settings: thumb is absent for a list that fits, and runs from the top of the track to its bottom', (t) => {
+  const { Settings } = boot(t);
+  assert.equal(Settings.thumb(0, 10, 10, 756), null);
+  assert.equal(Settings.thumb(0, 3, 10, 756), null);
+  assert.deepEqual(Settings.thumb(0, 16, 10, 756), { height: 473, top: 0 });
+  assert.deepEqual(Settings.thumb(6, 16, 10, 756), { height: 473, top: 283 });   // 473 + 283 = 756
+  assert.deepEqual(Settings.thumb(3, 16, 10, 756), { height: 473, top: 142 });
+  assert.deepEqual(Settings.thumb(990, 1000, 10, 756), { height: 48, top: 708 });   // never too small to see
+});
+
+/** Thông tin, the one list that is longer than the sheet: 12 rows, 8 in view. */
+function longList(t) {
+  const s = boot(t);
+  s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
+  assert.deepEqual([s.view().rows.length, s.Settings.VISIBLE], [12, 8]);
+  return s;
+}
+
+test('settings: Up and Down stop at the ends; the list scrolls by transform with the focus', (t) => {
+  const s = longList(t);
+  const strip = () => s.$('settingsList').children[0];
+  assert.equal(strip().children.length, 12);
+  assert.equal(strip().style.transform, 'translate3d(0, 0px, 0)');
+  s.press('up');
+  assert.equal(s.view().focus, 0);
+  s.press('down', 6);
+  assert.deepEqual([s.view().focus, s.view().first], [6, 0]);
+  s.press('down');
+  assert.deepEqual([s.view().focus, s.view().first], [7, 1]);
+  assert.equal(strip().style.transform, 'translate3d(0, ' + (-s.Settings.ROW_PITCH) + 'px, 0)');
+  s.press('down', 30);
+  assert.deepEqual([s.view().focus, s.view().first], [11, 4]);
+  assert.equal(strip().style.transform, 'translate3d(0, -304px, 0)');
+  // Exactly one row carries the focus, and it is the one the model says.
+  const focused = strip().children.map((el, i) => (el.classList.contains('focused') ? i : -1)).filter((i) => i !== -1);
+  assert.deepEqual(focused, [11]);
+  s.press('up', 7);
+  assert.deepEqual([s.view().focus, s.view().first], [4, 3]);
+});
+
+test('settings: CH+ and CH− jump most of a page', (t) => {
+  const s = longList(t);
+  assert.equal(s.press('chdown'), true);
+  assert.deepEqual([s.view().focus, s.view().first], [7, 1]);
+  s.press('chdown');
+  assert.deepEqual([s.view().focus, s.view().first], [11, 4]);
+  s.press('chup');
+  assert.deepEqual([s.view().focus, s.view().first], [4, 3]);
+  s.press('chup');
+  assert.deepEqual([s.view().focus, s.view().first], [0, 0]);
+});
+
+test('settings: every group but Thông tin fits without scrolling, and so do the groups themselves', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  const fits = () => assert.ok(s.view().rows.length <= s.Settings.VISIBLE, s.view().title);
+  fits();
+  for (const group of Object.keys(GROUPS).filter((g) => GROUPS[g])) {
+    s.goTo(group);
+    s.press('ok');
+    fits();
+    s.press('back');
+  }
+});
+
+test('settings: a name from the phone goes in as text, never as HTML', (t) => {
+  const evil = '<img src=x onerror=alert(1)>';
+  const s = boot(t, { config: { locations: [{ name: evil, latitude: 1, longitude: 1 }, PLACES[1]] } });
+  s.Settings.open();
+  const strip = () => s.$('settingsList').children[0];
+  const texts = () => strip().children.map((el) => [el.children[0].textContent, el.children[1].textContent, el.children[0].html, el.children[1].html]);
+  s.goTo('Vị trí');
+  assert.deepEqual(texts()[0], ['Vị trí', evil, '', '']);
+  s.press('ok');
+  assert.equal(texts()[0][0], evil);
+  assert.equal(texts()[0][2], '');
+});
+
+// ---- profile.js: what syncProfile is told ------------------------------------------------------------------
+
+/**
+ * profile.js in a context of its own. o: stored (elegantframe.profile on the TV), settings (stored settings), home,
+ * items (what the service's inbox holds), down (true: no request gets an answer), tv (false: the preview),
+ * page (the text of service/setup.html). Objects made in there have that context's prototypes: plain() brings
+ * them over for deepEqual.
+ */
+function loadProfile(o) {
+  o = o || {};
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const data = {};
+  if (o.settings) data.settings = JSON.stringify(o.settings);
+  if (o.home) data.home = JSON.stringify(o.home);
+  if (o.stored !== undefined) data.profile = JSON.stringify(o.stored);
+  // The service as watch.js is: /api/local/… only with the page's token, an inbox that numbers its items and keeps
+  // them until the page says "stored" (ack). net.loseAck: the ack gets no answer and nothing is dropped.
+  const net = { inbox: { items: o.items || [] }, down: !!o.down, page: o.page === undefined ? '<html>setup</html>' : o.page,
+    seq: 0, run: 1700000000000, ready: true, acks: [], loseAck: false, refused: 0 };
+  const sent = [];
+  function XMLHttpRequest() {}
+  XMLHttpRequest.prototype = {
+    open(method, url) { this.method = method; this.url = url; },
+    setRequestHeader() {},
+    send(body) {
+      const local = !/^http:/.test(this.url);
+      const key = (/[?&]k=([^&]*)/.exec(this.url) || [])[1];
+      const url = this.url.replace(/\?k=[^&]*$/, '');
+      sent.push(this.method + ' ' + url.replace(/^http:\/\/127\.0\.0\.1:\d+/, ''));
+      if (net.down && !local) { if (this.onerror) this.onerror(); return; }
+      if (!local && /\/api\/local\//.test(url) && key !== 'tok-1') { net.refused++; this.status = 403; this.responseText = '{}'; if (this.onload) this.onload(); return; }
+      this.status = 200;
+      this.responseText = '{"ok":true}';
+      if (/inbox$/.test(url)) {
+        const box = net.inbox;
+        if (box && Array.isArray(box.items)) {
+          box.items.forEach((it) => { if (it && typeof it === 'object' && it.seq === undefined) it.seq = ++net.seq; });
+          const last = box.items[box.items.length - 1];
+          this.responseText = JSON.stringify({ items: box.items, upto: last && last.seq ? last.seq : net.seq, more: !!box.more, run: net.run, ready: net.ready });
+        } else this.responseText = JSON.stringify(box);
+      } else if (/setup\.html$/.test(url)) this.responseText = net.page;
+      else if (/local\/ack$/.test(url)) {
+        if (net.loseAck) { if (this.onerror) this.onerror(); return; }
+        const { upto, run } = JSON.parse(body);
+        net.acks.push(upto);
+        const lost = net.loseAnswer;                     // the ack arrives, its answer does not
+        assert.equal(run, net.run, 'the ack names the start of the service it is for');
+        if (net.inbox && Array.isArray(net.inbox.items)) net.inbox.items = net.inbox.items.filter((it) => !(it && it.seq <= upto));
+        if (net.next) { net.inbox = net.next; net.next = null; }
+        if (lost) { if (this.onerror) this.onerror(); return; }
+      }
+      if (/local\/page$/.test(url)) net.served = body;
+      if (/local\/state$/.test(url)) net.state = JSON.parse(body).state;
+      if (this.onload) this.onload();
+    }
+  };
+  // The photo database. disk.mode: 'ok', 'abort' (a full disk: only 'abort' is fired, at commit), 'error', or 'closed'
+  // (it does not open). Its events come after the caller has set its handlers: jobs, run by sync() below.
+  const disk = { mode: 'ok', photos: {}, opened: 0, tries: 0 }, jobs = [];
+  const indexedDB = { open() {
+    const req = {};
+    disk.opened++;
+    jobs.push(() => {
+      if (disk.mode === 'closed') return req.onerror();
+      req.result = { transaction: () => {
+        const tx = {}, kept = {};
+        tx.objectStore = () => ({
+          put(blob, id) {
+            disk.tries++;
+            jobs.push(() => {
+              if (disk.mode === 'abort') return tx.onabort && tx.onabort();
+              if (disk.mode === 'error') { if (tx.onerror) tx.onerror(); return tx.onabort && tx.onabort(); }
+              disk.photos[id] = kept[id] = blob;
+              tx.oncomplete();
+            });
+          },
+          delete(id) { delete disk.photos[id]; }
+        });
+        return tx;
+      } };
+      req.onsuccess();
+    });
+    return req;
+  } };
+  const timers = [];
+  const sandbox = {
+    location: { reload() { net.reloads = (net.reloads || 0) + 1; } }, setTimeout: (fn) => { timers.push(fn); },
+    indexedDB, Blob, URL: { revokeObjectURL() {} },
+    CONFIG: { location: PLACES[0], locations: PLACES.slice(), birthdays: [], familyPhotos: ['img/sample/1.jpg'],
+      defaults: { language: 'auto', wallpaper: 'photo', wallpaperEvery: 60, wallpaperPin: '', clock24: true, location: 0 } },
+    Platform: { isTV: o.tv !== false, version: () => '0.1.0', serviceKey: () => 'tok-1', store: {
+      get: (key, fallback) => (key in data ? JSON.parse(data[key]) : fallback),
+      set: (key, value) => { data[key] = JSON.stringify(value); }
+    } },
+    I18n: { lang: 'vi' }, T: (text) => text, XMLHttpRequest, Date, JSON, Math, String, Array,
+    atob: (text) => { if (/[^A-Za-z0-9+/=]/.test(text)) throw new Error('InvalidCharacterError'); return Buffer.from(text, 'base64').toString('binary'); }
+  };
+  const Core = sandbox.Core = { settings: Object.assign({}, sandbox.CONFIG.defaults, o.settings),
+    save: () => { data.settings = JSON.stringify(Core.settings); } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'js', 'profile.js'), 'utf8'), sandbox);
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  return { Profile: sandbox.Profile, CONFIG: sandbox.CONFIG, Core, data, sent, net, plain, disk,
+    profile: () => JSON.parse(data.profile),
+    /** One sync; what the callback was given, or null when it was not called. */
+    sync() {
+      let result = null;
+      sandbox.Profile.sync((got, what) => { result = { got: plain(got), what: plain(what) }; });
+      while (jobs.length) jobs.shift()();
+      while (timers.length) timers.shift()();
+      return result;
+    } };
+}
+
+// Two lists of birthdays a phone may send.
+const BA = [{ name: 'Bà', day: 10, month: 11, lunar: false }], ME = [{ name: 'Mẹ', day: 4, month: 1, lunar: true }];
+
+test('profile: sync brings CONFIG up to date first, then says what arrived, without words', () => {
+  const p = loadProfile({ settings: { location: 2, wallpaper: 'mix' }, items: [
+    { type: 'profile', data: { location: { name: 'Đà Lạt', latitude: 11.94, longitude: 108.44, timezone: 'Asia/Bangkok' },
+      birthdays: [{ name: 'Bà', day: 10, month: 11, lunar: false }] } },
+    { type: 'photo', data: 'not a data url' },
+    { type: 'clearPhotos' }
+  ] });
+  const { Profile, CONFIG, data } = p;
+
+  let result = null;
+  Profile.sync((got, what) => {
+    // By the time the callback runs, CONFIG and the stored settings already hold the new city and birthdays.
+    result = { got: Array.from(got), what: Object.assign({}, what), first: CONFIG.locations[0].name, count: CONFIG.locations.length,
+      birthdays: CONFIG.birthdays.length, stored: JSON.parse(data.settings) };
+  });
+  assert.deepEqual(result.what, { city: true, birthdays: true, photos: 0, cleared: true });
+  assert.deepEqual(result.got, ['thành phố', 'sinh nhật', 'xóa ảnh gia đình']);
+  assert.equal(result.first, 'Đà Lạt');
+  assert.equal(result.count, 4);
+  assert.equal(result.birthdays, 1);
+  assert.deepEqual(result.stored, { location: 0, wallpaper: 'mix' });   // the new city is first: the stored index follows
+  assert.equal(p.sent[0], 'GET /api/local/inbox');
+
+  // Nothing waiting: the callback is not called at all.
+  let again = false;
+  Profile.sync(() => { again = true; });
+  assert.equal(again, false);
+  assert.match(Profile.pin(), /^\d{6}$/);
+  assert.equal(Profile.pin(), Profile.pin());
+});
+
+// What a PIN holder can post is any JSON: the service queues it as it comes. {"toString": 1} as a name made
+// 'Sinh nhật ' + name throw in Events, which emptied the timeline and left Lịch blank and deaf, across restarts.
+const NOT_BIRTHDAYS = [
+  { name: { toString: 1 }, day: 1, month: 1 }, { day: 2, month: 2 }, { name: '   ', day: 3, month: 3 }, { name: 7, day: 3, month: 3 },
+  { name: 'Nửa ngày', day: 1.5, month: 6 }, { name: 'Âm', day: -5, month: 6 }, { name: 'Không', day: 0, month: 6 },
+  { name: 'Ngày 32', day: 32, month: 1 }, { name: 'Tháng 13', day: 1, month: 13 }, { name: 'Tháng 0', day: 1, month: 0 },
+  { name: 'Chữ', day: '7', month: '8' }, { name: 'Rỗng', day: null, month: undefined }, null, 'Bà 10/11', 12, [], [1, 2]
+];
+
+test('profile: of the birthdays the phone sends only real ones are kept: a name, a day 1..31, a month 1..12', () => {
+  const long = 'Bà cố nội bên ngoại của các cháu ở tận Cần Thơ xa xôi';   // 52 characters
+  const p = loadProfile({ items: [{ type: 'profile', data: { birthdays: NOT_BIRTHDAYS.concat([
+    { name: '  Bà  ', day: 10, month: 11, lunar: true, extra: { toString: 1 } },
+    { name: long, day: 31, month: 12, lunar: 'yes' },
+    { name: 'Bé An', day: 1, month: 1 }
+  ]) } }] });
+  const result = p.sync();
+  assert.deepEqual(result.what, { city: false, birthdays: true, photos: 0, cleared: false });
+  const kept = [{ name: 'Bà', day: 10, month: 11, lunar: true }, { name: long.slice(0, 40).trim(), day: 31, month: 12, lunar: false },
+    { name: 'Bé An', day: 1, month: 1, lunar: false }];
+  assert.equal(kept[1].name.length <= 40, true);
+  assert.deepEqual(p.plain(p.CONFIG.birthdays), kept);
+  assert.deepEqual(p.profile().birthdays, kept);          // and that is what the TV stores
+  // Events takes the list as it is: with these it draws.
+  const Events = require('../app/js/events.js');
+  const titles = Events.upcoming(new Date(2026, 0, 1), { horizon: 400, birthdays: p.plain(p.CONFIG.birthdays) }).map((e) => e.title);
+  assert.ok(titles.includes('Sinh nhật Bé An'));
+  assert.ok(titles.every((title) => typeof title === 'string' && !/undefined|object/.test(title)));
+});
+
+test('profile: no more than 30 birthdays; an empty list from the phone means none', () => {
+  const many = [];
+  for (let i = 0; i < 45; i++) many.push(i % 3 === 0 ? { name: 'x', day: 99, month: 1 } : { name: 'N' + i, day: 1 + (i % 28), month: 1 + (i % 12), lunar: false });
+  const p = loadProfile({ items: [{ type: 'profile', data: { birthdays: many } }] });
+  p.sync();
+  assert.equal(p.CONFIG.birthdays.length, 30);
+  assert.equal(p.CONFIG.birthdays[0].name, 'N1');
+  p.net.inbox = { items: [{ type: 'profile', data: { birthdays: [] } }] };
+  assert.deepEqual(p.sync().what.birthdays, true);
+  assert.deepEqual(p.plain(p.CONFIG.birthdays), []);
+});
+
+test('profile: a place needs a name and coordinates on the map', () => {
+  const bad = [
+    { name: { toString: 1 }, latitude: 10, longitude: 106 }, { latitude: 10, longitude: 106 }, { name: 'Bắc cực+', latitude: 91, longitude: 0 },
+    { name: 'Xa', latitude: 10, longitude: 181 }, { name: 'Chữ', latitude: '10', longitude: '106' }, { name: 'NaN', latitude: null, longitude: 106 },
+    'Hà Nội', 5, [10, 106]
+  ];
+  const p = loadProfile({ settings: { location: 2 }, items: bad.map((location) => ({ type: 'profile', data: { location } })) });
+  const first = p.sync();
+  assert.deepEqual(first.what, { city: false, birthdays: false, photos: 0, cleared: false });
+  assert.equal(p.CONFIG.location.name, PLACES[0].name);
+  assert.deepEqual(JSON.parse(p.data.settings), { location: 2 });     // the chosen place stays chosen
+  assert.equal('location' in p.profile(), false);
+
+  p.net.inbox = { items: [{ type: 'profile', data: {
+    location: { name: ' Quito ', latitude: 0, longitude: -78.5, timezone: 'America/Guayaquil', more: 1 } } },
+  { type: 'profile', data: { location: { name: 'Huế', latitude: 16.46, longitude: 107.59, timezone: 'x'.repeat(200) + '&evil=1' } } }] };
+  assert.deepEqual(p.sync().what, { city: true, birthdays: false, photos: 0, cleared: false });
+  assert.deepEqual(p.plain(p.CONFIG.location), { name: 'Huế', latitude: 16.46, longitude: 107.59, timezone: 'auto' });
+  // A place on the equator is a place (latitude 0 used to be dropped), with only the four fields.
+  p.net.inbox = { items: [{ type: 'profile', data: { location: { name: ' Quito ', latitude: 0, longitude: -78.5, timezone: 'America/Guayaquil', more: 1 } } }] };
+  p.sync();
+  assert.deepEqual(p.plain(p.CONFIG.locations[0]), { name: 'Quito', latitude: 0, longitude: -78.5, timezone: 'America/Guayaquil' });
+});
+
+test('profile: an item that is not one does not stop the items behind it', () => {
+  const p = loadProfile({ items: [null, 'photo', 7, { type: 'profile', data: 'text' }, { type: 'profile', data: null },
+    { type: 'photo', data: { toString: 1 } }, { type: 'photo', data: 'data:image/jpeg;base64,***' }, { type: 'photo' },
+    { type: 'profile', data: { birthdays: BA } }] });
+  const result = p.sync();
+  assert.deepEqual(result, { got: ['sinh nhật'], what: { city: false, birthdays: true, photos: 0, cleared: false } });
+  assert.deepEqual(p.plain(p.CONFIG.birthdays), BA);
+  // An inbox that is not a list of items is nothing.
+  for (const inbox of [{ items: { length: 3 } }, { items: 'abc' }, null, 5]) {
+    p.net.inbox = inbox;
+    assert.equal(p.sync(), null);
+  }
+});
+
+test('profile: a profile stored before the check is cleaned when it is read back', () => {
+  // The TV of the report: the entry was stored, and every start after it found Events broken.
+  const p = loadProfile({ stored: { photos: ['p-1', 7, null, ''], updated: 5,
+    location: { name: 'Ở đâu đó', latitude: 'north', longitude: 3 },
+    birthdays: NOT_BIRTHDAYS.concat([{ name: 'Mẹ', day: 4, month: 1, lunar: true }]) } });
+  assert.deepEqual(p.plain(p.CONFIG.birthdays), [{ name: 'Mẹ', day: 4, month: 1, lunar: true }]);
+  assert.equal(p.CONFIG.location.name, PLACES[0].name);
+  assert.deepEqual(p.plain(p.CONFIG.familyPhotos), ['idb:p-1']);
+  const Events = require('../app/js/events.js');
+  assert.ok(Events.upcoming(new Date(2026, 0, 1), { birthdays: p.plain(p.CONFIG.birthdays) }).length > 0);
+  // Stored values that are no profile at all read as an empty one; a good one is taken as it is.
+  for (const stored of ['text', 5, [1, 2], { photos: 'p-1', birthdays: 'Bà' }]) {
+    const q = loadProfile({ stored });
+    assert.deepEqual(q.plain(q.CONFIG.birthdays), []);
+    assert.deepEqual(q.plain(q.CONFIG.familyPhotos), ['img/sample/1.jpg']);
+  }
+  const good = { photos: ['p-1'], location: { name: 'Đà Lạt', latitude: 11.94, longitude: 108.44, timezone: 'Asia/Bangkok' },
+    birthdays: [{ name: 'Bà', day: 10, month: 11, lunar: false }] };
+  const g = loadProfile({ stored: good });
+  assert.deepEqual([g.plain(g.CONFIG.location), g.plain(g.CONFIG.birthdays), g.CONFIG.locations.length],
+    [good.location, good.birthdays, 4]);
+});
+
+test('profile: publish says whether the service took page and PIN; in the preview it says nothing', () => {
+  const up = loadProfile();
+  const answers = [];
+  up.Profile.publish((ok) => answers.push(ok));
+  assert.deepEqual(answers, [true]);
+  assert.deepEqual(up.sent, ['POST /api/local/state', 'GET service/setup.html', 'POST /api/local/page']);
+  assert.equal(up.net.served, '<html>setup</html>');
+  up.Profile.publish((ok) => answers.push(ok));          // the page is a file of the app: read once
+  assert.deepEqual(up.sent.slice(3), ['POST /api/local/state', 'POST /api/local/page']);
+  up.net.down = true;                                    // the service stopped
+  up.Profile.publish((ok) => answers.push(ok));
+  assert.deepEqual(answers, [true, true, false]);
+  up.Profile.publish();                                  // without a callback, as boot and sync call it
+  up.net.down = false;
+  up.Profile.publish((ok) => answers.push(ok));
+  assert.deepEqual(answers, [true, true, false, true]);
+
+  // No page to hand over: a phone would get nothing, so that is not ok either.
+  const empty = loadProfile({ page: '' });
+  empty.Profile.publish((ok) => answers.push(ok));
+  assert.deepEqual(answers.slice(4), [false]);
+
+  const preview = loadProfile({ tv: false });
+  let called = false;
+  preview.Profile.publish(() => { called = true; });
+  assert.equal(called, false);
+  assert.deepEqual(preview.sent, []);
+});
+
+test('profile: every /api/local/ request carries the page\'s token; without it the service answers nobody', () => {
+  const p = loadProfile({ items: [{ type: 'profile', data: { birthdays: BA } }] });
+  let ok = null;
+  p.Profile.publish((v) => { ok = v; });
+  assert.equal(ok, true);
+  assert.deepEqual(p.sync().what.birthdays, true);
+  assert.equal(p.net.refused, 0);
+  assert.ok(p.sent.length >= 4);
+});
+
+test('profile: what was read is acknowledged only after it is stored, and a batch that comes again is not taken twice', () => {
+  const p = loadProfile({ items: [{ type: 'profile', data: { birthdays: BA } }] });
+  p.net.loseAck = true;
+  assert.equal(p.sync().what.birthdays, true);
+  assert.deepEqual(p.profile().birthdays, BA);
+  assert.deepEqual(p.net.acks, []);                    // the ack never arrived: the service still holds the item
+  assert.equal(p.net.inbox.items.length, 1);
+  const updated = p.profile().updated;
+
+  p.net.loseAck = false;
+  assert.equal(p.sync(), null, 'the same batch again: nothing new, no callback');
+  assert.equal(p.profile().updated, updated);
+  assert.deepEqual(p.net.acks, [1], 'acknowledged this time');
+  assert.equal(p.net.inbox.items.length, 0);
+
+  // A service started anew numbers from 1 again: its first item is not mistaken for the one stored before.
+  p.net.run += 5000;
+  p.net.seq = 0;
+  p.net.inbox = { items: [{ type: 'profile', data: { birthdays: ME } }] };
+  assert.equal(p.sync().what.birthdays, true);
+  assert.deepEqual(p.profile().birthdays, ME);
+});
+
+const PIC = 'data:image/jpeg;base64,/9j/AAAA';
+const SAVED = (n) => ({ city: false, birthdays: false, photos: n, cleared: false });
+
+test('profile: a photo the TV cannot store stays with the service, and what else came is taken', () => {
+  for (const mode of ['abort', 'error', 'closed']) {
+    const p = loadProfile({ items: [{ type: 'photo', data: PIC }, { type: 'photo', data: PIC },
+      { type: 'profile', data: { birthdays: BA } }, { type: 'photo', data: PIC }] });
+    p.disk.mode = mode;
+    const first = p.sync();
+    assert.deepEqual(first.what, Object.assign(SAVED(0), { birthdays: true }), mode);
+    assert.deepEqual(p.profile().birthdays, BA);
+    assert.equal(p.net.inbox.items.length, 4, mode + ': nothing was given away');
+    assert.ok(p.disk.tries <= 1, 'the photos behind it are not tried in vain');
+
+    assert.equal(p.sync(), null, mode + ': still full: no news, and the profile is not announced again');
+    assert.equal(p.net.inbox.items.length, 4);
+
+    p.disk.mode = 'ok';                                  // room again: all three, in this same session
+    assert.deepEqual(p.sync().what, SAVED(3), mode);
+    assert.equal(p.profile().photos.length, 3);
+    assert.equal(Object.keys(p.disk.photos).length, 3);
+    assert.equal(p.net.inbox.items.length, 0);
+    assert.equal(p.sync(), null);
+  }
+});
+
+test('profile: photos stored before the one that failed are kept once and acknowledged', () => {
+  const p = loadProfile({ items: [{ type: 'profile', data: { birthdays: BA } }, { type: 'photo', data: 'data:image/jpeg;base64,!' }, { type: 'photo', data: PIC }] });
+  p.disk.mode = 'abort';
+  p.sync();
+  assert.deepEqual(p.net.acks, [2]);
+  assert.equal(p.net.inbox.items.length, 1);
+  p.disk.mode = 'ok';
+  p.sync();
+  assert.deepEqual(p.net.acks, [2, 3]);
+  assert.equal(p.profile().photos.length, 1);
+});
+
+test('profile: a TV that never has room gives the photos up after five tries, says how many, and the inbox moves on', () => {
+  const p = loadProfile({ items: [{ type: 'photo', data: PIC }, { type: 'photo', data: PIC }] });
+  p.disk.mode = 'abort';
+  for (let i = 1; i <= 4; i++) assert.equal(p.sync(), null, 'try ' + i);
+  assert.equal(p.net.inbox.items.length, 2);
+  const last = p.sync();
+  assert.deepEqual(last, { got: [], what: Object.assign(SAVED(0), { lost: 2 }) });
+  assert.equal(p.net.inbox.items.length, 0);
+  p.net.inbox = { items: [{ type: 'profile', data: { birthdays: BA } }] };
+  assert.equal(p.sync().what.birthdays, true);
+});
+
+test('profile: "delete the photos" after a photo that did not fit: that photo is no longer waited for', () => {
+  const p = loadProfile({ items: [{ type: 'photo', data: PIC }, { type: 'clearPhotos' }] });
+  p.disk.mode = 'abort';
+  assert.deepEqual(p.sync().what, Object.assign(SAVED(0), { cleared: true }));
+  assert.equal(p.net.inbox.items.length, 0);
+});
+
+test('profile: when more waits than one answer carries, the next batch is asked for once the first is acknowledged', () => {
+  const p = loadProfile({});
+  p.net.inbox = { items: [{ type: 'profile', data: { birthdays: BA } }], more: true };
+  p.net.next = { items: [{ type: 'profile', data: { birthdays: ME } }] };
+  const seen = [];
+  p.Profile.sync((got, what) => seen.push(p.plain(what)));
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0].birthdays, true);
+  assert.equal(seen[1].birthdays, true);
+  assert.deepEqual(p.profile().birthdays, ME);
+  assert.deepEqual(p.net.acks, [1, 2]);
+  assert.equal(p.sent.filter((l) => l === 'GET /api/local/inbox').length, 2);
+});
+
+test('profile: a service that was started anew (ready: false) is given the setup page and the PIN again', () => {
+  const p = loadProfile({});
+  p.net.ready = false;
+  assert.equal(p.sync(), null);
+  assert.deepEqual(p.sent, ['GET /api/local/inbox', 'POST /api/local/state', 'GET service/setup.html', 'POST /api/local/page']);
+  p.net.ready = true;
+  p.sent.length = 0;
+  p.sync();
+  assert.deepEqual(p.sent, ['GET /api/local/inbox']);
+});
+
+// ---- the backup file -----------------------------------------------------------------------------------
+
+const DALAT = { name: 'Đà Lạt', latitude: 11.94, longitude: 108.44, timezone: 'Asia/Bangkok' };
+const BACKUP = { settings: { language: 'en', wallpaper: 'mix', wallpaperEvery: 15, wallpaperPin: '', clock24: false, location: 1 },
+  home: ['app.one', 'app.two'], location: DALAT, birthdays: ME };
+
+test('profile: a backup taken from one TV and restored on another gives the same configuration, then one reload', () => {
+  const from = loadProfile({ settings: BACKUP.settings, home: BACKUP.home, stored: { location: DALAT, birthdays: ME, photos: ['p-1'] } });
+  from.Profile.publish();
+  assert.deepEqual(from.net.state.config, BACKUP);                 // neither photos nor the PIN
+  assert.doesNotMatch(JSON.stringify(from.net.state), new RegExp(from.Profile.pin()));
+
+  const to = loadProfile({ settings: { wallpaper: 'black', location: 0 }, home: ['app.old'], stored: { photos: ['p-9'], birthdays: BA },
+    items: [{ type: 'restore', data: from.net.state.config }] });
+  const r = to.sync();
+  assert.deepEqual(r.what, { city: false, birthdays: false, photos: 0, cleared: false, restored: true });
+  assert.deepEqual(JSON.parse(to.data.settings), BACKUP.settings);
+  assert.deepEqual(JSON.parse(to.data.home), BACKUP.home);
+  assert.deepEqual([to.profile().location, to.profile().birthdays, to.profile().photos], [DALAT, ME, ['p-9']]);
+  assert.deepEqual([to.net.acks, to.net.reloads], [[1], 1]);
+  assert.equal(to.sync(), null);
+  assert.equal(to.net.reloads, 1);
+});
+
+test('profile: the page is not loaded again before the service has dropped the backup', () => {
+  const p = loadProfile({ items: [{ type: 'restore', data: BACKUP }] });
+  p.net.loseAck = true;
+  assert.equal(p.sync().what.restored, true);
+  assert.equal(p.net.reloads, undefined);          // it would be restored again after every reload
+  p.net.loseAck = false;
+  assert.equal(p.sync(), null);
+  assert.equal(p.net.reloads, 1);
+
+  // The ack arrived but its answer was lost: the next poll finds nothing waiting, which says the same.
+  const l = loadProfile({ items: [{ type: 'restore', data: BACKUP }] });
+  l.net.loseAnswer = true;
+  assert.equal(l.sync().what.restored, true);
+  assert.equal(l.net.reloads, undefined);
+  l.net.down = true;
+  l.sync();
+  assert.equal(l.net.reloads, undefined);          // no answer at all says nothing
+  l.net.down = false;
+  l.sync();
+  l.sync();
+  assert.equal(l.net.reloads, 1);
+
+  // Behind a photo that does not fit, the backup is acknowledged only once the photo is given up.
+  const q = loadProfile({ items: [{ type: 'photo', data: 'data:image/jpeg;base64,AAAA' }, { type: 'restore', data: BACKUP }] });
+  q.disk.mode = 'abort';
+  assert.equal(q.sync().what.restored, true);
+  assert.equal(q.net.reloads, undefined);
+  for (let i = 0; i < 4; i++) q.sync();
+  assert.equal(q.net.reloads, 1);
+});
+
+test('profile: a setting saved while the photo behind a backup is being stored does not undo the backup', () => {
+  const p = loadProfile({ settings: { wallpaper: 'black', location: 2 },
+    items: [{ type: 'restore', data: BACKUP }, { type: 'photo', data: 'data:image/jpeg;base64,AAAA' }] });
+  let done = false;
+  p.Profile.sync(() => { done = true; });
+  assert.equal(done, false);                       // the photo is on its way to the disk
+  p.Core.settings.wallpaperEvery = 5;              // somebody with the remote
+  p.Core.save();
+  assert.deepEqual(JSON.parse(p.data.settings), Object.assign({}, BACKUP.settings, { wallpaperEvery: 5 }));
+});
+
+test('profile: what a backup leaves out is at its default again; what is not a setting is dropped', () => {
+  const p = loadProfile({ settings: { wallpaper: 'black' }, home: ['app.old'], stored: { location: DALAT, birthdays: BA, photos: ['p-9'] },
+    items: [{ type: 'restore', data: { settings: { clock24: 'no', wallpaperEvery: -5, wallpaper: 'mix', wallpaperPin: 'idb:p-1', evil: { toString: 1 } }, home: 'x' } }] });
+  assert.equal(p.sync().what.restored, true);
+  assert.deepEqual(JSON.parse(p.data.settings), { wallpaper: 'mix', wallpaperPin: '' });   // that photo is not on this TV
+  assert.equal(p.data.home, 'null');
+  assert.deepEqual([p.profile().location, p.profile().birthdays, p.profile().photos], [undefined, undefined, ['p-9']]);
+
+  for (const data of [null, 7, 'x', {}, { settings: null }, { settings: 'x' }]) {
+    const q = loadProfile({ settings: { wallpaper: 'black' }, items: [{ type: 'restore', data }] });
+    q.sync();
+    assert.deepEqual([JSON.parse(q.data.settings), q.net.reloads], [{ wallpaper: 'black' }, undefined]);
+  }
+});
+
+test('profile: a city sent before the backup gives way to it, one sent after it wins', () => {
+  const HUE = { name: 'Huế', latitude: 16.46, longitude: 107.59, timezone: 'Asia/Bangkok' };
+  const city = { type: 'profile', data: { location: HUE } }, backup = { type: 'restore', data: BACKUP };
+  const before = loadProfile({ items: [city, backup] });
+  assert.equal(before.sync().what.city, false);
+  assert.deepEqual([before.profile().location.name, JSON.parse(before.data.settings).location], ['Đà Lạt', 1]);
+  const after = loadProfile({ items: [backup, city] });
+  assert.equal(after.sync().what.city, true);
+  assert.deepEqual([after.profile().location.name, JSON.parse(after.data.settings).location], ['Huế', 0]);
+});
+
+test('profile: a setting changed on the TV reaches the service with the next poll, once', () => {
+  const p = loadProfile({ settings: { wallpaper: 'mix' } });
+  p.Profile.publish();
+  p.sent.length = 0;
+  p.sync();
+  assert.deepEqual(p.sent, ['GET /api/local/inbox']);
+  p.data.settings = JSON.stringify({ wallpaper: 'black' });
+  p.sync();
+  p.sync();
+  assert.deepEqual(p.sent.slice(1), ['GET /api/local/inbox', 'POST /api/local/state', 'GET /api/local/inbox']);
+  assert.equal(p.net.state.config.settings.wallpaper, 'black');
+});
+
+/**
+ * The script of service/setup.html on a phone that is past the PIN, with elements that only remember what was put on
+ * them. state: what the TV published. phone.pick(text): a file is chosen; phone.posts: what was sent.
+ */
+async function setupPhone(state, o = {}) {
+  const vm = require('node:vm');
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'app', 'service', 'setup.html'), 'utf8');
+  const els = {}, rows = [];
+  const element = () => {
+    const parts = {};
+    return { style: {}, appendChild() {}, setAttribute() {}, remove() { const i = rows.indexOf(this); if (i !== -1) rows.splice(i, 1); },
+      querySelector: (q) => parts[q] || (parts[q] = {}) };
+  };
+  const phone = { state, pending: 0, posts: [], blobs: [], asked: [], downloads: [], el: (id) => els[id] || (els[id] = element()), rows };
+  const bdays = phone.el('bdays');
+  bdays.appendChild = (row) => rows.push(row);
+  Object.defineProperty(bdays, 'innerHTML', { set() { rows.length = 0; } });
+  const settle = async () => { for (let i = 0; i < 20; i++) await null; };
+  vm.runInNewContext(/<script>([\s\S]*)<\/script>/.exec(html)[1], {
+    document: { documentElement: {}, body: element(), getElementById: phone.el, querySelectorAll: (q) => (q === '.bday' ? rows : []),
+      createElement: (tag) => Object.assign(element(), tag === 'a' ? { click() { phone.downloads.push(this.download); } } : {}) },
+    navigator: { language: 'vi-VN' }, localStorage: { getItem: () => null }, sessionStorage: { getItem: () => '123456', setItem() {} },
+    fetch: async (url, req) => {
+      if (req.method === 'POST') phone.posts.push([url.split('?')[0], JSON.parse(req.body)]);
+      return { ok: true, status: 200, json: async () => ({ state: phone.state, pending: phone.pending }) };
+    },
+    Blob: function (parts) { phone.blobs.push(parts.join('')); }, URL: { createObjectURL: () => 'blob:1', revokeObjectURL() {} },
+    FileReader: function () { this.readAsText = (file) => { this.result = file.text; this.onload(); }; },
+    confirm: (text) => { phone.asked.push(text); return o.confirm !== false; }, setTimeout() {}, clearTimeout() {}
+  });
+  await settle();
+  phone.press = async (id) => { phone.el(id).onclick(); await settle(); };
+  phone.pick = async (text) => {
+    phone.el('restoreFile').files = [{ name: 'tv.json', size: Buffer.byteLength(text), text }];
+    phone.el('restoreFile').onchange();
+    await settle();
+  };
+  phone.says = () => phone.el('backupMsg').textContent;
+  return phone;
+}
+
+test('setup.html: the file it downloads is one it takes back, and what is sent is its config unchanged', async () => {
+  const phone = await setupPhone({ version: '0.1.1', location: DALAT, birthdays: BA, photos: 0, config: BACKUP });
+  await phone.press('backup');
+  assert.match(phone.downloads[0], /^elegantframe-\d{4}-\d\d-\d\d\.json$/);
+  const file = JSON.parse(phone.blobs[0]);
+  assert.deepEqual([file.app, file.v, file.version, file.config], ['ElegantFrame', 1, '0.1.1', BACKUP]);
+
+  await phone.pick(phone.blobs[0]);
+  assert.deepEqual(phone.posts, [['/api/restore', BACKUP]]);
+  assert.equal(phone.asked.length, 1);
+  assert.match(phone.says(), /^Đã gửi\./);
+  // The form shows the backup's birthdays: Save must not send the old ones back.
+  assert.deepEqual(phone.rows.map((r) => r.querySelector('.n').value), ['Mẹ']);
+});
+
+test('setup.html: a file that is not a backup, one that is too large, or a "no" sends nothing', async () => {
+  const phone = await setupPhone({ birthdays: BA, config: BACKUP });
+  const whole = JSON.stringify({ app: 'ElegantFrame', config: BACKUP });
+  for (const text of ['', 'not json', 'null', '{}', '{"app":"ElegantFrame","v":1,"localStorage":{}}', '{"app":"Other","config":{"settings":{}}}',
+    '{"app":"ElegantFrame","config":{"settings":7}}', whole + ' '.repeat(60000)]) {
+    await phone.pick(text);
+    assert.equal(phone.says(), 'File này không phải file sao lưu tải từ trang này.', text.slice(0, 60));
+  }
+  assert.deepEqual([phone.posts, phone.asked], [[], []]);
+
+  const no = await setupPhone({ birthdays: BA, config: BACKUP }, { confirm: false });
+  await no.pick(whole);
+  assert.deepEqual([no.asked.length, no.posts], [1, []]);
+  assert.deepEqual(no.rows.map((r) => r.querySelector('.n').value), ['Bà']);
+});
+
+test('setup.html: a file without birthdays says how many on the TV will go, before anything is sent', async () => {
+  const none = (birthdays) => JSON.stringify({ app: 'ElegantFrame', config: Object.assign({}, BACKUP, { birthdays }) });
+  const warned = /^File này không có sinh nhật\. 2 sinh nhật đang có trên TV sẽ bị xóa\.\n\nThay toàn bộ/;
+  const phone = await setupPhone({ birthdays: [], config: BACKUP }, { confirm: false });
+  await phone.pick(none(null));
+  assert.match(phone.asked[0], /^Thay toàn bộ/);           // none on the TV either
+  phone.state = { birthdays: BA.concat(ME), config: BACKUP };   // set since the page was opened
+  await phone.pick(none(null));
+  await phone.pick(none([]));
+  assert.match(phone.asked[1], warned);
+  assert.match(phone.asked[2], warned);
+  await phone.pick(none(BA));
+  assert.match(phone.asked[3], /^Thay toàn bộ/);
+  assert.deepEqual(phone.posts, []);
+
+  // Just sent from this page, and not taken in by the TV yet.
+  const quick = await setupPhone({ birthdays: [], config: BACKUP });
+  for (const b of BA.concat(ME)) {
+    await quick.press('addBday');
+    const row = quick.rows[quick.rows.length - 1];
+    row.querySelector('.n').value = b.name;
+    row.querySelector('.d').value = b.day;
+    row.querySelector('.m').value = b.month;
+  }
+  await quick.press('save');
+  quick.state = { birthdays: [], config: BACKUP };
+  quick.pending = 1;
+  await quick.pick(none(null));
+  assert.match(quick.asked[0], warned);
+});

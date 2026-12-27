@@ -1,0 +1,267 @@
+@charset "UTF-8";
+/*
+ * Nền chung của mọi màn hình: màu, phông chữ, khung 1920×1080, hình nền, dải ba trang, thanh tab, thông báo nổi, và
+ * các mảnh dùng chung (.tab, .ring, .face, .legend).
+ *
+ * TV chạy Chromium 69: px cố định, khoảng cách bằng margin, chỉ chuyển động transform và opacity. Tiêu điểm là lớp
+ * .focused, không dùng focus của trình duyệt.
+ *
+ * z-index: hình nền auto · #track 2 · #tabs 3 · #drawer 5 · #settings 7 · #gallery, #setupPanel 8 · #toast 30
+ */
+
+:root {
+  --ink: #0F0B08;
+  --iv: #F7F0E4;
+  --mute: #D3C8B8;
+  --gold: #F2CF63;
+  --red: #A92A20;
+  --panel: rgba(15, 11, 8, 0.8);
+  --good: #8FF0B8;
+  --bad: #FFAAA0;
+  --paper: #F5EDDD;
+  --paper-ink: #221A14;
+
+  /* Air quality bands, level 0..5 (Weather.aqiBand(aqi).level, Core.face(level)). */
+  --aqi0: #3DDC84;
+  --aqi1: #F5D63D;
+  --aqi2: #FF9A3C;
+  --aqi3: #FF5A5A;
+  --aqi4: #B36BFF;
+  --aqi5: #D6336C;
+
+  /* Text 400/500/600/700; display 600, for the clock, big numbers and headings. */
+  --font-text: 'Be Vietnam Pro', sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Be Vietnam Pro', sans-serif;
+
+  /* Focus ring of icons and cards (they also scale to 1.1, see .ring). */
+  --ring: 0 0 0 6px var(--ink), 0 0 0 12px var(--iv), 0 26px 50px rgba(0, 0, 0, 0.55);
+
+  /* The one curve for whole screens that move: the page strip and the drawer. */
+  --slide: 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--iv);
+  font-family: var(--font-text);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1.3;
+  cursor: default;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Every layer below is placed against the 1920×1080 body, whatever the size of the window in a desktop preview. */
+body { position: relative; }
+
+ol, ul { list-style: none; }
+
+/* The only way a whole screen is shown or hidden. Taking it off restarts the element's CSS animation (fadeIn). */
+.hidden { display: none !important; }
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- wallpaper ------------------------------------------------------------------------------- */
+
+#wallPre, .wall {
+  position: absolute;
+  top: 0; left: 0; width: 1920px; height: 1080px;
+  pointer-events: none;
+}
+
+/* The 64×36 copy of the last wallpaper, painted before any script runs; wall.js removes it once the photo is up. */
+#wallPre { background-size: 1920px 1080px; }
+
+/* One canvas with the photo and its darkening baked in (wall.js): a single static layer is all the
+   TV's GPU has to composite behind the pages. */
+.wall {
+  opacity: 0;
+  transition: opacity 1600ms ease;
+}
+#wallB { display: none; }   /* wall.js lays out the back canvas only while crossfading (GPU memory) */
+
+.wall.shown { opacity: 1; }
+
+/* Hình nền "Đen": dark translucent fills vanish on the ink, so each stylesheet turns its own cards light. */
+body.blackWall #wallPre { display: none; }
+body.blackWall #tabs { background: rgba(247, 240, 228, 0.1); }
+
+
+/* ---- the three pages -------------------------------------------------------------------------
+   home.js sets data-page on #track and class "on" on the current page; the others turn invisible after the slide,
+   so the TV only ever draws one page at rest. */
+
+#track {
+  position: absolute;
+  top: 0; left: 0; width: 5760px; height: 1080px;
+  z-index: 2;
+  transform: translate3d(-1920px, 0, 0);
+  transition: transform var(--slide);
+  will-change: transform;
+}
+#track[data-page="cal"] { transform: translate3d(0, 0, 0); }
+#track[data-page="wx"] { transform: translate3d(-3840px, 0, 0); }
+
+.page {
+  position: absolute;
+  top: 0; width: 1920px; height: 1080px;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s linear 420ms;
+}
+.page.on { visibility: visible; transition-delay: 0s; }
+#pageCal { left: 0; }
+#pageHome { left: 1920px; }
+#pageWx { left: 3840px; }
+
+/* The app is shown again on another page than Trang chủ: jump there instead of sliding. */
+#track.hmJump, #track.hmJump .page { transition: none !important; }
+
+/* settings.pageMotion = 'fade', for a weak GPU: the pages lie on top of each other and cross-fade. */
+body.fadePages #track { width: 1920px; transform: none !important; transition: none; will-change: auto; }
+body.fadePages #pageCal, body.fadePages #pageHome, body.fadePages #pageWx { left: 0; }
+body.fadePages .page {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 420ms ease, visibility 0s linear 420ms;
+  will-change: opacity;
+}
+body.fadePages .page.on { opacity: 1; pointer-events: auto; transition-delay: 0s; }
+
+/* What the open drawer covers is not drawn: nothing shows through its 8%, and the TV has fewer layers. */
+body.drOpen .page.on, body.drOpen #tabs { visibility: hidden; transition: visibility 0s linear 420ms; }
+
+/* Nor is the page behind the settings sheet: the sheet stands on the wallpaper, with no clock or icon cut at its edge. */
+body.hmSheet .page.on, body.hmSheet #tabs { visibility: hidden; transition: none; }
+
+/* ---- top chrome: tabs ------------------------------------------------------------------------ */
+
+#tabs {
+  position: absolute;
+  left: 50%;
+  top: 56px;
+  z-index: 3;
+  display: flex;
+  padding: 6px;
+  border-radius: 40px;
+  background: var(--panel);
+  transform: translateX(-50%);
+  transition: opacity 200ms ease, visibility 0s linear 0s;
+  will-change: opacity;
+}
+
+/* On Trang chủ only: hidden over the two other pages by itself, with data-page on #track. */
+#track[data-page="cal"] ~ #tabs, #track[data-page="wx"] ~ #tabs { opacity: 0; visibility: hidden; transition-delay: 0s, 200ms; }
+
+.tab {
+  flex: none;
+  height: 56px;
+  padding: 0 32px;
+  border-radius: 28px;
+  color: var(--mute);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 56px;
+  white-space: nowrap;
+}
+.tab + .tab { margin-left: 4px; }
+.tab.on { color: var(--iv); background: rgba(247, 240, 228, 0.2); }       /* the page that is showing */
+.tab.focused { color: var(--ink); background: var(--iv); }
+
+/* ---- drawer ---------------------------------------------------------------------------------- */
+
+/* The frame only (drawer.css fills it). Closed, it turns invisible after the slide. */
+#drawer {
+  position: absolute;
+  top: 0; left: 0; width: 1920px; height: 1080px;
+  z-index: 5;
+  overflow: hidden;
+  visibility: hidden;
+  transform: translate3d(0, 1080px, 0);
+  transition: transform var(--slide), visibility 0s linear 420ms;
+  will-change: transform;
+}
+#drawer.open { visibility: visible; transform: translate3d(0, 0, 0); transition-delay: 0s; }
+
+/* ---- toast ----------------------------------------------------------------------------------- */
+
+/* Over the tab bar, clear of the clock and the weather (x 490–1430). The ivory edge is a border, not padding: a
+   third line would show its top in a padding. */
+#toast {
+  position: absolute;
+  left: 50%;
+  top: 44px;
+  z-index: 30;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 560px;
+  max-width: 940px;
+  border: solid var(--iv);
+  border-width: 20px 40px;
+  border-radius: 40px;
+  background: var(--iv);
+  color: var(--ink);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 36px;
+  text-align: center;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 200ms ease;
+  will-change: opacity;
+}
+
+#toast.shown { opacity: 1; }
+
+/* Under the settings sheet (it ends at y 974): one line, so wide enough for the longest message. */
+body.hmSheet #toast { top: 986px; max-width: 1200px; -webkit-line-clamp: 1; }
+
+/* Pick mode: under the grid, because the head carries the count this message is about. */
+body.drPick #toast { top: 984px; -webkit-line-clamp: 1; }
+
+/* ---- shared pieces --------------------------------------------------------------------------- */
+
+/* Icons and cards. A layer of its own: focusing only scales a texture the TV already has. */
+.ring { transition: transform 160ms ease-out; will-change: transform; }
+.ring.focused { z-index: 1; transform: scale(1.1); box-shadow: var(--ring); }
+
+/* The air quality face of Core.face(level, size): its size comes from the svg's own width and height. */
+.face { display: block; flex: none; }
+
+/* What the remote's keys do on this screen (Core.legend): a coloured dot or the key's name, then a label. */
+.legend {
+  display: flex;
+  align-items: center;
+  color: var(--mute);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 32px;
+  white-space: nowrap;
+}
+.lg { display: inline-flex; flex: none; align-items: center; }
+.lg + .lg { margin-left: 28px; }
+.lg i { flex: none; width: 16px; height: 16px; margin-right: 10px; border-radius: 8px; }
+.lgRed i { background: #E5484D; }
+.lgGreen i { background: #46A758; }
+.lgYellow i { background: #F2CF63; }
+.lgBlue i { background: #3E8BFF; }
+.lgCap {
+  flex: none;
+  margin-right: 10px;
+  padding: 0 10px;
+  border: 2px solid rgba(247, 240, 228, 0.45);
+  border-radius: 8px;
+  color: var(--iv);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+}

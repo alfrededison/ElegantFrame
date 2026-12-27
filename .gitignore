@@ -1,0 +1,15 @@
+dist/
+tools/.venv/
+tools/.cache/
+tools/.tv-token
+.playwright-mcp/
+.DS_Store
+# Dữ liệu riêng của từng nhà (cài đặt, ảnh gia đình do tvdev.py backup chép về; local/ là chỗ cũ): không lên Git.
+backup/
+local/
+tools/.tv-name
+__pycache__/
+node_modules/
+
+# Ghi chú làm việc và bản thiết kế gốc (không phát hành)
+docs/design-reference/

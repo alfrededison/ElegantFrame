@@ -1,0 +1,61 @@
+ElegantFrame — MIT, Copyright (c) 2026 ElegantFrame contributors (see LICENSE).
+
+Inspired by, and includes code from:
+
+- Nhà Mình (prj-tv-samsung) — MIT, Copyright (c) 2026 Nguyễn Trọng Hoàng Việt (see LICENSE)
+  https://github.com/meocong/prj-tv-samsung
+  Lunar calendar, wallpaper pipeline, phone setup, background watch service and developer tools.
+- AeroTizen — MIT, Copyright (c) 2026 Hamza El Alaoui — https://github.com/helalaou/AeroTizen
+  Art Mode channel client and Frame launch guard in app/service/watch.js (from launcher/src/service/createArtMode.ts
+  and index.ts); Samsung store-artwork cache lookup and the app id → store id table in app/js/icons.js (from
+  launcher/src/shared/apps/appArtwork.ts, useImageSequence.ts and appCatalog.json).
+- cleanyourtv launcher design — MIT, Copyright (c) 2026 Gathin — https://github.com/Gathin23/cleanyourtv
+- webos-vibehack (HTML/JS port of the launcher) — MIT, Copyright (c) 2026 Gathin, OmkarK97
+  https://github.com/OmkarK97/webos-vibehack
+- B1ackha7TV (Tizen app list / input switching approach) — MIT — https://github.com/djwalks/B1ackha7TV
+- Haven (haven-tizen-ha) — MIT, Copyright (c) 2026 natureglass — https://github.com/natureglass/haven-tizen-ha
+  Layout of the Weather page (app/js/weatherpage.js, app/css/weather.css); no code copied.
+- couch-tv — MIT, Copyright (c) 2026 Seagey — https://github.com/Seagey/couch-tv
+  Findings on The Frame's power state and launch retries, used in app/service/watch.js; no code copied.
+
+Components, data and artwork:
+
+- QR Code Generator for JavaScript — MIT, Copyright (c) 2009 Kazuhiko Arase — app/js/vendor/qrcode.js
+  ("QR Code" is a registered trademark of DENSO WAVE INCORPORATED.)
+- Lunar calendar algorithm after Hồ Ngọc Đức
+- Weather, air quality and the city search of the phone setup page: Open-Meteo (https://open-meteo.com), data under
+  CC BY 4.0.
+- Wallpapers: Bing Image of the Day. Each photo belongs to its photographer or rights holder. The app only displays
+  the photos on the TV; none of them is in this repository.
+- "On this day": Vietnamese and English Wikipedia (text under CC BY-SA 4.0), with Google Translate for items taken
+  from the English edition.
+- App icons in app/icons/. These files are NOT covered by this project's MIT licence:
+  - Most are the apps' own artwork as published in Apple's App Store, fetched by tools/sync_apps.py through the
+    iTunes Search API and cut to 376x376 squares: YouTube, Prime Video, VieON, FPT Play, SmartThings, TV360, VTVgo,
+    Apple TV, Galaxy Play, Facebook Watch, MyTV, VTVcab ON, Apple Music, Spotify, Zing MP3. Each is the logo,
+    copyright and trademark of the company that publishes the app.
+  - TizenBrew and TizenTube: cut from artwork in those projects' own packages (tools/glyphs/tizenbrew.png,
+    tools/glyphs/tizentube.png) — TizenBrew, GPL-3.0, https://github.com/reisxd/TizenBrew; TizenTube, GPL-3.0,
+    https://github.com/reisxd/TizenTube. Copyright of their authors; the GPL-3.0 text is at
+    https://www.gnu.org/licenses/gpl-3.0.txt.
+  - Drawn for this project and Nhà Mình (tools/glyphs/*.svg, vtv-giai-tri.png): the tiles of Netflix, Internet,
+    Gallery and VTV Giải Trí. The drawings are the project's own; the names and marks they show (Netflix, VTV)
+    remain trademarks of their owners.
+  They are bundled only so that the tile that opens an app on this TV can be recognised. To drop one, delete the
+  file and the "icon" field of its entry in app/js/apps.js: the tile then shows the TV's own artwork for that app,
+  or its name.
+- Trademarks. App names and logos, "Samsung", "The Frame", "Tizen", "Smart Hub", "Apple", "App Store" and "Bing"
+  are trademarks of their respective owners. ElegantFrame is an independent project: it is not affiliated with,
+  endorsed by or sponsored by Samsung, Apple, Microsoft or any of the companies whose apps it can open.
+- app/img/sample/ (three sample wallpapers) are landscapes drawn by tools/sample_photos.py for this project; no
+  photograph or picture of anyone else is in them. MIT, like the code.
+- Be Vietnam Pro font — SIL Open Font License 1.1, Copyright 2021 The Be Vietnam Pro Project Authors
+  (https://github.com/bettergui/BeVietnamPro) — app/fonts/OFL-BeVietnamPro.txt
+- Bricolage Grotesque font — SIL Open Font License 1.1, Copyright 2022 The Bricolage Grotesque Project Authors
+  (https://github.com/ateliertriay/bricolage) — app/fonts/OFL-BricolageGrotesque.txt
+- tools/shots-wall.jpg, the wallpaper in the screenshots of docs/screens/, was drawn by a script for this project
+  (no photographer; the project's own licence).
+
+Not part of the app, used to install or develop it, and not redistributed here: Apps2Samsung
+(https://github.com/Apps2Samsung/Apps2Samsung) signs and installs the package; tools/tvdev.py downloads the Tizen
+Studio CLI and the acorn parser; tools/walk.js and tools/shots.js need Playwright.

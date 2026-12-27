@@ -1,0 +1,173 @@
+@charset "UTF-8";
+/*
+ * Thư viện hình nền (#gallery, wall.js dựng): lưới ảnh, và bảng nhỏ khi bấm OK trên một ảnh.
+ * Nền là mực đặc vì thư viện mở đè lên bảng cài đặt.
+ * Số đo của lưới trùng với wall.js (GL_*): 4 cột × 440px, mỗi hàng 300px, ba hàng trên màn hình.
+ */
+
+#gallery {
+  position: absolute;
+  top: 0; left: 0; width: 1920px; height: 1080px;
+  z-index: 8;
+  background: var(--ink);
+  animation: fadeIn 180ms ease;
+  will-change: opacity;
+}
+
+.glHead {
+  position: absolute;
+  left: 96px;
+  top: 64px;
+  font-family: var(--font-display);
+  font-size: 52px;
+  font-variation-settings: 'opsz' 52;
+  font-weight: 600;
+  line-height: 60px;
+  letter-spacing: -1px;
+  white-space: nowrap;
+}
+
+/* How many photos, how often they change, and the keys. On the heading's baseline, at the right margin. */
+.glSub {
+  position: absolute;
+  right: 96px;
+  top: 86px;
+  max-width: 1240px;
+  color: var(--mute);
+  font-size: 24px;
+  line-height: 32px;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- the grid -------------------------------------------------------------------------------- */
+
+/* Full width and 20px above the first row, so no focus ring is cut; it ends under the third row's caption. */
+.glViewport {
+  position: absolute;
+  left: 0;
+  top: 148px;
+  width: 1920px;
+  height: 900px;
+  overflow: hidden;
+}
+
+#glGrid {
+  position: absolute;
+  left: 96px;
+  top: 20px;
+  width: 1728px;
+  transition: transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform;
+}
+
+.glItem { position: absolute; width: 408px; }
+
+/* The neutral tile shows until the thumbnail has loaded. A frame this large grows by 4% instead of 10%. */
+.glImg {
+  position: relative;
+  width: 408px;
+  height: 230px;
+  border-radius: 28px;
+  background: #2A201A;
+}
+#glGrid .glImg.focused { transform: scale(1.04); }
+
+/* Cover-cropped like the wallpaper itself, never stretched. */
+.glImg img {
+  display: block;
+  width: 408px;
+  height: 230px;
+  border-radius: 28px;
+  object-fit: cover;
+}
+
+/* "Đang dùng" on the photo that is up; "Cố định" in gold on the one that is kept. */
+.glBadge {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: rgba(15, 11, 8, 0.8);
+  color: var(--iv);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 40px;
+  white-space: nowrap;
+}
+.glBadge.glKept { background: var(--gold); color: var(--ink); }
+
+/* Above the shadow of the focused frame, which falls right here. */
+.glCap {
+  position: relative;
+  z-index: 2;
+  margin-top: 20px;
+  color: var(--mute);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 30px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.glImg.focused + .glCap { color: var(--iv); }
+
+/* ---- the menu on OK -------------------------------------------------------------------------- */
+
+/* The whole screen steps back, and the panel sits in the middle of it. */
+#glMenu {
+  position: absolute;
+  top: 0; left: 0; width: 1920px; height: 1080px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 11, 8, 0.72);
+  animation: fadeIn 160ms ease;
+  will-change: opacity;
+}
+
+.glPanel {
+  flex: none;
+  width: 820px;
+  padding: 36px 32px 32px;
+  border: 2px solid rgba(247, 240, 228, 0.14);
+  border-radius: 44px;
+  background: var(--ink);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+/* Which photo the rows are about. */
+.glTitle {
+  margin: 0 12px 24px;
+  color: var(--gold);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 34px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A row like the drawer's inputs: 96 px, radius 28, ivory when focused. */
+.glRow {
+  display: flex;
+  align-items: center;
+  height: 96px;
+  padding: 0 28px;
+  border-radius: 28px;
+  background: #2A201A;
+  color: var(--iv);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.glRow + .glRow { margin-top: 16px; }
+.glRowLabel { flex: none; }
+.glRowSub { flex: none; margin-left: auto; padding-left: 40px; color: var(--mute); font-size: 24px; font-weight: 400; }
+.glRow.focused { background: var(--iv); color: var(--ink); }
+.glRow.focused .glRowSub { color: rgba(15, 11, 8, 0.62); }

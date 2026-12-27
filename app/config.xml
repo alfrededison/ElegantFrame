@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://elegantframe.local/home" version="1.0.0" viewmodes="maximized">
+    <tizen:application id="ElegantFrm.Home" package="ElegantFrm" required_version="2.3"/>
+    <content src="index.html"/>
+    <!-- Opened again while running (the watch service, Smart Hub): resume the page instead of reloading it. -->
+    <tizen:app-control>
+        <tizen:src name="index.html" reload="disable"/>
+        <tizen:operation name="http://tizen.org/appcontrol/operation/default"/>
+    </tizen:app-control>
+    <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+    <feature name="http://tizen.org/feature/web.service"/>
+    <icon src="icon-home.png"/>
+    <name>ElegantFrame</name>
+    <tizen:profile name="tv-samsung"/>
+    <access origin="*" subdomains="true"/>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.info"/>
+    <!-- When each app was last updated (tizen.package.getPackagesInfo): the "recent" order of the app drawer. -->
+    <tizen:privilege name="http://tizen.org/privilege/package.info"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.window"/>
+    <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+    <!-- Model and firmware in Cài đặt → Thông tin (webapis.productinfo): without it the calls throw and the rows stay away. -->
+    <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
+    <!-- Background service: brings the home screen back when an app opened from it is closed. -->
+    <tizen:service id="ElegantFrm.WatchService" on-boot="true" auto-restart="true">
+        <tizen:content src="service/watch.js"/>
+        <tizen:name>ElegantFrameWatch</tizen:name>
+        <tizen:description>Quay về màn hình chính khi thoát app</tizen:description>
+    </tizen:service>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+    <tizen:metadata key="http://tizen.org/metadata/app_ui_type/base_screen_resolution" value="extensive"/>
+    <!-- Prelaunch: the TV may load the home screen hidden when it comes on, so that it is ready when first shown. -->
+    <tizen:metadata key="http://samsung.com/tv/metadata/prelaunch.support" value="true"/>
+    <!-- Undocumented by Samsung: without it some Tizen 10 TVs do not keep the watch service running. -->
+    <tizen:metadata key="http://samsung.com/tv/metadata/allow.bgservice" value="true"/>
+</widget>
