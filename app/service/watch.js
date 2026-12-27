@@ -806,7 +806,10 @@ function readRam() {
  */
 function labelOf(app) { return app.label || (app.label = { name: '' }); }
 
-/** The TV's answer about an app (s: its status), for its label. False once it has been out of sight for a minute. */
+/**
+ * The TV's answer about an app (s: its status), for its label. False once it has been out of sight for a minute, in which
+ * the TV has answered all along: a TV too busy for that says nothing about the app, and the count (awaySince) starts afresh.
+ */
 function sighted(app, s) {
   var now = Date.now();
   if (s && s.visible) {
@@ -829,7 +832,8 @@ function askOpened() {
     return;
   }
   appState(o.ids, function (s, unknown) {
-    if (opened !== o || (!s && !unknown)) return;   // a TV too busy to answer: the app is taken to be where it was
+    if (opened !== o) return;
+    if (!s && !unknown) { o.awaySince = 0; return; }   // a TV too busy to answer: the app is taken to be where it was
     if (!sighted(o, s)) opened = null;   // no more questions
     o.left = !!labelOf(o).name && !(s && s.visible);   // (without a name yet: it is still starting)
   });
@@ -1234,7 +1238,8 @@ function tick() {
   var now = Date.now();
   if (now - lastTick > 3000) {
     note('dịch vụ vừa bị tạm dừng ' + Math.round((now - lastTick) / 1000) + ' giây');
-    if (watched) { watched.hiddenSince = 0; watched.goneSince = 0; watched.unknownSince = 0; }
+    if (watched) { watched.hiddenSince = 0; watched.goneSince = 0; watched.unknownSince = 0; watched.awaySince = 0; }
+    if (opened) opened.awaySince = 0;
     hiddenSince = {};
     onReads = 0;
     stopHome('dịch vụ vừa bị tạm dừng');
@@ -1259,7 +1264,7 @@ function tick() {
     if (watched !== w) return;   // the home screen has opened another app meanwhile: this answer is about the old one
     if (!s) {
       // "No such app" from the TV, for every id, and for UNKNOWN_MS on end. A TV that does not answer starts the count afresh.
-      if (!unknown) { w.unknownSince = 0; return; }
+      if (!unknown) { w.unknownSince = 0; w.awaySince = 0; return; }
       if (!w.unknownSince) { w.unknownSince = Date.now(); return; }
       if (Date.now() - w.unknownSince < UNKNOWN_MS) return;
       dropped = { ids: w.ids, at: new Date().toTimeString().slice(0, 8) };

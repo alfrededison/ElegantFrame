@@ -221,6 +221,26 @@ test('load: a TV that is slow to open an app: the wait belongs to that app, thou
     assert.ok(s.load().cpuPeak.percent >= 90, what);
   }
 
+  // "Not on screen yet", then a long silence, or no turn for the service, and "not yet" once more: still the same launch.
+  for (const free of [false, true]) {
+    for (const stalled of [false, true]) {
+      const s = start(), what = (free ? 'left alone' : 'watched') + (stalled ? ', no turn' : ', no answer');
+      s.now.cpu = 10;
+      s.pass(60);
+      s.show('Netflix', free);
+      Object.assign(s.now, { cpu: 100, front: 'Zalo' });
+      s.pass(10);
+      s.now.mute = !stalled;
+      s.pass(55, stalled ? 55 : 1);
+      s.now.mute = false;
+      s.pass(5);
+      Object.assign(s.now, { cpu: 10, front: 'Netflix' });
+      s.pass(60);
+      assert.equal(s.load().cpuPeak.app, 'Netflix', what);
+      assert.ok(s.load().cpuPeak.percent >= 90, what);
+    }
+  }
+
   // An app that never came up is nobody, and stays so for those minutes when it is opened from elsewhere later on.
   for (const free of [false, true]) {
     const s = start(), what = free ? 'left alone' : 'watched';
