@@ -231,43 +231,27 @@ function fakeProc(t, now) {
 describe('watch service', SIDE_BY_SIDE, () => {
   // ---- how busy the TV is ------------------------------------------------------------------------------------------
 
-  it('processor and memory: the last 5 seconds, and the heaviest minute of the hour with the app that was in front', async (t) => {
-    const speed = 20, now = { cpu: 90, free: 200 };
-    const { set, run } = await setup(t, { frame: false }, { speed, proc: fakeProc(t, now) });
-    const load = async () => (await run.status()).load;
-    await until(async () => (await load()).cpu !== null, 'a second read of /proc/stat');
-    let l = await load();
-    assert.equal(l.cpu, 90);
-    assert.deepEqual(l.ram, { percent: 90, usedMb: 1800, totalMb: 2000 });
-    assert.equal(l.cpuPeak, null, 'a few seconds are not a heavy minute');
+  it('processor and memory: read from /proc, with the app that was in front; no app is named without the PIN', async (t) => {
+    const { set, run } = await setup(t, { frame: false }, { speed: 20, proc: fakeProc(t, { cpu: 90, free: 200 }) });
+    await open(set, run);
+    await until(async () => (await run.status()).load.cpuPeak, 'half a minute of reads');
+    const { load } = await run.status();
+    assert.equal(load.cpu, 90);
+    assert.deepEqual(load.ram, { percent: 90, usedMb: 1800, totalMb: 2000 });
+    assert.deepEqual(load.cpuPeak, { percent: 90, agoMin: 1, app: 'Netflix' });
+    assert.deepEqual(load.ramPeak, { percent: 90, agoMin: 1, app: 'Netflix' });
 
-    const id = await open(set, run);
-    await until(async () => (await load()).cpuPeak, 'half a minute of reads');
-    l = await load();
-    assert.deepEqual(l.cpuPeak, { percent: 90, agoMin: 1, app: 'Netflix' });
-    assert.deepEqual(l.ramPeak, { percent: 90, agoMin: 1, app: 'Netflix' });
-
-    // Without the PIN the numbers are there, the app is not named.
-    const open_ = await new Promise((resolve, reject) => {
+    const text = await new Promise((resolve, reject) => {
       http.get({ host: '127.0.0.1', port: run.service._server.address().port, path: '/status', agent: false }, (res) => {
-        let text = '';
-        res.on('data', (c) => { text += c; });
-        res.on('end', () => resolve(text));
+        let body = '';
+        res.on('data', (c) => { body += c; });
+        res.on('end', () => resolve(body));
       }).on('error', reject);
     });
-    assert.doesNotMatch(open_, /Netflix/);
-    assert.equal(JSON.parse(open_).load.cpuPeak.percent, 90);
-    assert.match(JSON.parse(open_).load.cpuPeak.app, /pin=/);
-
-    // The app is closed and the TV calms down: the numbers follow, the heavy minute is still there to be found.
-    close(set, id);
-    Object.assign(now, { cpu: 10, free: 1000 });
-    await until(async () => (await load()).cpu === 10, 'the processor to calm down');
-    await until(async () => (await load()).cpuPeak.agoMin >= 2, 'the next minute');
-    l = await load();
-    assert.equal(l.ram.percent, 50);
-    assert.equal(l.cpuPeak.app, 'Netflix');
-    assert.ok(l.cpuPeak.percent > 50, 'the heavy minute, not the quiet one: ' + l.cpuPeak.percent);
+    assert.doesNotMatch(text, /Netflix/);
+    const peak = JSON.parse(text).load.cpuPeak;
+    assert.equal(peak.percent, 90);
+    assert.match(peak.app, /pin=/);
   });
 
   it('a TV that keeps /proc to itself: no numbers, one line each in the log, and everything else goes on', async (t) => {

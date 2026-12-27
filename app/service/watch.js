@@ -748,18 +748,23 @@ function clean() {
 
 // ---- load: how busy the processor is and how full the memory, of the whole TV ------------------------------------
 //
-// Read every 5 s and kept by the minute for an hour, with the app in front: whoever wonders why the TV was slow looks
+// Read every 5 s and kept by the minute for an hour, with the apps in front: whoever wonders why the TV was slow looks
 // after the fact. Not the load average, which stays high on a Samsung TV that has nothing to do.
 
 var LOAD_MS = t(5000), LOAD_MINUTES = 60, loadAt = 0, cpuLast = null, cpuNow = null, ramNow = null;
-var minutes = [];         // [{at, app, cpu: [%], ram: [%]}], oldest first
+var minutes = [];         // [{at, apps: [name | ''], cpu: [%], ram: [%]}], a value per read, oldest first
 var PEAK_READS = 6;       // a minute with fewer is no peak: opening any app keeps the processor busy for a moment
-var procRefused = {};
+var procTold = {};
+
+/** Why a number is missing, said once for each file. */
+function procTrouble(name, why) {
+  if (!procTold[name]) note('không đọc được /proc/' + name + ': ' + why);
+  procTold[name] = true;
+}
 
 function readProc(name) {
   try { return String(fs.readFileSync(PROC + '/' + name)); } catch (e) {
-    if (!procRefused[name]) note('không đọc được /proc/' + name + ': ' + (e && (e.code || e.message)));
-    procRefused[name] = true;
+    procTrouble(name, e && (e.code || e.message));
     return '';
   }
 }
@@ -769,8 +774,13 @@ function readCpu() {
   // "cpu  user nice system idle iowait irq softirq steal …": what follows is counted in user already
   var n = readProc('stat').split('\n')[0].split(/\s+/).slice(1, 9).map(Number), last = cpuLast;
   var total = n.reduce(function (a, b) { return a + b; }, 0), idle = n[3] + n[4];
-  cpuLast = n.length === 8 ? { total: total, idle: idle } : null;
-  if (!last || !(total > last.total)) return null;
+  if (!(total >= 0) || n.length !== 8) {
+    cpuLast = null;
+    procTrouble('stat', 'không như chờ đợi');
+    return null;
+  }
+  cpuLast = { total: total, idle: idle };
+  if (!last || total <= last.total) return null;
   return Math.max(0, Math.min(100, Math.round(100 - 100 * (idle - last.idle) / (total - last.total))));
 }
 
@@ -782,22 +792,37 @@ function readRam() {
     return m ? m[1] / 1024 : null;
   }
   var total = mb('MemTotal'), free = mb('MemAvailable');
-  if (!total || free === null) return null;
+  if (!total || free === null) {
+    procTrouble('meminfo', 'thiếu MemTotal hoặc MemAvailable');
+    return null;
+  }
   return { percent: Math.round(100 - 100 * free / total), usedMb: Math.round(total - free), totalMb: Math.round(total) };
 }
 
 function measure() {
   var now = Date.now();
-  if (now - loadAt < LOAD_MS) return;
+  if (now >= loadAt && now - loadAt < LOAD_MS) return;   // (earlier than the last read: the TV's clock was set back)
   loadAt = now;
   cpuNow = readCpu();
   ramNow = readRam();
-  while (minutes.length && now - minutes[0].at > LOAD_MINUTES * MINUTE) minutes.shift();
+  minutes = minutes.filter(function (m) { return m.at <= now && now - m.at <= LOAD_MINUTES * MINUTE; });
   var minute = minutes[minutes.length - 1];
-  if (!minute || now - minute.at >= MINUTE) minutes.push(minute = { at: now, app: null, cpu: [], ram: [] });
-  if (watched && watched.name) minute.app = watched.name;
+  if (!minute || now - minute.at >= MINUTE) minutes.push(minute = { at: now, apps: [], cpu: [], ram: [] });
+  minute.apps.push((watched && watched.name) || '');
   if (cpuNow !== null) minute.cpu.push(cpuNow);
   if (ramNow) minute.ram.push(ramNow.percent);
+}
+
+/** The app that was in front at most of the reads; null when at most of them there was none the service knew. */
+function mostSeen(names) {
+  var count = {}, best = '';
+  count['app '] = 0;
+  names.forEach(function (name) {
+    var key = 'app ' + name;
+    count[key] = (count[key] || 0) + 1;
+    if (count[key] > count['app ' + best]) best = name;
+  });
+  return best || null;
 }
 
 /** The minute of the last hour with the highest average (the latest of equals): {percent, agoMin, app}, or null. */
@@ -808,8 +833,9 @@ function peak(key, full) {
     var average = m[key].reduce(function (a, b) { return a + b; }, 0) / m[key].length;
     if (average >= most) { best = m; most = average; }
   });
-  return best && { percent: Math.round(most), agoMin: Math.ceil((Date.now() - best.at) / MINUTE),
-    app: best.app && !full ? NEEDS_PIN : best.app };
+  if (!best) return null;
+  var app = mostSeen(best.apps);
+  return { percent: Math.round(most), agoMin: Math.ceil((Date.now() - best.at) / MINUTE), app: app && !full ? NEEDS_PIN : app };
 }
 
 /** For the settings sheet (GET /api/local/load) and /status. */
