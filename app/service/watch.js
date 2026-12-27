@@ -634,7 +634,7 @@ function checkPower() {
     note('nguồn: ' + power + ' -> ' + state);
     var leaving = power === 'on';
     power = state;
-    watched = opened = null;
+    watched = null;
     released = [];
     if (!leaving) return bringHome('TV vừa bật');   // back from standby: the TV shows Smart Hub or the last app
     // The Frame: a short press of power is Art Mode, and launching anything then would take the TV out of it.
@@ -752,9 +752,9 @@ function clean() {
 // after the fact. Not the load average, which stays high on a Samsung TV that has nothing to do.
 
 var LOAD_MS = t(5000), LOAD_MINUTES = 60, loadAt = 0, cpuLast = null, cpuNow = null, ramNow = null;
-var minutes = [];         // [{at, apps: [watched | opened | null], cpu: [%], ram: [%]}], a value for every 5 s, oldest first
+var minutes = [];         // [{at, apps: [{name} | null], cpu: [%], ram: [%]}], a value for every 5 s, oldest first
 var PEAK_READS = 6;       // a minute with fewer is no peak: opening any app keeps the processor busy for a moment
-var opened = null;        // {ids, name, seenAt, left}: the app opened with 'stop'. Not watched, only asked for its name (askOpened)
+var opened = null;        // {ids, left}: the app opened with 'stop'. Not watched, only asked for its name (askOpened)
 var procTold = {};
 
 /** Why a number is missing, said once for each file. */
@@ -800,15 +800,38 @@ function readRam() {
   return { percent: Math.round(100 - 100 * free / total), usedMb: Math.round(total - free), totalMb: Math.round(total) };
 }
 
+/**
+ * What the minutes keep of an app (watched or opened): {name}, filled in later. The TV tells the name only once the app
+ * is on screen, and a TV that is slow to open an app is slow because of it.
+ */
+function labelOf(app) { return app.label || (app.label = { name: '' }); }
+
+/** The TV's answer about an app (s: its status), for its label. False once it has been out of sight for a minute. */
+function sighted(app, s) {
+  var now = Date.now();
+  if (s && s.visible) {
+    labelOf(app).name = s.name;
+    app.awaySince = 0;
+    return true;
+  }
+  if (!app.awaySince || now < app.awaySince) app.awaySince = now;
+  return now - app.awaySince <= MINUTE;
+}
+
 /** Is the app opened with 'stop' still in front? For the minutes alone: nothing is ever launched or closed on this answer. */
 function askOpened() {
   var o = opened;
   if (!o || watched) return;
+  // Asleep, or a Frame showing art: every app is hidden then and nobody left this one. Asked again afterwards.
+  if (power !== 'on' || (asFrame() && artMode === 'on')) {
+    o.left = true;
+    o.awaySince = 0;
+    return;
+  }
   appState(o.ids, function (s, unknown) {
-    if (opened !== o || !s && !unknown) return;   // a TV too busy to answer: the app is taken to be where it was
-    o.left = !!o.name && !(s && s.visible);        // (without a name yet: it is still starting)
-    if (s && s.visible) { o.name = s.name; o.seenAt = Date.now(); }
-    else if (Math.abs(Date.now() - o.seenAt) > MINUTE) opened = null;   // no more questions
+    if (opened !== o || (!s && !unknown)) return;   // a TV too busy to answer: the app is taken to be where it was
+    if (!sighted(o, s)) opened = null;   // no more questions
+    o.left = !!labelOf(o).name && !(s && s.visible);   // (without a name yet: it is still starting)
   });
 }
 
@@ -825,12 +848,12 @@ function measure() {
   ramNow = readRam();
   minutes = minutes.filter(function (m) { return m.at <= now && now - m.at <= LOAD_MINUTES * MINUTE; });
   var minute = minutes[minutes.length - 1];
-  if (!minute || now - minute.at >= MINUTE) minutes.push(minute = { at: now, apps: [], cpu: [], ram: [] });
-  // The app itself and not its name, which the TV tells only once the app is on screen: a TV that is slow to open an app
-  // is slow because of it.
+  // A minute that begins with a long wait began with it, not at the end of it: else it would take in up to two minutes.
+  if (!minute || now - minute.at >= MINUTE) minutes.push(minute = { at: now - (times - 1) * LOAD_MS, apps: [], cpu: [], ram: [] });
   var front = watched || (opened && !opened.left ? opened : null);
+  var label = front && front.label !== null ? labelOf(front) : null;
   while (times--) {
-    minute.apps.push(front);
+    minute.apps.push(label);
     if (cpuNow !== null) minute.cpu.push(cpuNow);
     if (ramNow) minute.ram.push(ramNow.percent);
   }
@@ -838,11 +861,11 @@ function measure() {
 }
 
 /** The app that was in front at most of the reads; null when at most of them there was none the service knew. */
-function mostSeen(apps) {
+function mostSeen(labels) {
   var count = {}, best = '';
   count['app '] = 0;
-  apps.forEach(function (app) {
-    var name = (app && app.name) || '', key = 'app ' + name;
+  labels.forEach(function (label) {
+    var name = (label && label.name) || '', key = 'app ' + name;
     count[key] = (count[key] || 0) + 1;
     if (count[key] > count['app ' + best]) best = name;
   });
@@ -1244,7 +1267,10 @@ function tick() {
       return note('thôi canh {app}: TV không biết app này', w.ids.join(', '));
     }
     w.unknownSince = 0;
-    if (s.visible) { watched.name = s.name; watched.seenRunning = true; watched.hiddenSince = 0; watched.goneSince = 0; return; }
+    var inSight = sighted(w, s);
+    if (s.visible) { watched.seenRunning = true; watched.hiddenSince = 0; watched.goneSince = 0; return; }
+    // It does not come up. What the TV has been busy with is not this app's doing, even if it is opened after all one day.
+    if (!inSight && !w.seenRunning) w.label = null;
     if (s.running && !watched.seenRunning) return;        // still starting
     var ids = watched.ids, others = watched.others;
     if (!s.running && watched.seenRunning) {              // it ran and now it is gone: the user closed it
@@ -1308,7 +1334,7 @@ function readRequest() {
     if (stop) {
       // With 'stop' guard() must not find the launched app a moment later and watch it after all.
       released = ids.length ? ids : (watched ? watched.ids : released);
-      opened = ids.length ? { ids: ids, name: '', seenAt: Date.now() } : null;
+      opened = ids.length ? { ids: ids, left: false } : null;
       watched = null;
     } else if (ids.length) {
       released = [];

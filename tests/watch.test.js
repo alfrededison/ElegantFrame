@@ -255,6 +255,32 @@ describe('watch service', SIDE_BY_SIDE, () => {
     assert.match(peak.app, /pin=/);
   });
 
+  it('The Frame: Art Mode in between does not forget an app that is left alone, and the TV is not asked about it then', async (t) => {
+    const now = { cpu: 50, free: 200 };
+    const { set, run } = await setup(t, { frame: true, art: 'off' }, { speed: 40, proc: fakeProc(t, now) });
+    await until(async () => (await run.status()).art === 'off', 'a first answer');
+    set.apps.yt = { name: 'YouTube', running: true, visible: true };
+    run.tell({ apps: ['yt'], closeAfter: ['0'], returnHome: ['0'], launched: ['yt'], stop: ['1'] });
+    const asked = () => set.count('status:yt');
+    await until(() => asked() >= 2, 'the app to be asked about');
+
+    set.art = 'on';
+    set.apps.yt.visible = false;
+    set.say({ event: 'artmode_changed', value: 'on' });
+    await until(async () => (await run.status()).art === 'on', 'Art Mode to be seen');
+    await sleep(60);                                           // a question that was on its way
+    const before = asked();
+    await sleep(60000 / 40 + 300);                             // more than a minute
+    assert.equal(asked(), before);
+
+    set.art = 'off';
+    set.apps.yt.visible = true;
+    now.cpu = 95;
+    set.say({ event: 'artmode_changed', value: 'off' });
+    await until(async () => { const p = (await run.status()).load.cpuPeak; return p && p.percent > 80 && p.app === 'YouTube'; }, 'the app to be named again');
+    assert.equal(run.launches.length, 0);
+  });
+
   it('a TV that keeps /proc to itself: no numbers, one line each in the log, and everything else goes on', async (t) => {
     const { set, run } = await setup(t, { frame: false }, { proc: path.join(tmp, 'no-such-proc') });
     await sleep(tv(12000));

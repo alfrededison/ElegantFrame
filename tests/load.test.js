@@ -13,11 +13,11 @@ const HOME = 'ElegantFrm.Home';
 /**
  * The service with everything it touches replaced. now: cpu (% busy), free (MemAvailable of 2000 MB, null: a kernel that
  * does not say), stat (text in the place of /proc/stat), front (the app on screen, '' for none), mute (the TV answers no
- * question about an app). pass(s, every) lets that many seconds go by, a tick each (every: only one in so many seconds).
+ * question about an app), power (PowerState). pass(s, every) lets that many seconds go by, a tick each (every: only one in so many seconds).
  * asked: the ids the service asked the TV about. launched: how often it brought the home screen up.
  */
-function start() {
-  const now = { cpu: 50, free: 1000, stat: null, front: '', mute: false };
+function start(device) {
+  const now = { cpu: 50, free: 1000, stat: null, front: '', mute: false, power: 'on' };
   const clock = { at: Date.UTC(2026, 0, 10, 5) };
   const ran = { busy: 5000, idle: 90000 };
   const asked = [], launched = [];
@@ -34,7 +34,7 @@ function start() {
   };
   // The TV's REST API, answering at once.
   const answer = (path) => {
-    if (path === '/api/v2/') return { device: { PowerState: 'on' } };
+    if (path === '/api/v2/') return { device: Object.assign({ PowerState: now.power }, device) };
     const id = decodeURIComponent(path.split('/').pop());
     asked.push(id);
     if (now.mute) return null;
@@ -42,6 +42,7 @@ function start() {
     return { id, name: id, running: now.front === id, visible: now.front === id };
   };
   const http = {
+    request: () => ({ on() {}, end() {}, abort() {}, setTimeout() {} }),   // the Art Mode channel: no answer
     createServer: () => ({ on() {}, listen() {} }),
     get(o, cb) {
       const on = {};
@@ -142,6 +143,20 @@ test('load: a TV so busy that the service has to wait: the wait counts, for all 
     assert.equal(l.cpuPeak.app, 'YouTube', what);
   }
 
+  // One long wait, however it falls on the minutes: the calm after it is another minute's.
+  for (let before = 60; before < 75; before++) {
+    const s = start();
+    s.now.cpu = 10;
+    s.pass(before);
+    s.now.cpu = 100;
+    s.pass(55, 55);
+    s.now.cpu = 10;
+    s.pass(180);
+    const { percent, agoMin } = s.load().cpuPeak;
+    assert.ok(percent >= 85, before + ' s before it: ' + percent);
+    assert.equal(agoMin, 4, before + ' s before it');
+  }
+
   // One wait in between: neither lost nor taken for the whole minute.
   const s = start();
   s.now.cpu = 10;
@@ -206,13 +221,40 @@ test('load: a TV that is slow to open an app: the wait belongs to that app, thou
     assert.ok(s.load().cpuPeak.percent >= 90, what);
   }
 
-  // An app that never came up is nobody.
-  const s = start();
-  s.now.cpu = 90;
-  s.show('Netflix', true);
-  s.now.front = 'Zalo';
-  s.pass(180);
+  // An app that never came up is nobody, and stays so for those minutes when it is opened from elsewhere later on.
+  for (const free of [false, true]) {
+    const s = start(), what = free ? 'left alone' : 'watched';
+    s.now.cpu = 90;
+    s.show('Netflix', free);
+    s.now.front = 'Zalo';
+    s.pass(600);
+    assert.deepEqual([s.load().cpuPeak.percent, s.load().cpuPeak.app], [90, null], what);
+    s.now.cpu = 20;
+    s.now.front = 'Netflix';
+    s.pass(120);
+    assert.deepEqual([s.load().cpuPeak.percent, s.load().cpuPeak.app], [90, null], what);
+    if (free) continue;                              // (left alone: nobody asks about it any more)
+    s.now.cpu = 95;
+    s.pass(120);
+    assert.deepEqual([s.load().cpuPeak.percent, s.load().cpuPeak.app], [95, 'Netflix'], what);
+  }
+});
+
+test('load: a Frame asleep in between does not forget the app that was opened, nor name it for the time asleep', () => {
+  const s = start({ FrameTVSupport: 'true' });
+  s.now.cpu = 50;
+  s.show('YouTube', true);
+  s.pass(120);
+  Object.assign(s.now, { power: 'standby', front: 'Art', cpu: 90 });
+  s.pass(10);
+  s.asked.length = 0;
+  s.pass(600);
   assert.deepEqual([s.load().cpuPeak.percent, s.load().cpuPeak.app], [90, null]);
+  assert.deepEqual(s.asked.filter((id) => id === 'YouTube'), [], 'left in peace');
+  Object.assign(s.now, { power: 'on', front: 'YouTube', cpu: 95 });
+  s.pass(180);
+  assert.deepEqual([s.load().cpuPeak.percent, s.load().cpuPeak.app], [95, 'YouTube']);
+  assert.deepEqual(s.launched, []);
 });
 
 test('load: a clock that is set back does not stop the measuring, nor leave minutes in the future', () => {
