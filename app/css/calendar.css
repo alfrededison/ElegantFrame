@@ -21,7 +21,7 @@
 .cdRel { color: var(--gold); font-size: 24px; font-weight: 600; line-height: 30px; }
 .cdSolar, .cdLunar { display: flex; align-items: center; }
 .cdSolar { margin-top: 6px; }
-.cdLunar { margin-top: 14px; padding-top: 14px; border-top: 2px solid rgba(247, 240, 228, 0.16); }
+.cdLunar { margin-top: 14px; padding-top: 14px; border-top: 2px solid rgba(var(--iv-rgb), 0.16); }
 .cdNum { flex: none; width: 220px; font-family: var(--font-display); font-size: 144px; font-weight: 600; line-height: 126px; letter-spacing: -7px; }
 .cdLunar .cdNum { color: var(--gold); font-size: 104px; line-height: 92px; letter-spacing: -4px; }
 .cdWhen { font-size: 32px; line-height: 44px; }
@@ -45,12 +45,12 @@ html[lang="en"] .cdLunar .cdWhen { font-size: 26px; line-height: 38px; }
 
 /* Three to a row: 3 × 205 + 2 × 12 = 639. The last row's bottom margin is taken back. */
 .cdHours { display: flex; flex-wrap: wrap; width: 640px; margin: 8px 0 -8px; }
-.cdHours span { width: 205px; margin: 0 12px 8px 0; padding: 8px 16px; border-radius: 14px; background: rgba(247, 240, 228, 0.09); color: var(--mute); font-size: 23px; line-height: 30px; white-space: nowrap; }
+.cdHours span { width: 205px; margin: 0 12px 8px 0; padding: 8px 16px; border-radius: 14px; background: rgba(var(--iv-rgb), 0.09); color: var(--mute); font-size: 23px; line-height: 30px; white-space: nowrap; }
 .cdHours span:nth-child(3n) { margin-right: 0; }
 .cdHours b { color: var(--iv); font-weight: 600; }
 
 /* One line: "Sinh nhật Mẹ · Tết Nguyên Đán". A long birthday line is cut, the holiday after it never is. */
-.cdEvent { display: flex; margin-top: 14px; padding: 9px 20px; border-radius: 16px; background: rgba(242, 207, 99, 0.16); color: var(--gold); font-size: 25px; font-weight: 600; line-height: 34px; white-space: nowrap; overflow: hidden; }
+.cdEvent { display: flex; margin-top: 14px; padding: 9px 20px; border-radius: 16px; background: rgba(var(--gold-rgb), 0.16); color: var(--gold); font-size: 25px; font-weight: 600; line-height: 34px; white-space: nowrap; overflow: hidden; }
 .cdEvent span { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .cdEvent span:first-child { flex: 0 1 auto; min-width: 0; }
 .cdEvent i { flex: none; margin: 0 12px; font-style: normal; }
@@ -67,7 +67,7 @@ html[lang="en"] .cdLunar .cdWhen { font-size: 26px; line-height: 38px; }
 
 /* 7 × (136 + 8) = 1008. The selected cell comes last: it overrides the weekend, event and moon colours. */
 #calGrid { display: flex; flex-wrap: wrap; width: 1008px; margin-top: 10px; }
-#calGrid .cell { position: relative; width: 136px; height: 104px; margin: 0 8px 8px 0; padding: 16px 0 0 16px; border-radius: 22px; background: rgba(247, 240, 228, 0.07); }
+#calGrid .cell { position: relative; width: 136px; height: 104px; margin: 0 8px 8px 0; padding: 16px 0 0 16px; border-radius: 22px; background: rgba(var(--iv-rgb), 0.07); }
 #calGrid .cell b { display: block; font-family: var(--font-display); font-size: 38px; font-variation-settings: 'opsz' 38; font-weight: 600; line-height: 42px; }
 #calGrid .cell i { display: block; color: var(--mute); font-size: 22px; font-style: normal; line-height: 30px; }
 #calGrid .cell u { position: absolute; right: 14px; top: 16px; width: 12px; height: 12px; border-radius: 6px; background: var(--gold); }
@@ -77,16 +77,17 @@ html[lang="en"] .cdLunar .cdWhen { font-size: 26px; line-height: 38px; }
 #calGrid .moon u { background: var(--mute); }
 #calGrid .today { box-shadow: inset 0 0 0 3px var(--gold); }
 #calGrid .sel { background: var(--paper); }
+#calGrid .sel.today { box-shadow: inset 0 0 0 5px #FF453A; }   /* gold hardly shows on this fill */
 #calGrid .sel b { color: #1A130E; }
-#calGrid .sel i { color: #5B4C3D; }
+#calGrid .sel i { color: var(--paper-mute); }
 #calGrid .sel u { background: var(--red); }
 
 /* At most three rows of chips; calendar.js ends a longer list with "+N nữa" (.more). */
 #calEvents { display: flex; flex-wrap: wrap; align-content: flex-start; width: 1012px; height: 152px; overflow: hidden; margin-top: 10px; }
-#calEvents span { max-width: 1002px; margin: 0 10px 10px 0; padding: 8px 16px; border-radius: 16px; background: rgba(247, 240, 228, 0.08); font-size: 22px; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#calEvents span { max-width: 1002px; margin: 0 10px 10px 0; padding: 8px 16px; border-radius: 16px; background: rgba(var(--iv-rgb), 0.08); font-size: 22px; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #calEvents span b { color: var(--gold); font-weight: 600; }
 #calEvents span.more { color: var(--mute); font-weight: 600; }
-#calEvents span.on { background: rgba(242, 207, 99, 0.26); }
+#calEvents span.on { background: rgba(var(--gold-rgb), 0.26); }
 #calEvents span.more.on { color: var(--iv); }
 
 /* A line of its own under the month: beside the title there is no room for it. */
@@ -115,7 +116,7 @@ html[lang="en"] .cdLunar .cdWhen { font-size: 26px; line-height: 38px; }
 .dSub em { flex: none; max-width: 100%; color: var(--iv); font-style: normal; overflow: hidden; text-overflow: ellipsis; }
 .dSub span + i + em { flex: 0 1 auto; min-width: 0; }
 .dBadges { display: flex; margin-top: 14px; }
-.dBadges span { flex: none; margin-right: 12px; padding: 6px 20px; border-radius: 22px; background: rgba(247, 240, 228, 0.09); font-size: 24px; font-weight: 600; line-height: 32px; }
+.dBadges span { flex: none; margin-right: 12px; padding: 6px 20px; border-radius: 22px; background: rgba(var(--iv-rgb), 0.09); font-size: 24px; font-weight: 600; line-height: 32px; }
 .dBadges span.g { background: rgba(61, 220, 132, 0.17); color: var(--good); }
 .dBadges span.x { background: rgba(255, 90, 90, 0.17); color: var(--bad); }
 
@@ -129,16 +130,16 @@ html[lang="en"] .cdLunar .cdWhen { font-size: 26px; line-height: 38px; }
 .dCol .dRow + p { margin: 10px 0; }
 .dCol p.warn { margin-bottom: 14px; color: var(--bad); }
 .dCol p.dim { color: var(--mute); }
-.dRow { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 2px solid rgba(247, 240, 228, 0.12); font-size: 23px; line-height: 30px; }
+.dRow { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 2px solid rgba(var(--iv-rgb), 0.12); font-size: 23px; line-height: 30px; }
 .dRow span { flex: none; margin-right: 20px; color: var(--mute); white-space: nowrap; }
 .dRow b { font-weight: 600; text-align: right; }
 .dHours { display: flex; flex-wrap: wrap; margin-bottom: -8px; }
-.dHours i { width: 176px; margin: 0 8px 8px 0; padding: 8px 14px; border-radius: 14px; background: rgba(247, 240, 228, 0.09); color: var(--mute); font-size: 23px; font-style: normal; line-height: 30px; white-space: nowrap; }
+.dHours i { width: 176px; margin: 0 8px 8px 0; padding: 8px 14px; border-radius: 14px; background: rgba(var(--iv-rgb), 0.09); color: var(--mute); font-size: 23px; font-style: normal; line-height: 30px; white-space: nowrap; }
 .dHours i:nth-child(3n) { margin-right: 0; }
 .dHours i b { color: var(--iv); font-weight: 600; }
 #cdMore, #dPage { float: right; color: var(--mute); }   /* "+17 mục nữa", "Trang 2/5" */
 /* "Ngày này năm xưa", here and in the left column of the month. */
-.hItem { display: flex; padding: 8px 0; border-bottom: 2px solid rgba(247, 240, 228, 0.12); font-size: 23px; line-height: 31px; }
+.hItem { display: flex; padding: 8px 0; border-bottom: 2px solid rgba(var(--iv-rgb), 0.12); font-size: 23px; line-height: 31px; }
 .hItem b { flex: none; width: 62px; margin-right: 18px; color: var(--gold); font-weight: 600; }
 /* The keys of "Xem ngày": a .legend (base.css) of its own, where the text hint was. */
 .dHint { position: absolute; left: 96px; bottom: 44px; }

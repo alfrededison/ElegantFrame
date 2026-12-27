@@ -679,8 +679,8 @@ test('weatherpage: init builds the page into #pageWx; without a forecast it show
   assert.equal(p.$('wpEmpty').classList.contains('hidden'), false);
   assert.ok(html.indexOf('Chưa có dữ liệu thời tiết') > 0);
   assert.ok(html.indexOf('Cần kết nối mạng để tải dự báo') > 0);
-  // the legend names Back and nothing else (the colour keys do nothing here), with or without a forecast
-  assert.deepEqual([...html.matchAll(/<div id="wpKeys">(.*?)<\/div>/g)].map((m) => m[1].replace(/<[^>]*>/g, ' ').trim().split(/ +/).join(' ')), ['Back Trang chủ']);
+  // the legend names blue (home.js opens the themes) and Back, with or without a forecast
+  assert.deepEqual([...html.matchAll(/<div id="wpKeys">(.*?)<\/div>/g)].map((m) => m[1].replace(/<[^>]*>/g, ' ').trim().split(/ +/).join(' ')), ['Chủ đề Back Trang chủ']);
   assert.deepEqual(p.state(), { sel: 0, focused: false, days: 0 });
   // keys still work on the empty page: there is a way out
   p.WeatherPage.focus();

@@ -514,7 +514,7 @@ test('calendar: a day whose history fits has no "+N mục nữa" and no pages', 
   assert.equal(view.more(), '');
   press('ok');
   assert.equal(view.pageNo(), '');
-  assert.deepEqual(view.dayKeys(), [['◀ ▶', 'Ngày trước / sau'], ['Back', 'Quay lại lịch']]);
+  assert.deepEqual(view.dayKeys(), [['◀ ▶', 'Ngày trước / sau'], ['blue', 'Chủ đề'], ['Back', 'Quay lại lịch']]);
   press('down');
   assert.deepEqual(view.years('dHistory'), [2019, 2013]);
 });
@@ -523,7 +523,7 @@ test('calendar: in "Xem ngày" Down and Up turn the pages of a long history, and
   const { Calendar, view, press } = boot(t, new Date(2027, 3, 30, 12), { stored: { '4-30': april30(), '5-1': april30().slice(0, 1) } });
   Calendar.enter();
   press('ok');
-  assert.deepEqual(view.dayKeys(), [['◀ ▶', 'Ngày trước / sau'], ['▲ ▼', 'Sự kiện khác'], ['Back', 'Quay lại lịch']]);
+  assert.deepEqual(view.dayKeys(), [['◀ ▶', 'Ngày trước / sau'], ['▲ ▼', 'Sự kiện khác'], ['blue', 'Chủ đề'], ['Back', 'Quay lại lịch']]);
   const first = view.years('dHistory');
   assert.match(view.pageNo(), /^Trang 1\/[2-9]$/);
   press('up');                                                          // already on the first page
@@ -545,7 +545,7 @@ test('calendar: in "Xem ngày" Down and Up turn the pages of a long history, and
 
 test('calendar: the month page says what its keys do in a legend, and each key does what it says', (t) => {
   const { Calendar, view, press, calls, host } = boot(t, DEC25);
-  assert.deepEqual(view.keys(), [['OK', 'Xem ngày'], ['CH±', 'Đổi tháng'], ['yellow', 'Hôm nay'], ['Back', 'Trang chủ']]);
+  assert.deepEqual(view.keys(), [['OK', 'Xem ngày'], ['CH±', 'Đổi tháng'], ['yellow', 'Hôm nay'], ['blue', 'Chủ đề'], ['Back', 'Trang chủ']]);
   assert.doesNotMatch(host.children[0].innerHTML, /calHint/);           // the text hint beside the title is gone
   assert.match(host.children[0].innerHTML, /<div id="calHead"><span id="calTitle"><\/span><\/div>/);
   Calendar.enter();
@@ -557,7 +557,7 @@ test('calendar: the month page says what its keys do in a legend, and each key d
   assert.equal(view.sel(), 26);
   press('yellow');                                                      // yellow: today
   assert.equal(view.sel(), 25);
-  assert.equal(Calendar.key('blue', 'down'), false);                    // blue: nothing on this page
+  assert.equal(Calendar.key('blue', 'down'), false);                    // blue: left to home.js, which opens the themes
   press('back');                                                        // Back: Trang chủ
   assert.deepEqual(calls.exit, ['right']);
   press('ok');                                                          // OK: Xem ngày
@@ -569,11 +569,11 @@ test('calendar: "Xem ngày" has a legend of its own, with the keys that work the
     const { Calendar, view, press } = boot(t, DEC25, { en });
     Calendar.enter();
     press('ok');
-    assert.deepEqual(view.dayKeys(), [['◀ ▶', 'Ngày trước / sau'], ['Back', 'Quay lại lịch']]);
+    assert.deepEqual(view.dayKeys(), [['◀ ▶', 'Ngày trước / sau'], ['blue', 'Chủ đề'], ['Back', 'Quay lại lịch']]);
     press('right');
     assert.match(view.detailTitle(), /26/);
-    assert.deepEqual(view.dayKeys(), [['◀ ▶', 'Ngày trước / sau'], ['Back', 'Quay lại lịch']]);   // drawn again with each day
-    press('yellow'); press('red'); press('chdown');                     // no colour key and no CH± in the legend: they rest
+    assert.deepEqual(view.dayKeys(), [['◀ ▶', 'Ngày trước / sau'], ['blue', 'Chủ đề'], ['Back', 'Quay lại lịch']]);   // drawn again with each day
+    press('yellow'); press('red'); press('chdown');                     // no yellow, no red and no CH± in the legend: they rest
     assert.match(view.detailTitle(), /26/);
     press('back');
     assert.equal(view.detail(), false);

@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const DEFAULTS = { language: 'auto', pageMotion: 'slide', returnHome: true, closeHidden: 5, frameGuard: true,
+const DEFAULTS = { language: 'auto', theme: 'classic', pageMotion: 'slide', returnHome: true, closeHidden: 5, frameGuard: true,
   wallpaper: 'photo', wallpaperEvery: 60, wallpaperPin: '', clock24: true, showLunar: true, showWeather: true,
   location: 0, drawerSort: 'name' };
 
@@ -26,8 +26,8 @@ const SETUP = 'Điện thoại / máy tính';
 // Each group of the sheet and its rows. The two lists that TV and phone fill in are looked at in their own tests.
 const GROUPS = {
   'Hình nền': ['Kiểu hình nền', 'Chọn hình nền', 'Đổi hình nền mỗi'],
+  'Giao diện': ['Chủ đề', 'Đồng hồ 24 giờ', 'Hiện ngày âm', 'Chuyển trang'],
   'Thời tiết': ['Vị trí', 'Hiện thời tiết ở Trang chủ'],
-  'Giao diện': ['Đồng hồ 24 giờ', 'Hiện ngày âm', 'Chuyển trang'],
   'Ứng dụng': ['Ứng dụng ở Trang chủ', 'Sắp xếp Trang chủ', 'Xếp Tất cả ứng dụng'],
   'TV và Art Mode': ['Về màn hình này khi thoát ứng dụng', 'Đóng ứng dụng chạy ẩn sau', 'The Frame: chờ hết Art Mode', 'Cài đặt của TV'],
   'Ngôn ngữ / Language': ['Theo ngôn ngữ của TV', 'Tiếng Việt', 'English'],
@@ -126,8 +126,10 @@ function boot(t, o) {
 
   delete require.cache[require.resolve('../app/js/core.js')];
   delete require.cache[require.resolve('../app/js/settings.js')];
+  delete require.cache[require.resolve('../app/js/wall.js')];
   const { Core } = require('../app/js/core.js');
   global.Core = Core;
+  global.Wall.move = require('../app/js/wall.js').Wall.move;   // the walk among tiles is the gallery's
   const toast = Core.toast;
   Core.toast = (text) => { calls.toast.push(text); toast(text); };
   const { Settings } = require('../app/js/settings.js');
@@ -188,7 +190,7 @@ test('settings: the sheet opens on its groups, in this order, each with a name, 
 test('settings: each group has these rows, in this order, and none of a dropped feature', (t) => {
   const s = boot(t);
   s.Settings.open();
-  const kinds = { 'Hình nền': ['cycle', 'run', 'cycle'], 'Thời tiết': ['open', 'cycle'], 'Giao diện': ['cycle', 'cycle', 'cycle'],
+  const kinds = { 'Hình nền': ['cycle', 'run', 'cycle'], 'Thời tiết': ['open', 'cycle'], 'Giao diện': ['open', 'cycle', 'cycle', 'cycle'],
     'Ứng dụng': ['run', 'run', 'cycle'], 'TV và Art Mode': ['cycle', 'cycle', 'cycle', 'run'] };
   for (const group of Object.keys(kinds)) {
     s.goTo(group);
@@ -232,12 +234,12 @@ test('settings: the rows of the focused group show beside it, without a focus or
 
   s.goTo('Thời tiết');
   s.press('right');
-  assert.deepEqual(look(), { inside: true, title: 'Thời tiết', back: 'hidden', focused: [], current: [1], row: [0] });
+  assert.deepEqual(look(), { inside: true, title: 'Thời tiết', back: 'hidden', focused: [], current: [2], row: [0] });
   s.press('ok');                                       // Vị trí: a page inside the group, with a way back drawn
-  assert.deepEqual(look(), { inside: true, title: 'Thời tiết: vị trí', back: 'visible', focused: [], current: [1], row: [0] });
+  assert.deepEqual(look(), { inside: true, title: 'Thời tiết: vị trí', back: 'visible', focused: [], current: [2], row: [0] });
   s.press('back');
   s.press('back');
-  assert.deepEqual(look(), { inside: false, title: 'Thời tiết', back: 'hidden', focused: [1], current: [], row: [] });
+  assert.deepEqual(look(), { inside: false, title: 'Thời tiết', back: 'hidden', focused: [2], current: [], row: [] });
   // Closed from inside a group, it opens on the first group again.
   s.press('ok');
   s.Settings.reset();
@@ -305,6 +307,95 @@ test('settings: Right, Left and OK step through the values; each change is saved
   }
   assert.equal(s.Settings.isOpen(), true);
   assert.equal(s.calls.close, 0);
+});
+
+const THEMES = ['Mặc định', 'Aero Vista', 'Crystal Glass', 'Kính trong suốt', 'Apple TV', 'Cầu vồng', 'Cầu vồng đêm', 'Khung gỗ'];
+
+test('settings: the themes are tiles; every one has its picture, its colours in themes.css and says what it looks like', (t) => {
+  const fs = require('node:fs'), path = require('node:path'), app = path.join(__dirname, '..', 'app');
+  const css = fs.readFileSync(path.join(app, 'css', 'themes.css'), 'utf8');
+  const s = boot(t), offered = [];
+  s.Settings.open();
+  s.goTo('Chủ đề');
+  s.press('ok');
+  assert.equal(s.view().title, 'Chủ đề');
+  assert.deepEqual(s.view().rows.map((r) => r.label), THEMES);
+  assert.equal(new Set(s.view().rows.map((r) => r.hint)).size, THEMES.length);
+  assert.equal(s.$('settingsList').classList.contains('grid'), true);
+  s.$('settingsList').children[0].children.forEach((tile, i) => {
+    assert.equal(tile.className.split(' ')[0], 'thTile');
+    assert.ok(fs.existsSync(path.join(app, tile.children[2].src)), tile.children[2].src);
+    s.press('ok');                                     // the first is on already: OK changes nothing there
+    offered.push(s.Core.settings.theme);
+    assert.equal(tile.children[2].src, 'img/theme/' + s.Core.settings.theme + '.jpg');
+    assert.deepEqual(s.view().rows.map((r) => r.value), THEMES.map((_, k) => (k === i ? '✓' : '')));
+    if (i % 4 < 3) s.press('right'); else { s.press('left', 3); s.press('down'); }
+  });
+  assert.deepEqual(offered.slice().sort(), ['classic'].concat(css.match(/^html\[data-theme="\w+"\] \{$/gm).map((l) => l.split('"')[1])).sort());
+  assert.deepEqual(s.calls.events, offered.slice(1).map(() => 'theme'));   // once for each change, none for the one that was on
+  assert.equal(s.saved().theme, 'rainbowWood');
+});
+
+test('settings: the arrows walk the tiles, from the theme that is on; Left on the first of a line and Back leave them', (t) => {
+  const s = boot(t, { stored: { theme: 'rainbow' } });
+  s.Settings.open();
+  assert.equal(s.row('Chủ đề').value, 'Cầu vồng');
+  s.goTo('Chủ đề');
+  s.press('right');
+  const at = () => THEMES[s.view().focus];
+  for (let i = 0; i < 5; i++) s.Settings.key('right', 'repeat');   // the Right that opened the page, still held
+  assert.equal(at(), 'Cầu vồng');
+  const walk = [['right', 'Cầu vồng đêm'], ['right', 'Khung gỗ'], ['right', 'Khung gỗ'], ['down', 'Khung gỗ'], ['up', 'Kính trong suốt'],
+    ['up', 'Kính trong suốt'], ['left', 'Crystal Glass'],
+    ['left', 'Aero Vista'], ['down', 'Cầu vồng'], ['left', 'Apple TV']];
+  for (const [action, name] of walk) { s.press(action); assert.equal(at(), name, action); }
+  for (let i = 0; i < 5; i++) s.Settings.key('right', 'repeat');   // pressed here, a held key walks, and stops at the edge
+  assert.equal(at(), 'Khung gỗ');
+  for (let i = 0; i < 5; i++) s.Settings.key('left', 'repeat');
+  assert.equal(at(), 'Apple TV');
+  assert.equal(s.view().title, 'Chủ đề');
+  s.press('left');
+  assert.equal(s.view().title, 'Giao diện');
+  assert.equal(s.view().focus, 0);
+  assert.equal(s.$('settingsList').classList.contains('grid'), false);
+  s.press('ok');
+  s.press('back');
+  assert.equal(s.view().title, 'Giao diện');
+  assert.deepEqual(s.calls.events, []);                // only looked at
+});
+
+test('settings: opened on the themes, Back closes the sheet; after Left it is the sheet as ever', (t) => {
+  const s = boot(t, { stored: { theme: 'tvosCrystal' } });
+  s.Settings.open('theme');
+  const at = () => THEMES[s.view().focus];
+  assert.equal(s.view().title, 'Chủ đề');
+  assert.equal(at(), 'Crystal Glass');
+  s.press('left');
+  s.press('ok');
+  assert.equal(s.saved().theme, 'aero');
+  assert.equal(s.Settings.isOpen(), true);             // stays, to try another
+  s.press('back');
+  assert.equal(s.Settings.isOpen(), false);
+  assert.equal(s.calls.close, 1);
+
+  s.Settings.open('theme');
+  s.press('left', 2);                                  // off the first of the line
+  assert.equal(s.view().title, 'Giao diện');
+  s.press('back');
+  assert.equal(s.view().title, 'Cài đặt');
+  assert.equal(s.Settings.isOpen(), true);
+  s.press('back');
+  assert.equal(s.calls.close, 2);
+
+  s.Settings.open();                                   // and the next time from Trang chủ: the groups
+  assert.equal(s.view().title, 'Cài đặt');
+});
+
+test('settings: a stored theme that is no longer there reads as the default', (t) => {
+  const s = boot(t, { stored: { theme: 'rainbowSoft' } });
+  s.Settings.open();
+  assert.equal(s.row('Chủ đề').value, 'Mặc định');
+  assert.equal(s.Core.settings.theme, 'classic');      // what the page wears, too: not the half of it that ^="rainbow" matches
 });
 
 test('settings: a stored value that is not among the choices reads as the first, and steps from there', (t) => {

@@ -227,13 +227,14 @@ test('home: who gets the keys, and what a key does that nobody used', () => {
   assert.equal(target({ arrange: true }, at('home', 'tabs')), 'home:arrange');
   for (const over of ['gallery', 'settings', 'drawer']) assert.equal(target({ arrange: true, [over]: true }, row), over);
 
-  // no colour key does anything on Trang chủ, at rest or being arranged, or on the other pages; digits: Trang chủ at rest only
+  // no colour key does anything on Trang chủ, at rest or being arranged; blue on the other pages: the themes; digits: Trang chủ at rest only
   for (const to of ['home:row', 'home:tabs']) {
     assert.deepEqual(['blue', 'green', 'red', 'yellow', 'ok', '3'].map((k) => shortcut(to, k)), [null, null, null, null, null, 3]);
   }
   assert.deepEqual(['0', '1', '7', '8', '9'].map((d) => shortcut('home:row', d)), [null, 1, 7, null, null]);
   for (const to of ['home:arrange', 'wx:page', 'cal:page', 'gallery', 'settings', 'drawer']) {
-    for (const k of ['blue', 'green', 'red', '1', '3', 'ok', 'up']) assert.equal(shortcut(to, k), null, to + ' ' + k);
+    for (const k of ['green', 'red', '1', '3', 'ok', 'up']) assert.equal(shortcut(to, k), null, to + ' ' + k);
+    assert.equal(shortcut(to, 'blue'), /^(wx|cal):page$/.test(to) ? 'theme' : null, to);
     assert.equal(shortcut(to, 'yellow'), to === 'drawer' ? 'arrange' : null, to);
   }
 });
@@ -263,6 +264,7 @@ function fakePage() {
   el('tabs').children = ['cal', 'home', 'wx'].map((page) => el('', { 'data-page': page }));
   const doc = el('');
   doc.body = el('');
+  doc.documentElement = el('');
   doc.hidden = false;
   doc.getElementById = (id) => byId[id] || null;
   return doc;
@@ -337,7 +339,10 @@ function boot(t, o) {
     galleryOpen: () => h.open.gallery, key: keyOf('Wall')
   };
   global.Launcher = {
-    init(opts) { calls.push('Launcher.init'); h.exits.row = opts.onExit; },
+    init(opts) {
+      calls.push('Launcher.init'); h.exits.row = opts.onExit;
+      Core.on('settings', (key) => { if (key === 'theme') h.themeMeasured = h.doc.documentElement.attrs['data-theme']; });
+    },
     load: note('Launcher.load'), focus: note('Launcher.focus'), blur: note('Launcher.blur'), openDock: note('Launcher.openDock'),
     openDrawer() { calls.push('Launcher.openDrawer'); h.open.drawer = true; },
     closeDrawer() { calls.push('Launcher.closeDrawer'); h.open.drawer = false; },
@@ -363,7 +368,7 @@ function boot(t, o) {
   };
   global.Settings = {
     init(opts) { calls.push('Settings.init'); h.sheetClosed = opts.onClose; },
-    open() { calls.push('Settings.open'); h.open.settings = true; },
+    open(at) { calls.push('Settings.open' + (at ? ':' + at : '')); h.open.settings = true; },
     isOpen: () => h.open.settings,
     reset() { calls.push('Settings.reset'); h.open.settings = false; },
     boot: note('Settings.boot'), syncProfile: note('Settings.syncProfile'), birthdays: () => CONFIG.birthdays, key: keyOf('Settings'),
@@ -646,6 +651,11 @@ test('home settings: clock, lunar line, page motion, and what the phone sent', (
   Core.settings.showLunar = false;
   Core.emit('settings', 'showLunar');
   assert.equal(h.$('lunarLine').classes.has('hidden'), true);
+  assert.equal(h.doc.documentElement.attrs['data-theme'], 'classic', 'nothing stored: the default theme');
+  Core.settings.theme = 'aero';
+  Core.emit('settings', 'theme');
+  assert.equal(h.doc.documentElement.attrs['data-theme'], 'aero');
+  assert.equal(h.themeMeasured, 'aero', 'on before the row measures its icons');
   Core.settings.pageMotion = 'fade';
   Core.emit('settings', 'pageMotion');
   assert.equal(h.doc.body.classes.has('fadePages'), true);
@@ -767,10 +777,10 @@ test('home keys: the digits open an app of the row; the colour keys do nothing o
   seen = h.since(() => h.tap('2'));
   assert.deepEqual(seen, ['Launcher.key:2,down', 'Launcher.key:2,up']);
 
-  // on Thời tiết: none of them
+  // on Thời tiết: none of them but blue (a test of its own)
   h.exits.row('tabs'); h.tap('right');
   h.used['WeatherPage.key'] = false;
-  seen = h.since(() => { colours(); h.tap('5'); });
+  seen = h.since(() => { for (const k of ['red', 'green', 'yellow', '5']) h.tap(k); });
   assert.deepEqual(seen.filter((c) => !/^WeatherPage\.key/.test(c)), []);
   assert.equal(h.state(), 'wx:page');
   h.exits.wx('left');
@@ -889,11 +899,32 @@ test('home keys: the calendar gets every key first, with its real phase', (t) =>
   assert.deepEqual(seen, ['Calendar.key:red,down', 'Calendar.key:red,repeat', 'Calendar.key:red,up', 'Calendar.key:green,down',
     'Calendar.key:green,up', 'Calendar.key:yellow,down', 'Calendar.key:yellow,up', 'Calendar.key:chup,down', 'Calendar.key:chup,up',
     'Calendar.key:chdown,down', 'Calendar.key:chdown,up']);
-  // what the calendar leaves is nobody's: blue opens no settings, green is not the wallpaper, yellow arranges nothing
+  // what the calendar leaves is nobody's, but for blue (the next test): green is not the wallpaper, yellow arranges nothing
   h.used['Calendar.key'] = false;
-  seen = h.since(() => { for (const k of ['blue', 'green', 'yellow', 'red', '3']) h.tap(k); });
+  seen = h.since(() => { for (const k of ['green', 'yellow', 'red', '3']) h.tap(k); });
   assert.deepEqual(seen.filter((c) => !/^Calendar\.key/.test(c)), []);
   assert.equal(h.state(), 'cal:page');
+});
+
+test('home keys: blue on Lịch and Thời tiết opens the sheet on the themes; closing it gives the page its keys back', (t) => {
+  const h = boot(t);
+  h.used['Calendar.key'] = h.used['WeatherPage.key'] = false;
+  h.exits.row('tabs'); h.tap('left');
+  let seen = h.since(() => { h.press('blue'); h.press('blue', 'repeat'); h.press('blue', 'up'); });
+  assert.deepEqual(seen, ['Calendar.key:blue,down', 'Settings.open:theme'], 'the rest of that press is over');
+  assert.equal(h.state(), 'settings');
+  assert.equal(h.debug.state().veiled, true);
+  h.open.settings = false;
+  assert.deepEqual(h.since(() => h.sheetClosed()), []);
+  assert.equal(h.state(), 'cal:page');
+  assert.equal(h.debug.state().veiled, false);
+
+  h.exits.cal('right'); h.tap('right');
+  assert.equal(h.state(), 'wx:page');
+  assert.deepEqual(h.since(() => h.tap('blue')), ['WeatherPage.key:blue,down', 'WeatherPage.blur', 'Settings.open:theme']);
+  h.open.settings = false;
+  assert.deepEqual(h.since(() => h.sheetClosed()), ['WeatherPage.focus:'], 'on the day it was on');
+  assert.equal(h.state(), 'wx:page');
 });
 
 test('home keys: a press that moved the keys elsewhere is over', (t) => {

@@ -170,6 +170,13 @@ Trên trình duyệt: mũi tên, Enter = OK, Esc = Back, R G Y B = phím màu, P
 - Chữ trên màn hình viết bằng tiếng Việt trong `T('…')`, có bản tiếng Anh trong `app/js/i18n-en.js`.
 - Dữ liệu từ ngoài (tên ứng dụng, sự kiện, thành phố) chỉ đưa vào trang bằng `textContent` hoặc `Core.esc`.
 
+**Chủ đề** (`settings.theme`) nằm trong `app/css/themes.css`, là thuộc tính `data-theme` trên `<html>`. Thêm một chủ đề:
+một khối biến màu trong file đó (danh sách biến ở đầu `base.css`), một lựa chọn trong `lookPage` của `settings.js` và bản
+tiếng Anh của lời giải thích; xem thử mọi màn hình bằng `node tools/shots.js http://127.0.0.1:8765 --out <thư mục> --theme
+<tên>`. Kính mờ của Aero Vista, Crystal Glass và Apple TV không dùng `backdrop-filter`: `wall.js` làm mờ hình nền một lần cho mỗi ảnh (độ
+mờ của từng chủ đề nằm trong `GLASS`; kính trong thì thêm `CALM`, độ sáng tối đa sau chữ trắng), và mỗi tấm kính vẽ đúng phần nằm sau nó, nên dời một tấm kính thì phải sửa `--gx`,
+`--gy` của nó. Kính trong suốt không cần bản mờ: hình nền thật hiện qua khung, chữ trắng tự có bóng.
+
 **Cấu hình mặc định** nằm trong `app/config.js`. Cài đặt của từng nhà thì đặt trên TV hoặc bằng điện thoại, đừng ghi vào
 file đó.
 

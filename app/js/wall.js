@@ -31,6 +31,11 @@
   // The only darkening painted into the photo; each page lays its own scrims where its text is.
   var DIM = 'rgba(15, 11, 8, 0.12)';
 
+  // The blur of the glass themes, on a copy a quarter as wide as the screen.
+  var GLASS = { aero: 'blur(8px) saturate(1.3)', tvos: 'blur(14px) saturate(1.5)', tvosCrystal: 'blur(6px) saturate(1.15)' };
+  // Clear glass hardly darkens what is behind it: no part of its copy is lighter than this (0 to 1), for white text.
+  var CALM = { tvosCrystal: 0.4 };
+
   // ---- pure pieces -----------------------------------------------------------------------------
 
   /** The part of a w×h picture that fills the box, centred: {sx, sy, sw, sh} for drawImage. */
@@ -244,6 +249,41 @@
     hideTimer = setTimeout(function () { old.style.display = 'none'; }, FADE_MS + 200);
   }
 
+  /** Darkens what is lighter than about half of `top`, the more the lighter it is, up to `top`; the rest stays as it is. */
+  function calm(g, w, h, top) {
+    var picture = g.getImageData(0, 0, w, h), px = picture.data, knee = top * 0.55, room = top - knee;
+    for (var i = 0; i < px.length; i += 4) {
+      var light = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255;
+      if (light <= knee) continue;
+      var k = (knee + room * (1 - Math.exp((knee - light) / room))) / light;
+      px[i] *= k;
+      px[i + 1] *= k;
+      px[i + 2] *= k;
+    }
+    g.putImageData(picture, 0, 0);
+  }
+
+  /**
+   * The picture behind the panes of a glass theme: the TV has no backdrop-filter, so the photo is blurred once and
+   * themes.css lays it under each pane, in line with the wallpaper. No other theme pays for it.
+   */
+  function frost() {
+    var style = document.documentElement.style;
+    if (!GLASS[settings.theme]) return style.removeProperty('--wallGlass');
+    if (!showing()) return;   // starting up (index.html has put the tiny copy there), or takeDown() has cleared it
+    try {
+      var c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = 480;
+      c.height = 270;
+      g.filter = GLASS[settings.theme];
+      g.drawImage(walls[front], -48, -27, 576, 324);   // shows at the edges only, where the blur of the next one fades out
+      g.drawImage(walls[front], 0, 0, 480, 270);
+      if (CALM[settings.theme]) calm(g, 480, 270, CALM[settings.theme]);
+      style.setProperty('--wallGlass', 'url(' + c.toDataURL('image/jpeg', 0.85) + ')');
+      style.removeProperty('--rawShade');
+    } catch (e) { style.removeProperty('--wallGlass'); /* a tainted canvas: the glass is only tinted */ }
+  }
+
   /** The tiny copy for the next start (index.html paints it before any script runs). */
   function saveThumb() {
     if (!showing()) return;
@@ -333,7 +373,7 @@
           // The photo after this one goes into the cache now, while nothing else is happening.
           var after = pool.length ? pool[(index + 1) % pool.length] : null;
           if (after) setTimeout(function () { Core.idle(function () { ImageCache.warm(after.url); }); }, 5000);
-          setTimeout(function () { Core.idle(saveThumb); }, FADE_MS + 900);
+          setTimeout(function () { Core.idle(function () { saveThumb(); frost(); }); }, FADE_MS + 900);
         }
         if (img.decode) img.decode().then(go, go); else go();
       };
@@ -371,11 +411,12 @@
 
   // ---- modes -----------------------------------------------------------------------------------
 
-  /** No photo on screen any more. It fades out: nothing is painted under it meanwhile. */
+  /** No photo on screen any more, nor behind the glass. It fades out: nothing is painted under it meanwhile. */
   function takeDown() {
     if (showing()) fadeUntil = Date.now() + FADE_MS;
     walls.forEach(function (w) { w.classList.remove('shown'); });
     document.body.classList.remove('photoWall');
+    document.documentElement.style.removeProperty('--wallGlass');
   }
 
   function apply() {
@@ -480,6 +521,7 @@
   function onSettings(key) {
     if (own || !started) return;
     if (key === 'wallpaper') apply();
+    else if (key === 'theme') frost();
     else if (key === 'wallpaperPin') {
       // Kept from somewhere else: show it. Released: nothing now, the rotation carries on from the stored time.
       var pin = settings.wallpaperPin;

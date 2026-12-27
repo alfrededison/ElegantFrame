@@ -165,7 +165,7 @@ function snapshot(page) {
     s.settings = shown(sheet);
     s.setTitle = text(q(sheet.classList.contains('inside') ? '#settingsTitle' : '#settings .sheetSide .sheetHead'));
     s.setInside = sheet.classList.contains('inside');   // among the rows of a group; else the rows are the groups
-    const rows = all(s.setInside ? '#settingsPane .inputRow' : '#settings .setGroup');
+    const rows = all(s.setInside ? '#settingsPane .inputRow, #settingsPane .thTile' : '#settings .setGroup');
     s.setRow = indexOf(rows, (e) => e.classList.contains('focused'));
     s.setLabels = rows.map((e) => text(q('.lbl, .sgName', e)));
     s.setLabel = s.setRow === -1 ? '' : s.setLabels[s.setRow];
@@ -556,15 +556,18 @@ async function main() {
   if (runs('calendar')) {
     await begin('Calendar');
     await toCal();
-    await step('opens on today; the legend names OK, CH±, yellow and Back', null,
+    await step('opens on today; the legend names OK, CH±, yellow, blue and Back', null,
       (s) => s.page === 'cal' && s.calSel === '25' && /12/.test(s.calTitle) && !s.calDetail &&
-        same(s.calKeys, ['OK Xem ngày', 'CH± Đổi tháng', 'Hôm nay', 'Back Trang chủ']));
+        same(s.calKeys, ['OK Xem ngày', 'CH± Đổi tháng', 'Hôm nay', 'Chủ đề', 'Back Trang chủ']));
+    const fits = () => page.evaluate(() => Array.from(document.querySelectorAll('#calKeys, #dKeys')).every((e) => e.scrollWidth <= e.clientWidth));
+    report(await fits(), 'the legend fits its line');
     const title = (await snap()).calTitle;
     await step('Right → next day', () => tap('ArrowRight'), (s) => s.calSel === '26' && s.page === 'cal');
     await step('Down → a week later', () => tap('ArrowDown'), (s) => s.calSel === '2' && s.calTitle !== title);
     await step('Up → a week earlier', () => tap('ArrowUp'), (s) => s.calSel === '26' && s.calTitle === title);
     await step('Left → previous day', () => tap('ArrowLeft'), (s) => s.calSel === '25');
-    await step('OK → day detail, with a legend of its own', async () => { await tap('Enter'); await wait(300); }, (s) => s.calDetail && s.page === 'cal' && s.dayKeys.length >= 2 && s.calKeys.length === 0);
+    await step('OK → day detail, with a legend of its own', async () => { await tap('Enter'); await wait(300); }, (s) => s.calDetail && s.page === 'cal' && s.dayKeys.length >= 3 && s.calKeys.length === 0);
+    report(await fits(), 'the legend of the detail fits its line');
     await step('Up and Down in the detail → the same day', () => tap('ArrowDown').then(() => tap('ArrowUp')), (s) => s.calDetail && s.calSel === '25');
     await step('Right in the detail → next day', () => tap('ArrowRight'), (s) => s.calDetail && s.calSel === '26');
     await step('Back → the month again (still Lịch)', () => tap('Escape'), (s) => !s.calDetail && s.page === 'cal' && s.calSel === '26');
@@ -573,7 +576,7 @@ async function main() {
     await step('green → next month (no wallpaper change)', () => tap('g'), (s) => s.calTitle !== title && s.toast === '' && s.page === 'cal');
     await step('red → previous month', () => tap('r'), (s) => s.calTitle === title);
     await step('yellow → today', async () => { await tap('PageDown'); await tap('y'); }, (s) => s.calTitle === title && s.calSel === '25');
-    await step('blue and digits do nothing here', async () => { await tap('b'); await tap('3'); }, (s) => s.toast === '' && s.owner === 'cal' && s.calSel === '25');
+    await step('digits do nothing here', () => tap('3'), (s) => s.toast === '' && s.owner === 'cal' && s.calSel === '25');
     await step('Back at month level → Trang chủ, on the tabs; Down → the row', async () => { await leavePage(); const a = await snap(); await tap('ArrowDown'); if (!onTabs(a)) throw new Error('Back gave ' + a.owner); }, home0);
   }
 
@@ -581,14 +584,14 @@ async function main() {
   if (runs('weather')) {
     await begin('Weather');
     await toWx();
-    await step('opens on "Hôm nay": a legend for Back alone, no clock, no tab bar', null,
-      (s) => s.page === 'wx' && s.owner === 'wx' && s.wxDay === 0 && s.wxSel === 0 && s.wxTitle === 'Bây giờ' && same(s.legends, ['wpKeys']) && same(s.wxKeys, ['Back Trang chủ']) && !s.wxClock && !s.tabsShown);
+    await step('opens on "Hôm nay": a legend for blue and Back, no clock, no tab bar', null,
+      (s) => s.page === 'wx' && s.owner === 'wx' && s.wxDay === 0 && s.wxSel === 0 && s.wxTitle === 'Bây giờ' && same(s.legends, ['wpKeys']) && same(s.wxKeys, ['Chủ đề', 'Back Trang chủ']) && !s.wxClock && !s.tabsShown);
     await step('Right → next day, the left panel follows', () => tap('ArrowRight'), (s) => s.wxDay === 1 && s.wxSel === 1 && s.wxTitle !== 'Bây giờ');
     await step('Right ×8 → stops on the seventh day', () => tap('ArrowRight', 8), (s) => s.wxDay === 6 && s.page === 'wx');
     await step('Left → previous day', () => tap('ArrowLeft'), (s) => s.wxDay === 5);
-    await step('Up, Down, OK, digits and the four colour keys → nothing', async () => {
+    await step('Up, Down, OK, digits and red, green and yellow → nothing', async () => {
       const before = await wallUrl();
-      for (const k of ['ArrowUp', 'ArrowDown', 'Enter', '4', 'r', 'g', 'y', 'b']) await tap(k);
+      for (const k of ['ArrowUp', 'ArrowDown', 'Enter', '4', 'r', 'g', 'y']) await tap(k);
       await wait(400);
       if ((await wallUrl()) !== before) throw new Error('green changed the wallpaper');
     }, (s) => s.page === 'wx' && s.owner === 'wx' && s.wxDay === 5 && s.wxSel === 5 && s.toast === '' && calm(s));
@@ -714,18 +717,23 @@ async function main() {
     await step('pick mode · yellow → arrange mode', () => tap('y'), (s) => !s.pick && !s.drawer && s.arrange);
     await tap('Escape');
 
-    await step('Thời tiết · red, green, yellow and blue → nothing', async () => {
-      await toWx(); await tap('ArrowRight', 2); await tap('r'); await tap('g'); await tap('y'); await tap('b'); await wait(400);
+    await step('Thời tiết · red, green and yellow → nothing', async () => {
+      await toWx(); await tap('ArrowRight', 2); await tap('r'); await tap('g'); await tap('y'); await wait(400);
     }, (s) => s.owner === 'wx' && s.wxDay === 2 && s.wxSel === 2 && s.toast === '' && calm(s));
+    await step('Thời tiết · blue → the themes', () => tap('b'), (s) => s.owner === 'settings' && s.setTitle === 'Chủ đề' && s.setLabel === 'Mặc định' && s.setTick);
+    await step('…another theme, Back → the page again, on its day', async () => { await tap('ArrowRight'); await tap('Enter'); await tap('Escape'); },
+      (s) => s.owner === 'wx' && s.page === 'wx' && s.wxDay === 2 && !s.settings && s.toast === '');
+    report(await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === 'aero', 'the page wears the theme');
+    await step('…and back to the default', async () => { await tap('b'); await tap('ArrowLeft'); await tap('Enter'); await tap('Escape'); }, (s) => s.owner === 'wx' && s.wxDay === 2);
     await sameWall('Thời tiết');
 
-    await step('Lịch · blue → nothing', async () => { await tap('Escape'); await wait(520); await toCal(); await tap('b'); await tap('ArrowRight'); },
+    await step('Lịch · blue → the themes; Back → the month again, its keys work', async () => { await tap('Escape'); await wait(520); await toCal(); await tap('b'); const a = await snap(); await tap('Escape'); await tap('ArrowRight'); if (a.setTitle !== 'Chủ đề') throw new Error('blue gave ' + a.owner); },
       (s) => s.owner === 'cal' && s.page === 'cal' && s.calSel === '26' && !s.settings);
     const month = (await snap()).calTitle;
     await step('Lịch · red → previous month', () => tap('r'), (s) => s.calTitle !== month && /11/.test(s.calTitle) && !s.drawer);
     await step('Lịch · green → next month (twice: the month after), no wallpaper change', async () => { await tap('g', 2); }, (s) => s.calTitle !== month && !/11/.test(s.calTitle) && s.toast === '');
     await step('Lịch · yellow → today', () => tap('y'), (s) => s.calTitle === month && s.calSel === '25');
-    await step('blue on the day detail → nothing', async () => { await tap('Enter'); await tap('b'); },
+    await step('blue on the day detail → the themes too; Back → the same day', async () => { await tap('Enter'); await tap('b'); const a = await snap(); await tap('Escape'); if (a.setTitle !== 'Chủ đề') throw new Error('blue gave ' + a.owner); },
       (s) => s.owner === 'cal' && s.calDetail && !s.settings);
   }
 
@@ -743,7 +751,7 @@ async function main() {
       const r = document.querySelector('#settings').getBoundingClientRect(), seen = (q) => getComputedStyle(document.querySelector(q)).visibility;
       return { left: r.left, right: 1920 - r.right, page: seen('#pageHome'), tabs: seen('#tabs'), title: document.querySelector('#settingsTitle').textContent };
     });
-    report(place.left === place.right && place.page === 'hidden' && place.tabs === 'hidden' && place.title === 'Giao diện',
+    report(place.left === place.right && place.page === 'hidden' && place.tabs === 'hidden' && place.title === 'Thời tiết',
       'the sheet is centred, Trang chủ is not drawn behind it, the focused group shows its rows', JSON.stringify(place));
     await step('a held Down reaches the last entry and stops', holdDown, (s) => s.setRow === 7 && s.setLabel === 'Điện thoại / máy tính');
     await step('a press of Down there → the first entry, Up → the last again', async () => { await tap('ArrowDown'); const a = await snap(); await tap('ArrowUp'); if (a.setRow !== 0) throw new Error('Down gave ' + a.setLabel); }, (s) => s.setRow === 7);
@@ -764,6 +772,28 @@ async function main() {
     await step('…Left switches it on again', () => tap('ArrowLeft'), (s) => s.setValue === 'Bật' && s.lunarLine !== '');
     await step('Đồng hồ 24 giờ: off → 8:15', async () => { await toRow('Đồng hồ 24 giờ'); await tap('ArrowRight'); }, (s) => s.clock === '8:15');
     await step('…on → 20:15', () => tap('ArrowRight'), (s) => s.clock === '20:15');
+    const look = () => page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'),
+      glass: /^url/.test(getComputedStyle(document.documentElement).getPropertyValue('--wallGlass').trim()),
+      sheet: (getComputedStyle(document.getElementById('settings')).backgroundImage.match(/\/img\/[\w-]+\.(png|jpg)/) || [''])[0] }));
+    await step('Chủ đề: OK → a page of eight pictures, the remote on the theme that is on', async () => { await toRow('Chủ đề'); await tap('Enter'); },
+      (s) => s.setTitle === 'Chủ đề' && s.setRow === 0 && s.setTick && same(s.setLabels, ['Mặc định', 'Aero Vista', 'Crystal Glass', 'Kính trong suốt', 'Apple TV', 'Cầu vồng', 'Cầu vồng đêm', 'Khung gỗ']));
+    const pictures = await page.evaluate(() => Array.from(document.querySelectorAll('.thTile')).map((e) => {
+      const r = e.getBoundingClientRect(), img = e.querySelector('img');
+      return { x: Math.round(r.left), y: Math.round(r.top), loaded: img.naturalWidth > 0 };
+    }));
+    report(pictures.every((p, i) => p.loaded && p.y === pictures[i < 4 ? 0 : 4].y && p.x === pictures[i % 4].x), 'every picture is there, four to a line', JSON.stringify(pictures));
+    await step('Right moves, and changes nothing yet', () => tap('ArrowRight'), (s) => s.setLabel === 'Aero Vista' && !s.setTick);
+    let seen = await look();
+    report(seen.theme === 'classic', 'the theme is as it was', JSON.stringify(seen));
+    // [the key that leads there, its name, settings.theme, a blurred copy of the wallpaper is kept, the picture behind the sheet]
+    for (const [move, name, key, glass, picture] of [[null, 'Aero Vista', 'aero', true, ''], ['ArrowRight', 'Crystal Glass', 'tvosCrystal', true, ''], ['ArrowRight', 'Kính trong suốt', 'tvosClear', false, ''],
+      ['ArrowDown', 'Khung gỗ', 'rainbowWood', false, '/img/wood.jpg'], ['ArrowLeft', 'Cầu vồng đêm', 'rainbowNight', false, '/img/rainbow-night.png'], ['ArrowLeft', 'Cầu vồng', 'rainbow', false, '/img/rainbow.png'],
+      ['ArrowLeft', 'Apple TV', 'tvos', true, ''], ['ArrowUp', 'Mặc định', 'classic', false, '']]) {
+      await step('OK on ' + name + ' → the tick moves there', async () => { if (move) await tap(move); await tap('Enter'); }, (s) => s.setLabel === name && s.setTick && s.setTitle === 'Chủ đề');
+      seen = await look();
+      report(seen.theme === key && seen.glass === glass && seen.sheet === picture, 'the page wears it at once', JSON.stringify(seen));
+    }
+    await step('Left on the first of a line → the group, on "Chủ đề"', () => tap('ArrowLeft'), (s) => s.setTitle === 'Giao diện' && s.setLabel === 'Chủ đề' && s.setValue === 'Mặc định');
     await step('Chuyển trang: Right → Mờ dần, the body follows', async () => { await toRow('Chuyển trang'); await tap('ArrowRight'); },
       (s) => s.setValue === 'Mờ dần' && /\bfadePages\b/.test(s.body));
     await step('…and back to Trượt', () => tap('ArrowRight'), (s) => s.setValue === 'Trượt' && !/\bfadePages\b/.test(s.body));
@@ -904,7 +934,7 @@ async function main() {
     await step('gallery', async () => { await tap('Escape'); await toRow('Choose a wallpaper'); await tap('Enter'); await wait(300); await tap('Enter'); },
       (s) => s.owner === 'menu' && s.glRows[0] === 'Use this photo');
     await clean('gallery');
-    await step('Weather', async () => { await tap('Escape', 4); await toWx(); }, (s) => s.owner === 'wx' && s.wxTitle === 'Now' && same(s.wxKeys, ['Back Home']));
+    await step('Weather', async () => { await tap('Escape', 4); await toWx(); }, (s) => s.owner === 'wx' && s.wxTitle === 'Now' && same(s.wxKeys, ['Theme', 'Back Home']));
     await clean('Weather'); await fits('Weather');
     const cut = [];
     for (let d = 0; d < 7; d++) {
@@ -913,7 +943,7 @@ async function main() {
     }
     report(cut.length === 0, 'Weather: the title of every day and the name of the place fit', cut.join(' | '));
     await step('Calendar', async () => { await tap('Escape'); await wait(520); await toCal(); },
-      (s) => s.owner === 'cal' && same(s.calKeys, ['OK View day', 'CH± Change month', 'Today', 'Back Home']));
+      (s) => s.owner === 'cal' && same(s.calKeys, ['OK View day', 'CH± Change month', 'Today', 'Theme', 'Back Home']));
     await clean('Calendar'); await fits('Calendar');
     await step('day detail', () => tap('Enter'), (s) => s.owner === 'cal' && s.calDetail);
     await clean('day detail'); await fits('day detail');
@@ -957,6 +987,27 @@ async function main() {
     await step('Up, Right → Thời tiết', () => toWx(), (s) => s.page === 'wx' && s.owner === 'wx');
     await step('4 does nothing with three apps; 3 opens the third', async () => { await pageToRow(); await tap('4'); await tap('3'); },
       (s) => s.toast === 'Xem thử: mở VTVgo' && s.page === 'home');
+    // The row in every theme: in the middle of the screen, with its pictures as large as its tiles; in a tray, that with room around all of it.
+    for (const theme of ['classic', 'aero', 'tvosCrystal', 'tvosClear', 'tvos', 'rainbow', 'rainbowNight', 'rainbowWood']) {
+      await page.evaluate((key) => { Core.settings.theme = key; Core.emit('settings', 'theme'); }, theme);
+      await wait(300);
+      const row = await page.evaluate(() => {
+        const dock = document.getElementById('dock'), d = dock.getBoundingClientRect(), tray = getComputedStyle(dock, '::before');
+        const name = document.createRange(), size = dock.querySelector('.dkIcon').offsetWidth;
+        dock.querySelector('.dkName').textContent = 'Pink Panther Time';   // the first app, with a long name
+        name.selectNodeContents(dock.querySelector('.dkName'));
+        const n = name.getBoundingClientRect(), left = d.left + parseFloat(tray.left), top = d.top + parseFloat(tray.top);
+        return { tiles: Array.from(dock.querySelectorAll('.icBox')).every((e) => e.offsetWidth === size), size, middle: (d.left + d.right) / 2,
+          tray: tray.content !== 'none', left: Math.round(n.left - left), under: Math.round(top + parseFloat(tray.height) - n.bottom), above: -parseFloat(tray.top) };
+      });
+      report(row.tiles && row.middle === 960 && (theme === 'classic' ? !row.tray && row.size === 160
+        : row.tray && row.size === 132 && row.left >= 20 && row.under >= 16 && row.above >= 24), theme + ': the row, and the room in its tray', JSON.stringify(row));
+    }
+    await page.evaluate(() => {   // as it was, for the steps below
+      document.querySelector('.dkName').textContent = 'YouTube';
+      Core.settings.theme = 'classic';
+      Core.emit('settings', 'theme');
+    });
     await step('arrange mode with three: the frame is as wide as the row, Right stops on the third', async () => { await page.clock.fastForward(3000); await tap('Escape'); await arrange(); await tap('ArrowRight', 5); },
       (s) => s.arrange && s.dock === 2);
     const frame = await page.evaluate(() => { const f = document.querySelector('#dock .dkFrame').getBoundingClientRect(), t = document.querySelectorAll('#dock .dkRow .dkTile'), l = t[t.length - 1].getBoundingClientRect(); return [Math.round(f.left), Math.round(f.right), Math.round(l.right)]; });
@@ -973,9 +1024,9 @@ async function main() {
       (s) => home0(s) && s.clock === '20:15');
     report(await page.evaluate(() => getComputedStyle(document.getElementById('wxNow')).display === 'none' && getComputedStyle(document.getElementById('aqiCard')).display === 'none'),
       'the weather block and the air card are away');
-    await step('Thời tiết shows its empty state and still takes the keys; Up, Left, Right and the colour keys do nothing', async () => {
-      await toWx(); for (const k of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'y', 'b', 'r']) await tap(k);
-    }, (s) => s.page === 'wx' && s.keys === 'wx:page' && !s.tabsShown && same(s.legends, ['wpKeys']) && same(s.wxKeys, ['Back Trang chủ']) && s.toast === '' && calm(s));
+    await step('Thời tiết shows its empty state and still takes the keys; Up, Left, Right, yellow and red do nothing', async () => {
+      await toWx(); for (const k of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'y', 'r']) await tap(k);
+    }, (s) => s.page === 'wx' && s.keys === 'wx:page' && !s.tabsShown && same(s.legends, ['wpKeys']) && same(s.wxKeys, ['Chủ đề', 'Back Trang chủ']) && s.toast === '' && calm(s));
     await step('Back → the tabs of Trang chủ', () => leavePage(), onTabs);
   }
 

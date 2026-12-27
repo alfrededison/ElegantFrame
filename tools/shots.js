@@ -8,6 +8,8 @@
  *   node tools/shots.js http://127.0.0.1:8810 --wall bing     # a Bing photo of the day through the preview's proxy
  *   node tools/shots.js http://127.0.0.1:8810 --wall sample   # the bundled sample photos as they are
  *   node tools/shots.js http://127.0.0.1:8810 --out /tmp/shots --only weather
+ *   node tools/shots.js http://127.0.0.1:8810 --out /tmp/shots --theme aero    # another theme (settings.theme)
+ *   node tools/shots.js http://127.0.0.1:8810 --themes        # app/img/theme/*.jpg, the pictures in Cài đặt → Chủ đề
  *
  * tools/shots-wall.jpg is a dusk landscape drawn by a script for this purpose (no photographer, the project's own
  * licence), so the screenshots can be published; a Bing photo belongs to its photographer.
@@ -23,10 +25,12 @@ const base = args.find((a) => /^https?:\/\//.test(a));
 const out = path.resolve(opt('out', path.join(__dirname, '..', 'docs', 'screens')));
 const wall = opt('wall', 'dusk');
 const only = opt('only', '');
-if (!base) { console.error('usage: node tools/shots.js <preview URL> [--wall dusk|bing|sample] [--out dir] [--only part-of-name]'); process.exit(2); }
+const theme = opt('theme', 'classic');
+if (!base) { console.error('usage: node tools/shots.js <preview URL> [--wall dusk|bing|sample] [--out dir] [--only part-of-name] [--theme aero|tvosCrystal|tvosClear|tvos|rainbow|rainbowNight|rainbowWood]'); process.exit(2); }
 
 const BIRTHDAY = { profile: { birthdays: [{ name: 'Mẹ', day: 4, month: 1, lunar: false }] } };
 const DUSK = fs.readFileSync(path.join(__dirname, 'shots-wall.jpg'));
+const LOOKS = ['classic', 'aero', 'tvosCrystal', 'tvosClear', 'tvos', 'rainbow', 'rainbowNight', 'rainbowWood'];
 const KEEP = ['9Ur5IzDKqV.TizenYouTube', 'org.tizen.netflix-app', 'OxWOiJOOyr.vtv'];
 
 (async () => {
@@ -38,14 +42,14 @@ const KEEP = ['9Ur5IzDKqV.TizenYouTube', 'org.tizen.netflix-app', 'OxWOiJOOyr.vt
   /** settings: stored settings on top of the wallpaper's; store: other elegantframe.* keys ({home: [ids]}). */
   async function begin(settings, store) {
     if (app) { problems.push.apply(problems, app.errors); await app.close(); }
-    const s = Object.assign(wall === 'bing' ? { wallpaper: 'photo', wallpaperEvery: 180 } : { wallpaper: 'family', wallpaperEvery: 0 }, settings);
+    const s = Object.assign(wall === 'bing' ? { wallpaper: 'photo', wallpaperEvery: 180 } : { wallpaper: 'family', wallpaperEvery: 0 }, { theme }, settings);
     app = await openApp(browser, base, { settings: s, store: Object.assign({}, BIRTHDAY, store), allow: wall === 'bing' ? /bing\.com|wikipedia\.org|translate\.googleapis/ : /wikipedia\.org|translate\.googleapis/, settle: 400, before: async (pg) => {
       if (wall === 'dusk') await pg.route('**/img/sample/1.jpg', (r) => r.fulfill({ status: 200, contentType: 'image/jpeg', body: DUSK }));
     } });
     page = app.page;
     if (s.wallpaper !== 'black') {   // the photo is up and its crossfade is over
       await page.waitForFunction(() => document.body.classList.contains('photoWall'), null, { timeout: 30000 }).catch(() => problems.push('no wallpaper came up'));
-      await page.waitForTimeout(2000);
+      await page.waitForTimeout(/aero|tvos/.test(s.theme) ? 3000 : 2000);   // the glass follows the crossfade
     }
   }
   const tap = async (k, n) => { for (let i = 0; i < (n || 1); i++) await page.keyboard.press(k); };
@@ -59,6 +63,39 @@ const KEEP = ['9Ur5IzDKqV.TizenYouTube', 'org.tizen.netflix-app', 'OxWOiJOOyr.vt
     await page.screenshot({ path: path.join(out, name + '.jpg'), type: 'jpeg', quality: 88 });
     console.log(name + '.jpg');
   }
+
+  /** The left part of Thời tiết, where cards fill the screen and one has the focus, as small as the tile it is for (.thTile). */
+  async function themePictures() {
+    const dir = path.join(__dirname, '..', 'app', 'img', 'theme');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const look of LOOKS) {
+      await begin({ theme: look });
+      await toWx();
+      await page.waitForTimeout(700);
+      const png = await page.screenshot({ clip: { x: 76, y: 34, width: 1190, height: 1019 } });
+      const jpg = await page.evaluate(async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const c = document.createElement('canvas'), g = c.getContext('2d');
+        c.width = 182;
+        c.height = 156;
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, 0, 0, 182, 156);
+        return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+      }, 'data:image/png;base64,' + png.toString('base64'));
+      fs.writeFileSync(path.join(dir, look + '.jpg'), Buffer.from(jpg, 'base64'));
+      console.log('app/img/theme/' + look + '.jpg');
+    }
+  }
+
+  async function finish() {
+    problems.push.apply(problems, app.errors);
+    await browser.close();
+    if (problems.length) { console.error('PROBLEMS\n' + problems.join('\n')); process.exit(1); }
+  }
+
+  if (args.indexOf('--themes') !== -1) { await themePictures(); return finish(); }
 
   await begin();
   await tap('ArrowRight');
@@ -100,7 +137,9 @@ const KEEP = ['9Ur5IzDKqV.TizenYouTube', 'org.tizen.netflix-app', 'OxWOiJOOyr.vt
   await shot('settings-groups');
   await row('Kiểu hình nền');
   await shot('settings');
-  await row('Phiên bản');
+  await row('Chủ đề'); await tap('Enter'); await tap('ArrowRight');
+  await shot('settings-themes');
+  await tap('Escape'); await row('Phiên bản');
   await shot('settings-info');
   await row('Điện thoại / máy tính'); await tap('Enter');
   await shot('setup');
@@ -129,7 +168,13 @@ const KEEP = ['9Ur5IzDKqV.TizenYouTube', 'org.tizen.netflix-app', 'OxWOiJOOyr.vt
   await begin(null, { home: KEEP });   // a Home row of three apps
   await shot('home-3apps');
 
-  problems.push.apply(problems, app.errors);
-  await browser.close();
-  if (problems.length) { console.error('PROBLEMS\n' + problems.join('\n')); process.exit(1); }
+  for (const look of LOOKS.slice(1)) {
+    await begin({ theme: look });
+    await tap('ArrowRight');
+    await shot('home-' + look);
+    await toWx();
+    await shot('weather-' + look);
+  }
+
+  await finish();
 })().catch((e) => { console.error(e); process.exit(1); });

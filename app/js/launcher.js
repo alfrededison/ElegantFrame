@@ -20,9 +20,7 @@
   var C = Core.C, S = Core.S, $ = Core.$;
 
   var DOCK_MAX = 7;          // apps in the Home row; the eighth tile is "Cài đặt"
-  var DOCK_SIZE = 188, GRID_SIZE = 152;
-  var DOCK_PITCH = 220;      // a tile of the row and the 32px to the next
-  var FRAME_PAD = 44;        // how far the frame of arrange mode stands off the tiles (a held tile's ring needs 27)
+  var DOCK_SIZE = 160, GRID_SIZE = 152;   // the icons; on the row a theme may have its own size (dockSize)
   var COLS = 8;              // drawer grid: 188px columns 32px apart, rows of 208px 26px apart
   var COL_PITCH = 220;
   var COL_MID = 94;          // from a column's left edge to the middle of its icon
@@ -32,6 +30,7 @@
   var INPUT_VIEW = 1728;     // Nguồn vào: up to 4 cards of 408px, 5 of 320px; more than 5 slide sideways
   var INPUT_W = 408, INPUT_W_TIGHT = 320, INPUT_GAP = 32;
   var HOLD_MS = 600;
+  var ROW_WAIT_MS = 4000;    // the row shows by now, with apps or without (showRow)
   var HOME_KEY = 'home';
   var USED = { left: true, right: true, up: true, down: true, ok: true, back: true };   // the keys of the row at rest
 
@@ -242,7 +241,7 @@
   var home = [];             // the Home row: at most 7 of them, in the owner's order
   var loaded = false;
 
-  var dockEl, frameEl, rowKeysEl, rowEl, settingsTile;
+  var dockEl, rowKeysEl, rowEl, settingsTile;
   var drawerEl, titleEl, countEl, legendEl, gridEl, barEl, thumbEl, inputsEl, moreL, moreR;
   var dockTiles = map();     // app id → {el, icon, name, title}: tiles outlive a redraw, so a picture loads once
   var gridTiles = map();
@@ -360,11 +359,14 @@
 
   // ---- the Home row ----------------------------------------------------------------------------
 
+  /** How large the theme draws the icons of the row: --dkSize of #dock (drawer.css, themes.css). */
+  function dockSize() { return parseInt(getComputedStyle(dockEl).getPropertyValue('--dkSize'), 10) || DOCK_SIZE; }
+
   function renderDock() {
     var sig = signature(home);
     if (sig !== dockSig) {
       dockSig = sig;
-      sync(rowEl, dockTiles, home, DOCK_SIZE, 'dk');   // "Cài đặt" is the row's last child and stays behind them
+      sync(rowEl, dockTiles, home, dockSize(), 'dk');   // "Cài đặt" is the row's last child and stays behind them
     }
     paintRow();
   }
@@ -388,7 +390,6 @@
     // Also on <body>: the arrow hint of Trang chủ is not inside #dock (drawer.css puts them away meanwhile).
     flag(document.body, 'dkArrange', on);
     if (!on) return;
-    frameEl.style.width = ((n + 1) * DOCK_PITCH - (DOCK_PITCH - DOCK_SIZE) + 2 * FRAME_PAD) + 'px';
     var html = arrangeLegend(held);
     if (html !== rowKeysHtml) { rowKeysHtml = html; rowKeysEl.innerHTML = html; }
   }
@@ -785,10 +786,15 @@
 
     dockSig = null;
     renderDock();
+    showRow();
     if (dr.open) renderDrawer(); else queueDrawer();
   }
 
+  /** The row fades in with its apps (drawer.css). */
+  function showRow() { document.body.classList.add('dkUp'); }
+
   function load() {
+    setTimeout(showRow, ROW_WAIT_MS);   // a TV that is slow to list its apps: "Cài đặt" alone, rather than nothing
     Platform.listApps(function (list) {
       all = Array.isArray(list) ? list : [];
       Platform.setKnownApps(all);
@@ -827,7 +833,7 @@
     drawerEl = $('drawer');
 
     dockEl.textContent = '';
-    frameEl = dockEl.appendChild(el('div', 'dkFrame'));
+    dockEl.appendChild(el('div', 'dkFrame'));
     var bar = dockEl.appendChild(el('div', 'dkBar'));
     bar.appendChild(el('div', 'dkMode', T('Sắp xếp Trang chủ')));
     rowKeysEl = bar.appendChild(el('div', 'dkKeys'));
@@ -857,9 +863,10 @@
     paintRow();
     paintHead();
 
-    // Another sort starts the grid from its top.
+    // Another sort starts the grid from its top; another theme may have icons of another size on the row.
     Core.on('settings', function (what) {
       if (!loaded) return;
+      if (what === 'theme') { dockSig = null; renderDock(); return; }
       apply();
       if (what !== 'drawerSort') return;
       dr.app = 0;

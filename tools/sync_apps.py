@@ -5,7 +5,7 @@ Trên Tizen, app web không đọc được danh sách Smart Hub (getAppsInfo tr
 cũng như icon của app khác. Script này đọc danh sách thật qua `sdb shell 0 vd_applist` (đúng các app
 bạn thấy trong mục Ứng dụng, kèm số lần mở) và tải icon chính thức từ App Store (iTunes Search API).
 
-Mỗi icon được dựng thành ô vuông 376×376 kín mép (gấp đôi ô 188px trên Trang chủ; app tự bo góc): bỏ khung và
+Mỗi icon được dựng thành ô vuông 376×376 kín mép (hơn gấp đôi ô 160px trên Trang chủ; app tự bo góc): bỏ khung và
 viền sáng của ảnh gốc, không kéo giãn, không thêm dải màu hai bên. Việc này làm sẵn trên máy tính để TV không phải
 xử lý ảnh lúc chạy. Chạy được trên macOS và Linux; glyph SVG cần rsvg-convert hoặc inkscape (macOS thì
 dùng luôn qlmanage có sẵn).
@@ -36,7 +36,7 @@ from tvdev import need_sdb, sdb_bin  # noqa: E402  (same folder)
 SDB = sdb_bin()
 ICON_DIR = os.path.join(ROOT, "app", "icons")
 CACHE = os.path.join(HERE, ".cache", "icons")
-SQUARE = 376   # twice the 188px Home tile; the drawer shows the same file at 152px
+SQUARE = 376   # over twice the Home tile (160px at most); the drawer shows the same file at 152px
 
 # Smart Hub title (regex) -> (App Store search term, seller must contain, app name must contain).
 # None = our own glyph in tools/glyphs/<name>.svg (Samsung's built-in apps have no store icon).

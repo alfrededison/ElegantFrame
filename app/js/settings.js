@@ -32,6 +32,8 @@
       'stroke-linejoin="round" aria-hidden="true">' + shapes + '</svg>';
   }
 
+  var GRID_COLS = 4;           // tiles beside each other on a page of pictures (.thTile in sheets.css)
+
   // Up / Down one row; CH+ / CH− almost a page, so the row that was last in view is still there.
   var STEPS = { up: -1, down: 1, chup: -(VISIBLE - 1), chdown: VISIBLE - 1 };
 
@@ -40,6 +42,8 @@
   var stack = [], rows = [], focus = 0, first = 0;
   var device = {};
   var rowsEl = null, hintEl = null, barEl = null, groupEls = [];
+  var justOpened = false;           // the key that led to this page may still be held
+  var direct = false;               // the sheet opened right on the page that is shown: Back closes it
   var paneRows = [], rowEls = [];   // what is drawn beside the groups: rows itself, or a look into the focused group
   var load, loadTimer = null;       // how busy the TV is: undefined = not asked yet, null = the service is silent
   var setupTimer = null, setupUrl = null, started = false;
@@ -49,6 +53,7 @@
   // A page is {title, rows() -> [row]}; rows() runs again at every draw. The first page of the stack is the column of
   // groups, whose rows also have an icon; the pages above it are drawn beside that column. A row has a label and any of: value(),
   // change(dir), open (a page), run() (OK), info (read only), tick() (a check mark), hint (text or a function).
+  // A page with grid: true shows its rows as tiles, each with a picture; the remote starts on the ticked one.
 
   function changed(key, apply) {
     Core.save();
@@ -103,6 +108,45 @@
             if (placeIndex() === i) return;
             settings.location = i;
             changed('location');   // the tick moves: that is the answer (a toast would lie over these rows)
+          }
+        };
+      });
+    }
+  };
+
+  // ---- Giao diện: chủ đề -----------------------------------------------------------------------
+
+  // [settings.theme, name, what it looks like]. The colours are in themes.css, the pictures (img/theme/<theme>.jpg) come
+  // from tools/shots.js --themes.
+  var THEMES = [
+    ['classic', T('Mặc định'), T('Tông nâu ấm, chữ màu ngà')],
+    ['aero', 'Aero Vista', T('Kính mờ và ánh xanh kiểu Windows Vista')],
+    ['tvosCrystal', 'Crystal Glass', T('Kính trong mờ trắng, viền trắng, thấy rõ hình nền')],
+    ['tvosClear', T('Kính trong suốt'), T('Khung chỉ còn viền kính, hình nền giữ nguyên nét')],
+    ['tvos', 'Apple TV', T('Kính mờ trung tính, ô đang chọn nền trắng kiểu Apple TV')],
+    ['rainbow', T('Cầu vồng'), T('Dải màu nhòe vào nhau kiểu macOS Big Sur, tông trầm')],
+    ['rainbowNight', T('Cầu vồng đêm'), T('Màu than ánh nhẹ dải màu cầu vồng')],
+    ['rainbowWood', T('Khung gỗ'), T('Mặt gỗ óc chó trầm trong khung gỗ sồi, như khung tranh')]
+  ];
+  function themeIndex() {
+    for (var i = 0; i < THEMES.length; i++) { if (THEMES[i][0] === settings.theme) return i; }
+    return 0;
+  }
+  // A stored theme that is gone is the default for everyone: themes.css would dress the page in half of one.
+  settings.theme = THEMES[themeIndex()][0];
+
+  var themePage = {
+    title: T('Chủ đề'),
+    grid: true,
+    rows: function () {
+      return THEMES.map(function (theme, i) {
+        return {
+          label: theme[1], hint: theme[2], picture: 'img/theme/' + theme[0] + '.jpg',
+          tick: function () { return themeIndex() === i; },
+          run: function () {
+            if (themeIndex() === i) return;
+            settings.theme = theme[0];
+            changed('theme');   // home.js puts it on at once: the sheet itself is the answer
           }
         };
       });
@@ -295,6 +339,7 @@
     title: T('Giao diện'),
     rows: function () {
       return [
+        { label: themePage.title, open: themePage, value: function () { return THEMES[themeIndex()][1]; } },
         onOff('clock24', T('Đồng hồ 24 giờ')),
         onOff('showLunar', T('Hiện ngày âm')),
         choice('pageMotion', T('Chuyển trang'), [['slide', T('Trượt')], ['fade', T('Mờ dần')]], applyMotion,
@@ -350,10 +395,10 @@
   var GROUPS = [
     { label: wallpaperPage.title, open: wallpaperPage, hint: T('Nguồn ảnh, chọn ảnh'),
       icon: glyph('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/>') },
+    { label: lookPage.title, open: lookPage, hint: T('Chủ đề, đồng hồ, ngày âm'),
+      icon: glyph('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') },
     { label: weatherPage.title, open: weatherPage, hint: T('Vị trí, hiện ở Trang chủ'),
       icon: glyph('<path d="M7 19h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 12.1 3.5 3.5 0 0 0 7 19z"/>') },
-    { label: lookPage.title, open: lookPage, hint: T('Đồng hồ, ngày âm'),
-      icon: glyph('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') },
     { label: appsPage.title, open: appsPage, hint: T('Chọn và sắp xếp'),
       icon: glyph('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/>' +
         '<rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>') },
@@ -455,15 +500,21 @@
     $('settingsTitle').textContent = page.title;
     $('settingsBack').style.visibility = stack.length > 2 ? 'visible' : 'hidden';   // a page inside a group
     rowsEl.innerHTML = '';
+    setClass($('settingsList'), 'grid', !!page.grid);
     rowEls = paneRows.map(function (row) {
       var el = document.createElement('div'), lbl = document.createElement('span'), val = document.createElement('span');
-      el.className = 'inputRow' + (row.info ? ' info' : '');
+      el.className = row.picture ? 'thTile' : 'inputRow' + (row.info ? ' info' : '');
       lbl.className = 'lbl';
       lbl.textContent = row.label;   // a city name comes from the phone: never as HTML
       val.className = 'val' + (row.change ? ' cycle' : plainValue(row) ? ' plain' : '');
       el.appendChild(lbl);
       el.appendChild(val);
       if (row.open) el.appendChild(chevron());
+      if (row.picture) {
+        var img = document.createElement('img');
+        img.src = row.picture;
+        el.appendChild(img);
+      }
       rowsEl.appendChild(el);
       return el;
     });
@@ -506,13 +557,16 @@
 
   function push(page) {
     stack.push(page);
+    justOpened = true;
     focus = 0;
     first = 0;
+    if (page.grid) page.rows().forEach(function (row, i) { if (row.tick()) focus = i; });
     draw();
   }
 
   /** Up one level, onto the row that led to the page being left. */
   function pop() {
+    direct = false;
     var leaving = stack.pop();
     var parent = stack[stack.length - 1].rows();
     focus = 0;
@@ -523,14 +577,16 @@
 
   // ---- opening and closing ---------------------------------------------------------------------
 
-  function show() {
+  /** at: 'theme' = right on the themes, for the blue key of Lịch and Thời tiết; else the groups. */
+  function show(at) {
     if (open) return;
     open = true;
-    stack = [rootPage];
+    direct = at === 'theme';
+    stack = direct ? [rootPage, lookPage] : [rootPage];
     focus = 0;
     first = 0;
     $('settings').classList.remove('hidden');
-    draw();
+    if (direct) push(themePage); else draw();
     Platform.deviceInfo(function (d) {
       device = d || {};
       if (open && shownPage() === infoPage) draw();
@@ -566,21 +622,24 @@
       if (!held && (action === 'back' || action === 'ok')) closeSetup();
       return true;
     }
-    var by = STEPS[action];
-    if (by) {
-      var last = rows.length - 1, to = Math.max(0, Math.min(last, focus + by));
+    if (!held) justOpened = false;
+    var grid = inside() && stack[stack.length - 1].grid, by = STEPS[action];
+    if (grid && justOpened) return true;   // the Right that opened the page must not walk off the ticked tile
+    // Among tiles Left and Right walk too; Left on the first of a line leaves the page, as it does in a list.
+    if (by || (grid && (action === 'right' || (action === 'left' && focus % GRID_COLS)))) {
+      var last = rows.length - 1, to = grid ? Wall.move(focus, action, rows.length, GRID_COLS) : Math.max(0, Math.min(last, focus + by));
       // Past either end the list goes round: with a press of its own, so that a held key still stops there.
-      if (to === focus && !held && (by === 1 || by === -1)) to = by === 1 ? 0 : last;
+      if (!grid && to === focus && !held && (by === 1 || by === -1)) to = by === 1 ? 0 : last;
       if (to !== focus) {
         focus = to;
         if (inside()) paint(); else draw();   // another group: its rows come up beside it
       }
       return true;
     }
-    if (held) return true;   // only the walk up and down repeats: a held OK or Back must not run through the sheet
+    if (held) return true;   // only the walk repeats: a held OK or Back must not run through the sheet
     var row = rows[focus];
     if (action === 'back') {
-      if (stack.length > 1) pop(); else close();
+      if (stack.length > 1 && !direct) pop(); else close();
     } else if (!row) {
       return true;
     } else if (row.change) {

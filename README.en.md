@@ -29,6 +29,9 @@ Press Down on Home for all the apps on the TV, along with live TV and the HDMI i
 | ![Choosing apps for Home](docs/screens/pick.jpg) Choose up to 7 apps for Home | ![Arranging Home](docs/screens/arrange-held.jpg) Pick one up, move it, put it down |
 | ![Day view](docs/screens/day-detail.jpg) A closer look at one day, with all of its history | ![Choosing a wallpaper](docs/screens/gallery.jpg) Wallpapers: Bing's daily photo or your family photos |
 | ![Black background](docs/screens/home-black.jpg) Or plain black, for a quiet room | ![Settings](docs/screens/settings-en.jpg) Everything can be changed on the TV |
+| ![Aero Vista theme](docs/screens/home-aero.jpg) The Aero Vista theme: frosted glass, after Windows Vista. Pick one by its picture in *Settings → Look → Theme* | ![Apple TV theme](docs/screens/home-tvos.jpg) The Apple TV theme: neutral frosted glass, large corners |
+| ![Rainbow theme](docs/screens/weather-rainbow.jpg) The Rainbow theme: colours that melt into each other, after macOS Big Sur. *Night rainbow* is a darker one | ![Crystal Glass theme](docs/screens/weather-tvosCrystal.jpg) The Crystal Glass theme: clear glass with a white haze and white rims over the wallpaper |
+| ![Clear Glass theme](docs/screens/home-tvosClear.jpg) The Clear Glass theme: only the rims of the glass, the wallpaper stays sharp | ![Wooden frame theme](docs/screens/weather-rainbowWood.jpg) The Wooden frame theme: dark walnut in an oak frame |
 
 *Taken from the preview on a computer, with sample data. Some are in Vietnamese; the app itself is fully available in
 English. More in [docs/screens](docs/screens/).*
@@ -44,6 +47,7 @@ English. More in [docs/screens](docs/screens/).*
 
 The colour keys are shortcuts, labelled on the screen. In *All apps*:
 🔴 choose apps for Home · 🟡 arrange Home · 🟢 change the sorting · 🔵 jump to *Sources*.
+In *Calendar* and *Weather*: 🔵 change the theme.
 
 **Setting up from a phone.** Open *Settings → Phone or computer*, scan the QR code with a phone on the same
 Wi-Fi, and enter the PIN shown on the TV. You can then set the city and birthdays, send family photos, and
