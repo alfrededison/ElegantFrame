@@ -161,6 +161,7 @@ function startService(set, opt = {}) {
   const uptime = path.join(tmp, 'uptime-' + (++runs));
   fs.writeFileSync(uptime, (opt.uptime || 86400) + '.52 12345.67\n');
   const env = { ELEGANTFRAME_PORT: '0', ELEGANTFRAME_TV_PORT: String(set.port), ELEGANTFRAME_SPEED: String(opt.speed || SPEED), ELEGANTFRAME_UPTIME: uptime };
+  if (opt.proc) env.ELEGANTFRAME_PROC = opt.proc;
   const run = { launches: [], data: opt.data || null, onLaunch: opt.onLaunch || null };
   const tizen = { application: {
     getCurrentApplication: () => ({ getRequestedAppControl: () => (run.data ? { appControl: { data: run.data } } : null) }),
@@ -210,7 +211,87 @@ const close = (set, id) => { Object.assign(set.apps[id], { running: false, visib
 /** On a Frame the service only acts once it has read "on" twice. */
 const settled = (run) => until(async () => (await run.status()).powerOnReads >= 2, 'two reads of PowerState');
 
+/** A /proc of the test's own. cpu: how busy the cores are, in %; free: MemAvailable of 2000 MB. The counters run by themselves. */
+function fakeProc(t, now) {
+  const dir = fs.mkdtempSync(path.join(tmp, 'proc-'));
+  const ran = { busy: 5000, idle: 90000 };
+  const write = () => {
+    ran.busy += now.cpu;
+    ran.idle += 100 - now.cpu;
+    // Half of the idle time is iowait; guest (the 9th) is in user already and must not be counted again.
+    fs.writeFileSync(path.join(dir, 'stat'), 'cpu  ' + [ran.busy, 0, 0, ran.idle / 2, ran.idle / 2, 0, 0, 0, 777 * ran.busy, 0].join(' ') + '\ncpu0 1 2 3 4 5 6 7 8 9 10\nbtime 1\n');
+    fs.writeFileSync(path.join(dir, 'meminfo'), 'MemTotal:        2048000 kB\nMemFree:           10240 kB\nMemAvailable:   ' + now.free * 1024 + ' kB\n');
+  };
+  write();
+  const timer = setInterval(write, 5);
+  t.after(() => clearInterval(timer));
+  return dir;
+}
+
 describe('watch service', SIDE_BY_SIDE, () => {
+  // ---- how busy the TV is ------------------------------------------------------------------------------------------
+
+  it('processor and memory: read from /proc, with the app that was in front; no app is named without the PIN', async (t) => {
+    const { set, run } = await setup(t, { frame: false }, { speed: 20, proc: fakeProc(t, { cpu: 90, free: 200 }) });
+    await open(set, run);
+    // Named, not only there: a computer that is slow to start all these tests has a wait before the app was opened, too.
+    await until(async () => { const p = (await run.status()).load.cpuPeak; return p && p.app; }, 'half a minute of reads, most of them with the app');
+    const { load } = await run.status();
+    assert.equal(load.cpu, 90);
+    assert.deepEqual(load.ram, { percent: 90, usedMb: 1800, totalMb: 2000 });
+    assert.deepEqual(load.cpuPeak, { percent: 90, agoMin: 1, app: 'Netflix' });
+    assert.deepEqual(load.ramPeak, { percent: 90, agoMin: 1, app: 'Netflix' });
+
+    const text = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: run.service._server.address().port, path: '/status', agent: false }, (res) => {
+        let body = '';
+        res.on('data', (c) => { body += c; });
+        res.on('end', () => resolve(body));
+      }).on('error', reject);
+    });
+    assert.doesNotMatch(text, /Netflix/);
+    const peak = JSON.parse(text).load.cpuPeak;
+    assert.equal(peak.percent, 90);
+    assert.match(peak.app, /pin=/);
+  });
+
+  it('The Frame: Art Mode in between does not forget an app that is left alone, and the TV is not asked about it then', async (t) => {
+    const now = { cpu: 50, free: 200 };
+    const { set, run } = await setup(t, { frame: true, art: 'off' }, { speed: 40, proc: fakeProc(t, now) });
+    await until(async () => (await run.status()).art === 'off', 'a first answer');
+    set.apps.yt = { name: 'YouTube', running: true, visible: true };
+    run.tell({ apps: ['yt'], closeAfter: ['0'], returnHome: ['0'], launched: ['yt'], stop: ['1'] });
+    const asked = () => set.count('status:yt');
+    await until(() => asked() >= 2, 'the app to be asked about');
+
+    set.art = 'on';
+    set.apps.yt.visible = false;
+    set.say({ event: 'artmode_changed', value: 'on' });
+    await until(async () => (await run.status()).art === 'on', 'Art Mode to be seen');
+    await sleep(60);                                           // a question that was on its way
+    const before = asked();
+    await sleep(60000 / 40 + 300);                             // more than a minute
+    assert.equal(asked(), before);
+
+    set.art = 'off';
+    set.apps.yt.visible = true;
+    now.cpu = 95;
+    set.say({ event: 'artmode_changed', value: 'off' });
+    await until(async () => { const p = (await run.status()).load.cpuPeak; return p && p.percent > 80 && p.app === 'YouTube'; }, 'the app to be named again');
+    assert.equal(run.launches.length, 0);
+  });
+
+  it('a TV that keeps /proc to itself: no numbers, one line each in the log, and everything else goes on', async (t) => {
+    const { set, run } = await setup(t, { frame: false }, { proc: path.join(tmp, 'no-such-proc') });
+    await sleep(tv(12000));
+    const s = await run.status();
+    assert.deepEqual(s.load, { cpu: null, ram: null, cpuPeak: null, ramPeak: null });
+    assert.deepEqual(s.log.filter((l) => /không đọc được/.test(l)).map((l) => l.slice(9)),
+      ['không đọc được /proc/stat: ENOENT', 'không đọc được /proc/meminfo: ENOENT']);
+    close(set, await open(set, run));
+    await until(() => run.launches.length === 1, 'the home screen to be launched');
+  });
+
   // ---- other TVs: as before ----------------------------------------------------------------------------------------
 
   for (const frame of [false, undefined]) {

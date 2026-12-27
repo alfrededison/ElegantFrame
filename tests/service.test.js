@@ -107,7 +107,7 @@ test('setup page, PIN, inbox', async (t) => {
   assert.equal(status.dropped, null);
   assert.equal(status.setupReady, true);
   assert.equal(status.paired, true);
-  for (const key of ['since', 'power', 'powerOnReads', 'artWhy', 'watchingSeen', 'knownApps', 'tvUptimeS', 'closeAfterMin', 'log']) assert.ok(key in status, key);
+  for (const key of ['since', 'power', 'powerOnReads', 'artWhy', 'watchingSeen', 'knownApps', 'tvUptimeS', 'closeAfterMin', 'load', 'log']) assert.ok(key in status, key);
 });
 
 test('a backup goes into the inbox behind the PIN, and only when it holds settings', async (t) => {
@@ -145,20 +145,21 @@ test('/api/local answers only to the token of the home screen: being on the TV i
       (await run.call('POST', '/api/local/page' + q, '<script>alert(document.domain)</script>phish', evil)).code,
       (await run.call('GET', '/api/local/inbox' + q, undefined, evil)).code,
       (await run.call('POST', '/api/local/ack' + q, '{"upto":99}', evil)).code,
+      (await run.call('GET', '/api/local/load' + q, undefined, evil)).code,
     ];
   };
 
   // Before the home screen has said anything, nobody gets in, with whatever key.
-  assert.deepEqual(await attack(), [403, 403, 403, 403]);
-  assert.deepEqual(await attack(''), [403, 403, 403, 403]);
-  assert.deepEqual(await attack('undefined'), [403, 403, 403, 403]);
+  assert.deepEqual(await attack(), [403, 403, 403, 403, 403]);
+  assert.deepEqual(await attack(''), [403, 403, 403, 403, 403]);
+  assert.deepEqual(await attack('undefined'), [403, 403, 403, 403, 403]);
   assert.equal((await run.call('GET', '/status')).json().paired, false);
 
   await run.publish();
   assert.equal((await run.call('POST', '/api/photo?pin=' + PIN, photo())).code, 200);
-  assert.deepEqual(await attack(), [403, 403, 403, 403]);
-  assert.deepEqual(await attack('0123456789abcdef0123456789abcdeX'), [403, 403, 403, 403]);
-  assert.deepEqual(await attack(TOKEN.slice(0, 31)), [403, 403, 403, 403]);
+  assert.deepEqual(await attack(), [403, 403, 403, 403, 403]);
+  assert.deepEqual(await attack('0123456789abcdef0123456789abcdeX'), [403, 403, 403, 403, 403]);
+  assert.deepEqual(await attack(TOKEN.slice(0, 31)), [403, 403, 403, 403, 403]);
 
   // Nothing of it happened: the PIN is the family's, the page is the app's, the photo still waits.
   assert.equal((await run.call('GET', '/api/state?pin=111111')).code, 401);
@@ -170,7 +171,7 @@ test('/api/local answers only to the token of the home screen: being on the TV i
   for (const caller of ['Evil000001.App', undefined, '']) {
     run.tell({ token: [OTHER] }, caller);
     run.tell({ token: [OTHER] }, caller);
-    assert.deepEqual(await attack(OTHER), [403, 403, 403, 403], String(caller));
+    assert.deepEqual(await attack(OTHER), [403, 403, 403, 403, 403], String(caller));
     assert.equal((await run.local('GET', 'inbox')).code, 200);
   }
   assert.equal(run.service._status().log.filter((l) => /bỏ qua mã do app khác gửi/.test(l)).length, 1, 'said once in the log');
@@ -194,6 +195,7 @@ test('/api/local answers only to the token of the home screen: being on the TV i
   assert.equal((await run.local('POST', 'nothing', {})).code, 404);
   assert.equal((await run.local('POST', 'state', 'null')).code, 400);
   assert.equal((await run.local('GET', 'state')).code, 405);
+  assert.deepEqual(Object.keys((await run.local('GET', 'load')).json()), ['cpu', 'ram', 'cpuPeak', 'ramPeak']);
 });
 
 test('the token: an app that got in first after a restart is put out by the home screen; a TV that names no caller still works', async (t) => {

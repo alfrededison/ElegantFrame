@@ -63,7 +63,7 @@ function fakeDocument(ids) {
 
 /**
  * A fresh Settings. o: stored (settings on the TV), config (over the test CONFIG), version, net (Platform.network),
- * launcher (the Launcher there is; default: one with 5 apps on Home, null: none), service (see state.service).
+ * load (what Platform.tvLoad answers; default: nothing measured yet, null: the service is silent), launcher (the Launcher there is; default: one with 5 apps on Home, null: none), service (see state.service).
  * calls.next lists what onClose was given, one entry per call. The clock and the timers are the test's: tick(ms)
  * moves them. A timer set by a timer that fires inside a tick (Core.idle after boot's 4 s) needs a tick of its own.
  */
@@ -75,11 +75,12 @@ function boot(t, o) {
   if (o.stored) data.settings = JSON.stringify(o.stored);
   if (o.update) data.update = JSON.stringify(o.update);
   const calls = { events: [], option: [], json: [], gallery: [], close: 0, next: [], reload: 0, publish: 0, sync: 0, tvSettings: 0, toast: [],
-    hello: 0, launcher: [] };
+    hello: 0, launcher: [], load: 0 };
   // service: what Profile.publish tells its callback (true = the service took page and PIN, false = no answer);
   // undefined = no callback at all, as in the preview. A function is called with the callback, to answer later.
   const state = { net: o.net === undefined ? { type: 'wifi', ssid: 'Nha', ip: '192.168.1.7' } : o.net, inbox: null, jsonCb: null,
-    service: o.service };
+    service: o.service,
+    load: o.load === undefined ? { cpu: null, ram: null, cpuPeak: null, ramPeak: null } : o.load };
 
   global.CONFIG = Object.assign({
     location: PLACES[0], locations: PLACES.slice(), hidden: ['e-manual'], hiddenIds: ['3202106023989'],
@@ -95,6 +96,7 @@ function boot(t, o) {
     getJSON: (url, cb) => { calls.json.push(url); state.jsonCb = cb; },
     deviceInfo: (cb) => cb({ model: 'QA55LS03B', firmware: 'T-1700', network: 'Wi-Fi · Nha', ip: '192.168.1.7', storage: '2.1 GB' }),
     network: (cb) => cb(state.net),
+    tvLoad: (cb) => { calls.load++; cb(state.load); },
     helloService: (done) => { calls.hello++; if (done) done(); },
     openTvSettings: (onError) => { calls.tvSettings++; onError(new Error('no settings app')); }
   };
@@ -135,6 +137,8 @@ function boot(t, o) {
 
   const $ = (id) => global.document.getElementById(id);
   const press = (action, n) => { let r; for (let i = 0; i < (n === undefined ? 1 : n); i++) r = Settings.key(action, 'down'); return r; };
+  /** The key kept down: it walks as far as the list goes, where presses would go round. */
+  const hold = (action) => { for (let i = 0; i < 40; i++) Settings.key(action, 'repeat'); };
   const view = () => Settings.view();
   const has = (label) => view().rows.some((r) => r.label === label);
   /** Walk to the row with this label: on the page that is showing, else in the group it belongs to. */
@@ -146,13 +150,13 @@ function boot(t, o) {
     }
     const i = view().rows.findIndex((r) => r.label === label);
     assert.notEqual(i, -1, 'no row ' + label);
-    press('up', 40);
+    hold('up');
     press('down', i);
     assert.equal(view().rows[view().focus].label, label);
   };
   /** The row with this label, walking to its group when another page is showing. */
   const row = (label) => { if (!has(label)) goTo(label); return view().rows.find((r) => r.label === label); };
-  return { Settings, Core, calls, state, data, $, press, view, row, goTo,
+  return { Settings, Core, calls, state, data, $, press, hold, view, row, goTo,
     saved: () => JSON.parse(data.settings), tick: (ms) => t.mock.timers.tick(ms),
     shown: (id) => !$(id).classList.contains('hidden') };
 }
@@ -711,6 +715,76 @@ test('settings: the sheet has no list of apps of its own any more: the count is 
   assert.equal('listable' in s.Settings, false);
 });
 
+// ---- CPU và RAM ------------------------------------------------------------------------------------
+
+const LOAD = { cpu: 23, ram: { percent: 59, usedMb: 1147, totalMb: 1944 }, cpuPeak: { percent: 87, agoMin: 12, app: 'YouTube' },
+  ramPeak: { percent: 91, agoMin: 34, app: null } };
+
+test('settings: CPU và RAM shows the TV now and its heaviest minutes, and follows while it is open', (t) => {
+  const s = boot(t, { load: LOAD });
+  s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
+  assert.equal(s.row('CPU và RAM').value, '23% · 59%');
+  s.goTo('CPU và RAM');
+  s.press('ok');
+  assert.equal(s.view().title, 'CPU và RAM');
+  const values = () => s.view().rows.map((r) => [r.label, r.value, r.kind]);
+  assert.deepEqual(values(), [['CPU', '23%', 'info'], ['RAM', '1.1 / 1.9 GB · 59%', 'info'],
+    ['CPU bận nhất', '87% · 12 phút trước · YouTube', 'info'], ['RAM đầy nhất', '91% · 34 phút trước', 'info']]);
+  s.view().rows.forEach((r) => assert.ok(r.hint, r.label));
+
+  // Just started: nothing measured yet, no minute to speak of. An idle processor is a number like any other.
+  s.state.load = { cpu: 0, ram: null, cpuPeak: null, ramPeak: null };
+  s.tick(5000);
+  assert.deepEqual(values().map((r) => r[1]), ['0%', '–', '–', '–']);
+  assert.equal(s.$('settingsList').children[0].children[0].children[1].textContent, '0%', 'on the screen, not only in the model');
+  s.press('back');
+  assert.equal(s.view().rows[s.view().focus].label, 'CPU và RAM');
+  assert.equal(s.view().rows[s.view().focus].value, '');
+});
+
+test('settings: the service is asked about CPU and RAM only while a page that shows them is up', (t) => {
+  const s = boot(t, { load: LOAD });
+  s.Settings.open();
+  s.tick(20000);
+  assert.equal(s.calls.load, 0);
+  s.goTo('Thông tin');                         // beside the groups already
+  assert.equal(s.calls.load, 1);
+  s.press('ok');
+  s.goTo('CPU và RAM');
+  s.press('ok');
+  assert.equal(s.calls.load, 1, 'one clock for the group and the page in it');
+  s.tick(10000);
+  assert.equal(s.calls.load, 3);
+  s.press('back', 2);
+  s.press('down');                             // the next group
+  s.tick(20000);
+  assert.equal(s.calls.load, 3);
+  s.press('up');
+  assert.equal(s.calls.load, 4);
+  s.Settings.reset();                          // the sheet goes away while the page is up
+  s.tick(20000);
+  assert.equal(s.calls.load, 4);
+});
+
+test('settings: a silent service is said on the page, and woken', (t) => {
+  const s = boot(t, { load: null });
+  s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
+  assert.equal(s.row('CPU và RAM').value, '');
+  s.goTo('CPU và RAM');
+  s.press('ok');
+  assert.deepEqual(s.view().rows.map((r) => r.value), ['–', '–', '–', '–']);
+  assert.match(s.$('settingsPane').children[1].textContent, /Dịch vụ nền của TV chưa trả lời/);
+  assert.ok(s.calls.hello > 0);
+  s.state.load = LOAD;
+  s.tick(5000);
+  assert.equal(s.view().rows[0].value, '23%');
+  assert.match(s.$('settingsPane').children[1].textContent, /quá tải/);
+});
+
 // ---- Thông tin, update check -----------------------------------------------------------------------
 
 test('settings: Thông tin shows version, TV, network, address and storage; no update row without a repo', (t) => {
@@ -720,7 +794,7 @@ test('settings: Thông tin shows version, TV, network, address and storage; no u
   s.press('ok');
   assert.deepEqual(s.view().rows.map((r) => [r.label, r.value, r.kind]), [
     ['Phiên bản', '0.1.0', 'info'], ['TV', 'QA55LS03B', 'info'], ['Phần mềm TV', 'T-1700', 'info'], ['Mạng', 'Wi-Fi · Nha', 'info'],
-    ['Địa chỉ IP', '192.168.1.7', 'info'], ['Bộ nhớ trống', '2.1 GB', 'info'],
+    ['Địa chỉ IP', '192.168.1.7', 'info'], ['Bộ nhớ trống', '2.1 GB', 'info'], ['CPU và RAM', '', 'open'],
     ['Ở Trang chủ', 'Xuống: mọi ứng dụng · Giữ OK: sắp xếp', 'info'], ['Tải lại màn hình chính', '', 'run'],
     ['Dữ liệu thời tiết', 'Open-Meteo.com (CC BY 4.0)', 'info'], ['Ngày này năm xưa', 'Wikipedia (CC BY-SA 4.0)', 'info'],
     ['Ảnh đẹp mỗi ngày', 'Bing · © tác giả từng ảnh', 'info'], ['Giấy phép phần mềm', 'MIT', 'info']]);
@@ -730,7 +804,7 @@ test('settings: Thông tin shows version, TV, network, address and storage; no u
   s.goTo('Tải lại màn hình chính');
   s.press('ok');
   assert.equal(s.calls.reload, 1);
-  s.press('down', 9);               // the credits are rows that only inform, too
+  s.hold('down');                   // the credits are rows that only inform, too
   s.press('ok');
   assert.equal(s.calls.reload, 1);
   assert.deepEqual(s.calls.events, []);
@@ -748,7 +822,7 @@ test('settings: Thông tin names where weather, history and photos come from, an
   assert.match(credit('Ảnh đẹp mỗi ngày'), /Bing/);
   assert.equal(credit('Giấy phép phần mềm'), 'MIT | ');
   // They are the end of a list that scrolls: the last one comes into view, and its hint with it.
-  s.press('down', 20);
+  s.hold('down');
   assert.equal(s.view().rows[s.view().focus].label, 'Giấy phép phần mềm');
   assert.equal(s.view().first, s.view().rows.length - s.Settings.VISIBLE);
   const withRepo = boot(t, { config: { repo: 'someone/elegantframe' } });
@@ -1201,36 +1275,65 @@ test('settings: thumb is absent for a list that fits, and runs from the top of t
   assert.deepEqual(Settings.thumb(990, 1000, 10, 756), { height: 48, top: 708 });   // never too small to see
 });
 
-/** Thông tin, the one list that is longer than the sheet: 12 rows, 8 in view. */
+/** Thông tin, the one list that is longer than the sheet: 13 rows, 8 in view. */
 function longList(t) {
   const s = boot(t);
   s.Settings.open();
   s.goTo('Thông tin');
   s.press('ok');
-  assert.deepEqual([s.view().rows.length, s.Settings.VISIBLE], [12, 8]);
+  assert.deepEqual([s.view().rows.length, s.Settings.VISIBLE], [13, 8]);
   return s;
 }
 
-test('settings: Up and Down stop at the ends; the list scrolls by transform with the focus', (t) => {
+test('settings: a held Up or Down stops at the ends; the list scrolls by transform with the focus', (t) => {
   const s = longList(t);
   const strip = () => s.$('settingsList').children[0];
-  assert.equal(strip().children.length, 12);
+  assert.equal(strip().children.length, 13);
   assert.equal(strip().style.transform, 'translate3d(0, 0px, 0)');
-  s.press('up');
+  s.hold('up');
   assert.equal(s.view().focus, 0);
   s.press('down', 6);
   assert.deepEqual([s.view().focus, s.view().first], [6, 0]);
   s.press('down');
   assert.deepEqual([s.view().focus, s.view().first], [7, 1]);
   assert.equal(strip().style.transform, 'translate3d(0, ' + (-s.Settings.ROW_PITCH) + 'px, 0)');
-  s.press('down', 30);
-  assert.deepEqual([s.view().focus, s.view().first], [11, 4]);
-  assert.equal(strip().style.transform, 'translate3d(0, -304px, 0)');
+  s.hold('down');
+  assert.deepEqual([s.view().focus, s.view().first], [12, 5]);
+  assert.equal(strip().style.transform, 'translate3d(0, -380px, 0)');
   // Exactly one row carries the focus, and it is the one the model says.
   const focused = strip().children.map((el, i) => (el.classList.contains('focused') ? i : -1)).filter((i) => i !== -1);
-  assert.deepEqual(focused, [11]);
+  assert.deepEqual(focused, [12]);
   s.press('up', 7);
-  assert.deepEqual([s.view().focus, s.view().first], [4, 3]);
+  assert.deepEqual([s.view().focus, s.view().first], [5, 4]);
+});
+
+test('settings: Up on the first entry goes to the last and Down on the last to the first, in the groups and in a group', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  const at = () => s.view().rows[s.view().focus].label;
+  s.press('up');
+  assert.equal(at(), SETUP);
+  s.press('down');
+  assert.equal(at(), 'Hình nền');
+  assert.equal(s.$('settingsTitle').textContent, 'Hình nền', 'the rows beside it follow');
+
+  // A list that scrolls comes along, both ways.
+  s.goTo('Thông tin');
+  s.press('ok');
+  s.press('up');
+  assert.deepEqual([at(), s.view().first], ['Giấy phép phần mềm', 5]);
+  s.press('down');
+  assert.deepEqual([at(), s.view().first], ['Phiên bản', 0]);
+
+  // Held on after the turn: to the other end, and no further. CH+ and CH− do not turn.
+  s.press('up');
+  s.hold('up');
+  assert.equal(at(), 'Phiên bản');
+  s.press('chup');
+  assert.equal(at(), 'Phiên bản');
+  s.hold('down');
+  s.press('chdown');
+  assert.equal(at(), 'Giấy phép phần mềm');
 });
 
 test('settings: CH+ and CH− jump most of a page', (t) => {
@@ -1238,9 +1341,9 @@ test('settings: CH+ and CH− jump most of a page', (t) => {
   assert.equal(s.press('chdown'), true);
   assert.deepEqual([s.view().focus, s.view().first], [7, 1]);
   s.press('chdown');
-  assert.deepEqual([s.view().focus, s.view().first], [11, 4]);
+  assert.deepEqual([s.view().focus, s.view().first], [12, 5]);
   s.press('chup');
-  assert.deepEqual([s.view().focus, s.view().first], [4, 3]);
+  assert.deepEqual([s.view().focus, s.view().first], [5, 4]);
   s.press('chup');
   assert.deepEqual([s.view().focus, s.view().first], [0, 0]);
 });

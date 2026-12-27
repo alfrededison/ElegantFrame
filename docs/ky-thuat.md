@@ -19,7 +19,7 @@ Một app web Tizen, không có bước build: thư mục `app/` được đóng
 
 - **Trang** (`app/index.html`, `app/js/`, `app/css/`) chạy trên Chromium của TV.
 - **Dịch vụ nền** (`app/service/watch.js`) chạy trên Node của TV. Nó đưa màn hình chính trở lại khi bạn thoát một ứng
-  dụng, đóng ứng dụng chạy ẩn quá lâu, và phục vụ trang cài đặt cho điện thoại ở cổng 8702.
+  dụng, đóng ứng dụng chạy ẩn quá lâu, đo CPU và RAM của TV, và phục vụ trang cài đặt cho điện thoại ở cổng 8702.
 
 Khi một ứng dụng đang mở, dịch vụ hỏi TV 0,3 giây một lần xem ứng dụng đó còn hiện không. Ứng dụng tắt hẳn, hoặc khuất
 quá 1,2 giây (The Frame: 1,5 giây), được coi là đã thoát.
@@ -80,6 +80,7 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 | Không tự lên trên The Frame | `frame` phải là `true`. `art` cứ `unknown` thì đọc `artWhy`, rồi xem [phần Art Mode](#the-frame-và-art-mode). |
 | Thoát ứng dụng mà không về màn hình chính | `returnHome` có `true` không, `watching` có phải `null` ngay sau khi mở ứng dụng không, `dropped` có ghi ứng dụng đó không. |
 | Rút điện, bật lại mà không tự lên | `since` và `tvUptimeS` cho biết TV có chạy dịch vụ lúc khởi động không. |
+| TV lag | `load`: CPU và RAM lúc này, phút nặng nhất trong 1 giờ qua. Cũng có ở *Cài đặt → Thông tin → CPU và RAM*. |
 | Điện thoại không mở được trang cài đặt | `setupReady` là `false`: mở màn hình chính trên TV một lần rồi tải lại. |
 
 | Trường | Nghĩa |
@@ -91,6 +92,7 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 | `frameGuard`, `returnHome`, `closeAfterMin` | ba cài đặt mà dịch vụ dùng (`closeAfterMin` là `0`: không đóng ứng dụng chạy ẩn) |
 | `watching`, `watchingSeen` | ứng dụng đang được canh; nó đã từng hiện lên chưa |
 | `dropped` | lần canh gần nhất bị bỏ vì TV không biết ứng dụng đó |
+| `load` | của cả TV, đo 5 giây một lần: `cpu` là % CPU bận, `ram.percent` là % RAM ứng dụng không còn dùng được. `cpuPeak`, `ramPeak`: phút có trung bình cao nhất trong 1 giờ qua, cách đây bao nhiêu phút (`agoMin`), ứng dụng nào mở lâu nhất trong phút đó (`app`; `null`: phần lớn phút đó dịch vụ không biết ứng dụng nào đang mở). `null`: chưa đủ số liệu, hoặc TV không cho đọc (có ghi trong `log`) |
 | `knownApps` | số mã ứng dụng dịch vụ biết. Một ứng dụng có thể có nhiều mã |
 | `inbox`, `setupReady`, `paired` | số mục điện thoại đã gửi đang chờ; trang cài đặt và mã PIN đã sẵn sàng chưa; đã nhận mã riêng của màn hình chính chưa |
 | `full`, `log` | địa chỉ có kèm mã PIN đúng không; 40 việc gần nhất |

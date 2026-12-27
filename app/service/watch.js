@@ -8,6 +8,7 @@
  *  - The Frame: in Art Mode the home screen is just as hidden as behind Smart Hub, and launching it would pull the
  *    TV out of Art Mode. So every launch is a checked one (frameLaunch), and "unknown" means "do not launch".
  *  - Closes apps that stay hidden too long.
+ *  - Measures how busy the TV's processor is and how full its memory (loadOf).
  *  - Serves the setup page for phones on port 8702, and /status.
  *
  * Runs on the TV's Node 4: ES5 and CommonJS only.
@@ -37,6 +38,7 @@ var ENV = (typeof process !== 'undefined' && process.env) || {};
 var TV_HOST = ENV.ELEGANTFRAME_TV_HOST || '127.0.0.1', TV_PORT = +ENV.ELEGANTFRAME_TV_PORT || 8001;
 var ART_PATH = ENV.ELEGANTFRAME_ART_PATH || '/api/v2/channels/com.samsung.art-app?name=RWxlZ2FudEZyYW1lQXBw';   // "ElegantFrameApp"
 var UPTIME_FILE = ENV.ELEGANTFRAME_UPTIME || '/proc/uptime';
+var PROC = ENV.ELEGANTFRAME_PROC || '/proc';
 var SPEED = +ENV.ELEGANTFRAME_SPEED || 1;
 function t(ms) { return Math.max(1, Math.round(ms / SPEED)); }
 
@@ -744,6 +746,154 @@ function clean() {
   });
 }
 
+// ---- load: how busy the processor is and how full the memory, of the whole TV ------------------------------------
+//
+// Read every 5 s and kept by the minute for an hour, with the apps in front: whoever wonders why the TV was slow looks
+// after the fact. Not the load average, which stays high on a Samsung TV that has nothing to do.
+
+var LOAD_MS = t(5000), LOAD_MINUTES = 60, loadAt = 0, cpuLast = null, cpuNow = null, ramNow = null;
+var minutes = [];         // [{at, apps: [{name} | null], cpu: [%], ram: [%]}], a value for every 5 s, oldest first
+var PEAK_READS = 6;       // a minute with fewer is no peak: opening any app keeps the processor busy for a moment
+var opened = null;        // {ids, left}: the app opened with 'stop'. Not watched, only asked for its name (askOpened)
+var procTold = {};
+
+/** Why a number is missing, said once for each file. */
+function procTrouble(name, why) {
+  if (!procTold[name]) note('không đọc được /proc/' + name + ': ' + why);
+  procTold[name] = true;
+}
+
+function readProc(name) {
+  try { return String(fs.readFileSync(PROC + '/' + name)); } catch (e) {
+    procTrouble(name, e && (e.code || e.message));
+    return '';
+  }
+}
+
+/** How much of the time since the last call the cores were at work, in %; null on the first call. */
+function readCpu() {
+  // "cpu  user nice system idle iowait irq softirq steal …": what follows is counted in user already
+  var n = readProc('stat').split('\n')[0].split(/\s+/).slice(1, 9).map(Number), last = cpuLast;
+  var total = n.reduce(function (a, b) { return a + b; }, 0), idle = n[3] + n[4];
+  if (!(total >= 0) || n.length !== 8) {
+    cpuLast = null;
+    procTrouble('stat', 'không như chờ đợi');
+    return null;
+  }
+  cpuLast = { total: total, idle: idle };
+  if (!last || total <= last.total) return null;
+  return Math.max(0, Math.min(100, Math.round(100 - 100 * (idle - last.idle) / (total - last.total))));
+}
+
+/** {percent, usedMb, totalMb}, or null. "Used" is what apps cannot get any more: caches do not count. */
+function readRam() {
+  var text = readProc('meminfo');
+  function mb(name) {
+    var m = new RegExp('^' + name + ':\\s+(\\d+) kB', 'm').exec(text);
+    return m ? m[1] / 1024 : null;
+  }
+  var total = mb('MemTotal'), free = mb('MemAvailable');
+  if (!total || free === null) {
+    procTrouble('meminfo', 'thiếu MemTotal hoặc MemAvailable');
+    return null;
+  }
+  return { percent: Math.round(100 - 100 * free / total), usedMb: Math.round(total - free), totalMb: Math.round(total) };
+}
+
+/**
+ * What the minutes keep of an app (watched or opened): {name}, filled in later. The TV tells the name only once the app
+ * is on screen, and a TV that is slow to open an app is slow because of it.
+ */
+function labelOf(app) { return app.label || (app.label = { name: '' }); }
+
+/**
+ * The TV's answer about an app (s: its status), for its label. False once it has been out of sight for a minute, in which
+ * the TV has answered all along: a TV too busy for that says nothing about the app, and the count (awaySince) starts afresh.
+ */
+function sighted(app, s) {
+  var now = Date.now();
+  if (s && s.visible) {
+    labelOf(app).name = s.name;
+    app.awaySince = 0;
+    return true;
+  }
+  if (!app.awaySince || now < app.awaySince) app.awaySince = now;
+  return now - app.awaySince <= MINUTE;
+}
+
+/** Is the app opened with 'stop' still in front? For the minutes alone: nothing is ever launched or closed on this answer. */
+function askOpened() {
+  var o = opened;
+  if (!o || watched) return;
+  // Asleep, or a Frame showing art: every app is hidden then and nobody left this one. Asked again afterwards.
+  if (power !== 'on' || (asFrame() && artMode === 'on')) {
+    o.left = true;
+    o.awaySince = 0;
+    return;
+  }
+  appState(o.ids, function (s, unknown) {
+    if (opened !== o) return;
+    if (!s && !unknown) { o.awaySince = 0; return; }   // a TV too busy to answer: the app is taken to be where it was
+    if (!sighted(o, s)) opened = null;   // no more questions
+    o.left = !!labelOf(o).name && !(s && s.visible);   // (without a name yet: it is still starting)
+  });
+}
+
+function measure() {
+  var now = Date.now(), gap = now - loadAt;
+  if (gap >= 0 && gap < LOAD_MS) return;   // (below 0: the TV's clock was set back)
+  loadAt = now;
+  // A TV that is overloaded lets this service wait as well: such a read stands for all the time since the last one, or
+  // the worst moments would be the ones that do not count. After more than a minute the service was paused.
+  var times = 1;
+  if (gap > MINUTE) cpuLast = null;
+  else if (gap > 0) times = Math.round(gap / LOAD_MS);
+  cpuNow = readCpu();
+  ramNow = readRam();
+  minutes = minutes.filter(function (m) { return m.at <= now && now - m.at <= LOAD_MINUTES * MINUTE; });
+  var minute = minutes[minutes.length - 1];
+  // A minute that begins with a long wait began with it, not at the end of it: else it would take in up to two minutes.
+  if (!minute || now - minute.at >= MINUTE) minutes.push(minute = { at: now - (times - 1) * LOAD_MS, apps: [], cpu: [], ram: [] });
+  var front = watched || (opened && !opened.left ? opened : null);
+  var label = front && front.label !== null ? labelOf(front) : null;
+  while (times--) {
+    minute.apps.push(label);
+    if (cpuNow !== null) minute.cpu.push(cpuNow);
+    if (ramNow) minute.ram.push(ramNow.percent);
+  }
+  askOpened();
+}
+
+/** The app that was in front at most of the reads; null when at most of them there was none the service knew. */
+function mostSeen(labels) {
+  var count = {}, best = '';
+  count['app '] = 0;
+  labels.forEach(function (label) {
+    var name = (label && label.name) || '', key = 'app ' + name;
+    count[key] = (count[key] || 0) + 1;
+    if (count[key] > count['app ' + best]) best = name;
+  });
+  return best || null;
+}
+
+/** The minute of the last hour with the highest average (the latest of equals): {percent, agoMin, app}, or null. */
+function peak(key, full) {
+  var best = null, most = 0;
+  minutes.forEach(function (m) {
+    if (m[key].length < PEAK_READS) return;
+    var average = m[key].reduce(function (a, b) { return a + b; }, 0) / m[key].length;
+    if (average >= most) { best = m; most = average; }
+  });
+  if (!best) return null;
+  var app = mostSeen(best.apps);
+  return { percent: Math.round(most), agoMin: Math.ceil((Date.now() - best.at) / MINUTE), app: app && !full ? NEEDS_PIN : app };
+}
+
+/** For the settings sheet (GET /api/local/load) and /status. */
+function loadOf(full) {
+  return { cpu: cpuNow, ram: ramNow, cpuPeak: peak('cpu', full), ramPeak: peak('ram', full) };
+}
+
 // ---- web server on port 8702: setup from a phone or laptop, and a status page ---------------------------------
 //
 //   GET  /                      the setup page (sent here by the home screen)
@@ -758,6 +908,7 @@ function clean() {
 //     POST state                {pin, state}
 //     GET  inbox                {items, upto, more, run, ready}; reading removes nothing. ready false: the service
 //                               started anew and needs page and state again
+//     GET  load                 how busy the TV is (loadOf)
 //     POST ack                  {upto, run}: everything up to that number is stored, and only now dropped
 //
 // Refused: a Host that is a name (a web page pointing its own name at the TV), and on the PIN routes the Origin of
@@ -976,7 +1127,7 @@ function statusOf(full) {
     since: new Date(started).toString(), power: power, powerOnReads: onReads, frame: frame, frameGuard: frameGuard,
     returnHome: returnHome, art: artMode, artAgeS: artAt ? Math.round((Date.now() - artAt) / 1000) : null, artWhy: artWhy,
     watching: watched ? (full ? watched.ids : NEEDS_PIN) : null, watchingSeen: watched ? !!watched.seenRunning : null,
-    dropped: dropped && !full ? { ids: NEEDS_PIN, at: dropped.at } : dropped,
+    dropped: dropped && !full ? { ids: NEEDS_PIN, at: dropped.at } : dropped, load: loadOf(full),
     knownApps: known.length, tvUptimeS: tvUptimeS(), closeAfterMin: closeAfter / MINUTE, inbox: inbox.length,
     setupReady: !!(page && pin), paired: !!token, full: full, log: full ? log : openLog
   };
@@ -1010,6 +1161,7 @@ function handle(req, res) {
       box.ready = !!(page && pin);   // false: this service was started anew and has yet to be given page and PIN
       return json(res, 200, box);
     }
+    if (path === '/api/local/load' && method === 'GET') return json(res, 200, loadOf(true));
     if (method !== 'POST') return json(res, 405, {});
     return readBody(req, res, function (body) {
       if (body === null) return json(res, 413, { error: 'quá lớn' });
@@ -1086,13 +1238,15 @@ function tick() {
   var now = Date.now();
   if (now - lastTick > 3000) {
     note('dịch vụ vừa bị tạm dừng ' + Math.round((now - lastTick) / 1000) + ' giây');
-    if (watched) { watched.hiddenSince = 0; watched.goneSince = 0; watched.unknownSince = 0; }
+    if (watched) { watched.hiddenSince = 0; watched.goneSince = 0; watched.unknownSince = 0; watched.awaySince = 0; }
+    if (opened) opened.awaySince = 0;
     hiddenSince = {};
     onReads = 0;
     stopHome('dịch vụ vừa bị tạm dừng');
   }
   lastTick = now;
   checkPower();
+  measure();
   if (power === 'on') clean();
   if (!watched) return guard();
   if (Date.now() - watched.since > GIVE_UP_MS && !watched.seenRunning) { watched = null; return; }
@@ -1110,7 +1264,7 @@ function tick() {
     if (watched !== w) return;   // the home screen has opened another app meanwhile: this answer is about the old one
     if (!s) {
       // "No such app" from the TV, for every id, and for UNKNOWN_MS on end. A TV that does not answer starts the count afresh.
-      if (!unknown) { w.unknownSince = 0; return; }
+      if (!unknown) { w.unknownSince = 0; w.awaySince = 0; return; }
       if (!w.unknownSince) { w.unknownSince = Date.now(); return; }
       if (Date.now() - w.unknownSince < UNKNOWN_MS) return;
       dropped = { ids: w.ids, at: new Date().toTimeString().slice(0, 8) };
@@ -1118,7 +1272,10 @@ function tick() {
       return note('thôi canh {app}: TV không biết app này', w.ids.join(', '));
     }
     w.unknownSince = 0;
+    var inSight = sighted(w, s);
     if (s.visible) { watched.seenRunning = true; watched.hiddenSince = 0; watched.goneSince = 0; return; }
+    // It does not come up. What the TV has been busy with is not this app's doing, even if it is opened after all one day.
+    if (!inSight && !w.seenRunning) w.label = null;
     if (s.running && !watched.seenRunning) return;        // still starting
     var ids = watched.ids, others = watched.others;
     if (!s.running && watched.seenRunning) {              // it ran and now it is gone: the user closed it
@@ -1182,9 +1339,11 @@ function readRequest() {
     if (stop) {
       // With 'stop' guard() must not find the launched app a moment later and watch it after all.
       released = ids.length ? ids : (watched ? watched.ids : released);
+      opened = ids.length ? { ids: ids, left: false } : null;
       watched = null;
     } else if (ids.length) {
       released = [];
+      opened = null;
       watched = { ids: ids, since: Date.now(), seenRunning: false,
         others: idList(got['key others'] || known).filter(function (id) { return ids.indexOf(id) === -1; }) };
     } else if (got['key others'] && watched) {
