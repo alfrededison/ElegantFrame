@@ -17,13 +17,13 @@ const SOURCE = fs.readFileSync(SERVICE, 'utf8');
 const PLATFORM = fs.readFileSync(path.join(__dirname, '..', 'app', 'js', 'platform.js'), 'utf8');   // the page's side of the messages
 const SIDE_BY_SIDE = { concurrency: true };
 const HOME = 'ElegantFrm.Home';
-const SPEED = 10;
+const SPEED = 5;   // at 10 a busy computer (CI) misses the service's waits: 150 ms for an answer of the TV
 const tv = (ms) => ms / SPEED;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'elegantframe-watch-'));
 process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
 
-async function until(check, what, ms = 5000) {
+async function until(check, what, ms = 10000) {
   const end = Date.now() + ms;
   for (;;) {
     if (await check()) return;
