@@ -21,7 +21,7 @@ function keysInCode() {
     for (const m of src.matchAll(/\bT\('((?:[^'\\]|\\.)*)'/g)) keys.add(m[1].replace(/\\'/g, "'"));
   }
   const html = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
-  for (const m of html.matchAll(/<(\w+)[^>]*\sdata-t[^>]*>([\s\S]*?)<\/\1>/g)) keys.add(m[2].replace(/\s+/g, ' ').trim());
+  for (const m of html.matchAll(/<(\w+)\b[^>]*\sdata-t[^>]*>([\s\S]*?)<\/\1>/g)) keys.add(m[2].replace(/\s+/g, ' ').trim());
   return keys;
 }
 
@@ -61,7 +61,7 @@ test('i18n: the phone setup page has English for each of its strings', () => {
   const html = fs.readFileSync(path.join(APP, 'service', 'setup.html'), 'utf8');
   const dict = new Set([...html.matchAll(/^\s*'((?:[^'\\]|\\.)*)':/gm)].map((m) => m[1].replace(/\\'/g, "'")));
   const keys = new Set();
-  for (const m of html.matchAll(/<(\w+)[^>]*\sdata-t[^>]*>([\s\S]*?)<\/\1>/g)) keys.add(m[2].replace(/\s+/g, ' ').trim().replace(/&amp;/g, '&'));
+  for (const m of html.matchAll(/<(\w+)\b[^>]*\sdata-t[^>]*>([\s\S]*?)<\/\1>/g)) keys.add(m[2].replace(/\s+/g, ' ').trim().replace(/&amp;/g, '&'));
   for (const m of html.matchAll(/data-tp="([^"]+)"/g)) keys.add(m[1]);
   for (const m of html.matchAll(/\bL\('((?:[^'\\]|\\.)*)'/g)) keys.add(m[1]);
   assert.ok(keys.size > 30);

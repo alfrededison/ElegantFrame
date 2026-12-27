@@ -4,6 +4,8 @@
  *
  * Thêm một chủ đề: một khối biến màu ở đây (danh sách biến ở đầu base.css), một dòng trong THEMES của settings.js, và
  * hình của nó: node tools/shots.js <preview> --themes.
+ * Chủ đề riêng của từng nhà (gửi từ điện thoại) mượn data-theme của kiểu nền nó chọn, thêm data-custom; customtheme.js
+ * đặt các biến màu của nó vào style của <html>. Luật riêng cho chúng nằm cuối file.
  * Kích thước và vị trí giữ nguyên ở mọi chủ đề: chỉ đổi màu, bo góc, bóng và phông chữ. Riêng hàng ứng dụng ở Trang chủ
  * nhỏ hơn khi có khay bên dưới, để khay che ít hình nền.
  */
@@ -131,7 +133,12 @@ html[data-theme="aero"] {
   --focus-mute: #2C4C66;
 
   --font-display: 'Be Vietnam Pro', sans-serif;
-  --ring: 0 0 0 4px #F6FBFF, 0 0 0 8px #37A9E8, 0 0 46px 16px rgba(96, 200, 255, 0.75);
+  /* The light around what the remote is on, the line it comes from, a darker one, and the ring of today when selected. */
+  --glow-rgb: 96, 200, 255;
+  --halo: #37A9E8;
+  --rim: #3C7FB1;
+  --rimToday: #1C7FC4;
+  --ring: 0 0 0 4px #F6FBFF, 0 0 0 8px var(--halo), 0 0 46px 16px rgba(var(--glow-rgb), 0.75);
 
   --shade: rgba(0, 0, 0, 0.5);
   --glassTint: rgba(9, 32, 56, 0.66);
@@ -187,7 +194,7 @@ html[data-theme="aero"] .dkIcon::after, html[data-theme="aero"] .drIcon::after {
 
 /* Its lists, and the gallery's, are cut at their edge: a glow that fits in the room they leave. */
 html[data-theme="aero"] #drawer, html[data-theme="aero"] #gallery {
-  --ring: 0 0 0 4px #F6FBFF, 0 0 0 8px #37A9E8, 0 0 12px 9px rgba(96, 200, 255, 0.6);
+  --ring: 0 0 0 4px var(--iv), 0 0 0 8px var(--halo), 0 0 12px 9px rgba(var(--glow-rgb), 0.6);
 }
 
 html[data-theme="aero"] .drIn { border-radius: 12px; box-shadow: inset 0 0 0 2px rgba(214, 238, 255, 0.24); }
@@ -196,10 +203,10 @@ html[data-theme="aero"] #drawer.drPick .drTitle, html[data-theme="aero"] .drCoun
 /* ---- Lịch ---- */
 
 html[data-theme="aero"] #calGrid .cell { border-radius: 10px; }
-html[data-theme="aero"] #calGrid .sel { background: var(--focus); box-shadow: 0 0 0 2px #FFFFFF, 0 0 26px 6px rgba(96, 200, 255, 0.6); }
+html[data-theme="aero"] #calGrid .sel { background: var(--focus); box-shadow: 0 0 0 2px #FFFFFF, 0 0 26px 6px rgba(var(--glow-rgb), 0.6); }
 /* The ring of today, in a blue that shows on this fill. */
 html[data-theme="aero"] #calGrid .sel.today {
-  box-shadow: inset 0 0 0 4px #1C7FC4, 0 0 0 2px #FFFFFF, 0 0 26px 6px rgba(96, 200, 255, 0.6);
+  box-shadow: inset 0 0 0 4px var(--rimToday), 0 0 0 2px #FFFFFF, 0 0 26px 6px rgba(var(--glow-rgb), 0.6);
 }
 html[data-theme="aero"] #calGrid .sel b { color: var(--paper-ink); }
 html[data-theme="aero"] .cdHours span, html[data-theme="aero"] .dHours i, html[data-theme="aero"] .cdEvent,
@@ -212,7 +219,7 @@ html[data-theme="aero"] .wpCard, html[data-theme="aero"] .wpDay { border-radius:
 html[data-theme="aero"] .wpDay.sel { box-shadow: inset 0 0 0 3px rgba(var(--iv-rgb), 0.7), var(--lift); }
 html[data-theme="aero"] .wpDay.focused {
   background: linear-gradient(180deg, #F3FAFE 0%, #DDF1FC 40%, #C6E9FD 40%, #A7D9F5 100%);
-  box-shadow: 0 0 0 2px #FFFFFF, 0 0 40px 10px rgba(96, 200, 255, 0.65);
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 40px 10px rgba(var(--glow-rgb), 0.65);
 }
 html[data-theme="aero"] .wpDay.focused .wpChip { background: #2B5D85; border-radius: 12px; }
 html[data-theme="aero"] .wpDay.focused .wpTrack { background: rgba(11, 35, 56, 0.2); }
@@ -231,9 +238,9 @@ html[data-theme="aero"] #settingsPane {
 html[data-theme="aero"] .setGroup, html[data-theme="aero"] #settings .inputRow { border-radius: 8px; }
 html[data-theme="aero"] .setGroup.focused, html[data-theme="aero"] #settings .inputRow.focused,
 html[data-theme="aero"] .glRow.focused, html[data-theme="aero"] .tab.focused {
-  box-shadow: inset 0 0 0 2px #FFFFFF, 0 0 0 2px #3C7FB1, 0 0 26px 4px rgba(96, 200, 255, 0.55);
+  box-shadow: inset 0 0 0 2px #FFFFFF, 0 0 0 2px var(--rim), 0 0 26px 4px rgba(var(--glow-rgb), 0.55);
 }
-html[data-theme="aero"] .drIn.focused { box-shadow: inset 0 0 0 2px #3C7FB1, inset 0 0 0 4px #FFFFFF; }   /* cut at its edge */
+html[data-theme="aero"] .drIn.focused { box-shadow: inset 0 0 0 2px var(--rim), inset 0 0 0 4px #FFFFFF; }   /* cut at its edge */
 html[data-theme="aero"] .glImg, html[data-theme="aero"] .glImg img { border-radius: 12px; }
 html[data-theme="aero"] .glPanel { border-radius: 18px; background: var(--streaks), #10314F; }
 html[data-theme="aero"] .glRow { border-radius: 10px; }
@@ -547,3 +554,54 @@ html[data-theme^="tvosC"] .icBox:not(.icFill)::after, html[data-theme="rainbow"]
   left: 0; top: 0; right: 0; bottom: 0;
   border-radius: inherit;
 }
+
+/* ==== chủ đề riêng ==============================================================================
+   data-custom: a theme of the family's own (customtheme.js) over the look it is based on. Its colours are variables in the
+   style of <html>, which win there; here is what the looks above write out as colours, or set again further in, and the
+   corners, which are the theme's. data-frame: it also has a frame, as Khung gỗ. */
+
+/* Based on a picture ("rainbowPicture": the shapes of ^="rainbow"): its own behind the panes. */
+html[data-theme="rainbowPicture"] #tabs, html[data-theme="rainbowPicture"] #aqiCard, html[data-theme="rainbowPicture"] #dock::before,
+html[data-theme="rainbowPicture"] .dkBar, html[data-theme="rainbowPicture"] .wpCard, html[data-theme="rainbowPicture"] .wpDay,
+html[data-theme="rainbowPicture"] #calendar, html[data-theme="rainbowPicture"] #calDetail, html[data-theme="rainbowPicture"] #drawer,
+html[data-theme="rainbowPicture"] #settings, html[data-theme="rainbowPicture"] #setupPanel, html[data-theme="rainbowPicture"] #gallery {
+  background-color: var(--ink);
+  background-image: linear-gradient(var(--glassTint), var(--glassTint)), var(--picture);
+}
+html[data-theme="rainbowPicture"] .wpDay.focused { background: var(--paper); }
+
+/* The screens that fill the TV are a little darker. */
+html[data-custom] #calendar, html[data-custom] #calDetail, html[data-custom] #drawer, html[data-custom] #setupPanel,
+html[data-custom] #gallery { --glassTint: var(--pageTint); }
+html[data-custom] #dock::before { --glassTint: var(--paneTint); }
+html[data-custom][data-theme="classic"] #calendar { background: rgba(var(--ink-rgb), 0.86); }
+html[data-custom][data-theme="classic"] #calDetail { background: rgba(var(--ink-rgb), 0.97); }
+
+html[data-custom] #calGrid .today:not(.sel) { box-shadow: inset 0 0 0 3px var(--gold); }
+html[data-custom] #calGrid .sel b { color: var(--paper-ink); }
+html[data-custom] .wpDay.focused .wpChip { background: var(--chip); }
+html[data-custom] .wpDay.focused .wpTrack { background: rgba(var(--focus-ink-rgb), 0.18); }
+html[data-custom] .wpDay.focused .wpDrop { color: var(--paper-ink); }
+html[data-custom] .glPanel { background: var(--tile-low); }
+html[data-custom] .icName, html[data-custom] .icFit { background: var(--tile) !important; }   /* icons.js writes the brown of Mặc định */
+html[data-custom][data-theme="aero"] .wpDay.focused { background: var(--focus); }
+html[data-custom][data-theme="aero"] #settingsPane {
+  background: linear-gradient(rgba(var(--ink-rgb), 0.5), rgba(var(--ink-rgb), 0.5)) 8px 118px / 854px 732px no-repeat;
+}
+
+/* --corner is that of a card. Icons keep a little of theirs. */
+html[data-custom] #aqiCard, html[data-custom] .wpCard, html[data-custom] .wpDay { border-radius: var(--corner); }
+html[data-custom] #tabs, html[data-custom] .dkBar { border-radius: calc(var(--corner) * 1.2); }
+html[data-custom] .tab, html[data-custom] .dkMode { border-radius: var(--corner); }
+html[data-custom] #dock::before, html[data-custom] .dkFrame { border-radius: calc(var(--corner) * 1.45); }
+html[data-custom] #settings { border-radius: calc(var(--corner) * 1.55); }
+html[data-custom] .dkIcon { border-radius: calc(8px + var(--corner) * 0.6); }
+html[data-custom] .drIcon { border-radius: calc(10px + var(--corner) * 0.66); }
+html[data-custom] .drIn { border-radius: calc(4px + var(--corner) * 0.8); }
+
+html[data-frame] #tabs, html[data-frame] #aqiCard, html[data-frame] .dkBar { --edge: var(--edgeThin); }
+html[data-frame] #tabs, html[data-frame] #aqiCard, html[data-frame] .dkBar, html[data-frame] .wpCard,
+html[data-frame] .wpDay:not(.sel):not(.focused) { box-shadow: var(--edge), var(--lift, 0 0 0 transparent); }
+html[data-frame] #settings { box-shadow: var(--edge), 0 40px 90px rgba(0, 0, 0, 0.5); }
+html[data-frame] #calendar, html[data-frame] #calDetail, html[data-frame] #drawer, html[data-frame] #setupPanel,
+html[data-frame] #gallery { box-shadow: var(--edgePage); }

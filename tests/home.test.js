@@ -322,6 +322,7 @@ function boot(t, o) {
     setServiceOption: note('Platform.setServiceOption'), helloService: note('Platform.helloService'),
     setTvScreenSaver: note('Platform.setTvScreenSaver')
   };
+  global.CustomTheme = fresh('../app/js/customtheme.js');
   global.Core = fresh('../app/js/core.js').Core;
   for (const name of ['day', 'weather', 'resume', 'settings']) Core.on(name, (d) => emitted.push([name, d]));
 
@@ -656,6 +657,12 @@ test('home settings: clock, lunar line, page motion, and what the phone sent', (
   Core.emit('settings', 'theme');
   assert.equal(h.doc.documentElement.attrs['data-theme'], 'aero');
   assert.equal(h.themeMeasured, 'aero', 'on before the row measures its icons');
+  h.doc.documentElement.style = { setProperty(k, v) { this[k] = v; }, removeProperty(k) { delete this[k]; } };
+  h.doc.documentElement.removeAttribute = function (k) { delete this.attrs[k]; };
+  CustomTheme.use([{ id: 'own-a', name: 'Biển', base: 'tvos', colors: { ink: '#001122' } }]);
+  Core.settings.theme = 'own-a';
+  Core.emit('settings', 'theme');
+  assert.deepEqual([h.doc.documentElement.attrs['data-theme'], h.doc.documentElement.style['--ink']], ['tvos', '#001122'], 'one of the family\'s own');
   Core.settings.pageMotion = 'fade';
   Core.emit('settings', 'pageMotion');
   assert.equal(h.doc.body.classes.has('fadePages'), true);

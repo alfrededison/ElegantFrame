@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-t>Cài đặt màn hình chính TV</title>
+<!-- The app's own files, for the themes: profile.js writes them into this page (tag by tag, as they stand here) before
+     the TV serves it. The stylesheets never apply to this page: they are for the preview, a frame with the TV's pages. -->
+<script src="../js/customtheme.js"></script>
+<link class="tv" rel="stylesheet" media="not all" href="../css/base.css">
+<link class="tv" rel="stylesheet" media="not all" href="../css/home.css">
+<link class="tv" rel="stylesheet" media="not all" href="../css/weather.css">
+<link class="tv" rel="stylesheet" media="not all" href="../css/drawer.css">
+<link class="tv" rel="stylesheet" media="not all" href="../css/themes.css">
 <style>
   :root { --bg: #0d0f14; --card: #171a22; --line: #262b36; --text: #f2f3f5; --dim: #9aa1ad; --accent: #ff8a3d; --bad: #ff6b6b; }
   * { box-sizing: border-box; }
@@ -33,6 +41,32 @@
   .err { color: var(--bad); }
   .ok { color: #7bd88f; }
   #pin { font-size: 28px; letter-spacing: 8px; text-align: center; }
+  /* ---- own themes ---- */
+  .own { display: flex; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .own img { flex: none; width: 91px; height: 78px; margin-right: 14px; border-radius: 10px; }
+  .own div { flex: 1; min-width: 0; }
+  .own b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .own small { margin: 0; }
+  .own button { margin: 8px 6px 0 0; padding: 7px 12px; font-size: 14px; }
+  #editor { margin-top: 18px; }
+  /* Stays in sight while the colours under it are changed. */
+  .stage { position: sticky; top: 0; z-index: 2; margin: 0 -10px; padding: 8px 10px; background: var(--card); }
+  .screen { position: relative; overflow: hidden; height: 0; padding-top: 56.25%; border-radius: 12px; background: #000; }
+  .screen iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .scenes { justify-content: center; margin-top: 8px; }
+  .scenes button { padding: 6px 14px; font-size: 14px; }
+  .scenes button.on { border-color: var(--accent); color: var(--accent); }
+  .field { display: block; margin-top: 14px; color: var(--dim); font-size: 14px; }
+  .field input, .field select { display: block; width: 100%; margin-top: 6px; }
+  .field input[type=range] { height: 32px; accent-color: var(--accent); }
+  select { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: #0f1218; color: var(--text); font-size: 16px; }
+  .colours { display: flex; margin-top: 14px; }
+  .colours label { flex: 1; color: var(--dim); font-size: 13px; text-align: center; }
+  .colours label + label { margin-left: 8px; }
+  input[type=color] { display: block; width: 100%; height: 44px; margin: 0 0 4px; padding: 3px; border-radius: 10px; border: 1px solid var(--line); background: #0f1218; }
+  .row input[type=color] { flex: none; width: 64px; margin: 0; }
+  .row input[type=range] { height: 32px; accent-color: var(--accent); }
+  button:disabled { opacity: 0.45; }
   .lang { float: right; margin-top: 12px; color: var(--accent); text-decoration: none; font-size: 15px; }
 </style>
 </head>
@@ -78,10 +112,58 @@
       <div class="row"><button class="danger" id="clear" data-t>Xóa hết ảnh gia đình trên TV</button></div>
     </section>
 
+    <section id="themes">
+      <h2 data-t>Chủ đề riêng</h2>
+      <p data-t>Tự chọn màu, ảnh sau các khung và viền khung, hoặc mở một file chủ đề. Bạn xem thử ngay ở đây; TV chỉ đổi khi
+        bạn bấm "Gửi lên TV".</p>
+      <div id="own"></div>
+      <div class="row"><button id="newTheme" data-t>+ Tạo chủ đề</button><button id="openTheme" data-t>Mở file chủ đề…</button></div>
+      <input type="file" id="themeFile" accept=".json,application/json" hidden>
+      <p id="themeMsg"></p>
+
+      <div id="editor" hidden>
+        <div class="stage">
+          <div class="screen" id="screen"><iframe id="stage" sandbox="allow-same-origin" tabindex="-1" title="TV"></iframe></div>
+          <div class="row scenes"><button id="sceneHome" data-t>Trang chủ</button><button id="sceneWx" data-t>Thời tiết</button></div>
+        </div>
+        <small id="draftNote"></small>
+        <label class="field"><span data-t>Tên chủ đề</span><input id="thName" maxlength="24"></label>
+        <label class="field"><span data-t>Kiểu nền</span>
+          <select id="thBase">
+            <option value="tvos" data-t>Kính mờ (Apple TV)</option>
+            <option value="tvosCrystal" data-t>Kính trắng (Crystal Glass)</option>
+            <option value="tvosClear" data-t>Kính trong suốt</option>
+            <option value="aero" data-t>Kính bóng (Aero Vista)</option>
+            <option value="picture" data-t>Ảnh của bạn (như Khung gỗ)</option>
+            <option value="classic" data-t>Màu trơn (Mặc định)</option>
+          </select></label>
+        <div id="pictureBox">
+          <div class="row"><button id="pickPicture" data-t>Chọn ảnh cho khung…</button></div>
+          <input type="file" id="pictureFile" accept="image/*" hidden>
+          <small data-t>Cả màn hình dùng chung một ảnh, mỗi khung hiện phần nằm sau nó: vân gỗ, đá, vải hay dải màu là hợp nhất.
+            Chỗ quá sáng được làm tối bớt để chữ dễ đọc.</small>
+        </div>
+        <div class="colours">
+          <label><input type="color" id="thInk"><span data-t>Nền khung</span></label>
+          <label><input type="color" id="thIv"><span data-t>Chữ</span></label>
+          <label><input type="color" id="thGold"><span data-t>Nhấn</span></label>
+          <label><input type="color" id="thFocus"><span data-t>Đang chọn</span></label>
+        </div>
+        <label class="field"><span data-t>Nền khung đậm nhạt</span><input type="range" id="thTint" step="0.01"></label>
+        <label class="field"><span data-t>Bo góc</span><input type="range" id="thCorner" min="0" step="1"></label>
+        <label class="field" for="thFrame"><span data-t>Viền khung (kéo hết sang trái: không có)</span></label>
+        <div class="row"><input type="range" id="thFrame" min="0" step="1"><input type="color" id="thFrameColor"></div>
+        <p id="thWarn"></p>
+        <button class="primary" id="sendTheme" data-t>Gửi lên TV</button>
+        <p id="editMsg"></p>
+        <div class="row"><button id="saveTheme" data-t>Tải file chủ đề</button><button id="closeTheme" data-t>Đóng</button></div>
+      </div>
+    </section>
+
     <section>
       <h2 data-t>Sao lưu và khôi phục</h2>
-      <p data-t>File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, hình nền, hàng ứng dụng ở Trang chủ… Ảnh gia đình
-        không nằm trong file.</p>
+      <p data-t>File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, hình nền, chủ đề riêng, hàng ứng dụng ở Trang chủ…
+        Ảnh gia đình không nằm trong file.</p>
       <div class="row"><button id="backup" data-t>Tải file sao lưu</button><button id="restore" data-t>Khôi phục từ file…</button></div>
       <input type="file" id="restoreFile" accept=".json,application/json" hidden>
       <p id="backupMsg"></p>
@@ -130,8 +212,70 @@
     'Đang xử lý và gửi {0}/{1}…': 'Resizing and sending {0}/{1}…',
     'Xóa hết ảnh gia đình trên TV?': 'Delete all family photos on the TV?',
     'Đã gửi lệnh xóa.': 'Delete sent.',
+    'Chủ đề riêng': 'Your own themes',
+    'Tự chọn màu, ảnh sau các khung và viền khung, hoặc mở một file chủ đề. Bạn xem thử ngay ở đây; TV chỉ đổi khi bạn bấm "Gửi lên TV".': 'Choose the colours, a picture behind the panels and a frame, or open a theme file. You see it here first; the TV changes only when you press "Send to the TV".',
+    '+ Tạo chủ đề': '+ New theme',
+    'Mở file chủ đề…': 'Open a theme file…',
+    'Tên chủ đề': 'Name of the theme',
+    'Kiểu nền': 'Starts from',
+    'Kính mờ (Apple TV)': 'Frosted glass (Apple TV)',
+    'Kính trắng (Crystal Glass)': 'White glass (Crystal Glass)',
+    'Kính trong suốt': 'Clear glass',
+    'Kính bóng (Aero Vista)': 'Glossy glass (Aero Vista)',
+    'Ảnh của bạn (như Khung gỗ)': 'Your picture (as Wooden frame)',
+    'Màu trơn (Mặc định)': 'Plain colour (Default)',
+    'Chọn ảnh cho khung…': 'Choose a picture for the panels…',
+    'Cả màn hình dùng chung một ảnh, mỗi khung hiện phần nằm sau nó: vân gỗ, đá, vải hay dải màu là hợp nhất. Chỗ quá sáng được làm tối bớt để chữ dễ đọc.': 'The whole screen shares one picture and each panel shows the part behind it: wood, stone, cloth or soft colours suit it best. Parts that are too bright are darkened so that text stays readable.',
+    'Nền khung': 'Panels',
+    'Chữ': 'Text',
+    'Nhấn': 'Accent',
+    'Đang chọn': 'Selected',
+    'Nền khung đậm nhạt': 'How solid the panels are',
+    'Bo góc': 'Round corners',
+    'Viền khung (kéo hết sang trái: không có)': 'Frame (all the way left: none)',
+    'Gửi lên TV': 'Send to the TV',
+    'Tải file chủ đề': 'Download the theme file',
+    'Đóng': 'Close',
+    'Sửa': 'Edit',
+    'Tải về': 'Download',
+    'Xóa': 'Delete',
+    'Đang dùng trên TV': 'On the TV now',
+    'Chủ đề của tôi': 'My theme',
+    'Đây là bản xem thử, TV chưa thay đổi gì.': 'This is a preview; nothing has changed on the TV.',
+    'Đang xem thử “{0}”, chưa gửi lên TV.': 'Previewing “{0}”, not sent to the TV yet.',
+    'File này không phải file chủ đề của ElegantFrame.': 'This is not an ElegantFrame theme file.',
+    'Kiểu nền “{0}” không có trong phiên bản này.': 'This version has no base called “{0}”.',
+    'Không đọc được ảnh trong file. Hãy chọn ảnh khác cho khung.': 'The picture in the file could not be read. Choose another one for the panels.',
+    'Trên TV đã có chủ đề “{0}”. Thay bằng bản này?': 'The TV already has a theme called “{0}”. Replace it with this one?',
+    'TV đã có {0} chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.': 'The TV already has {0} themes of your own. Delete one and send again.',
+    'Đã gửi. TV đổi sang chủ đề này sau vài giây.': 'Sent. The TV changes to this theme in a few seconds.',
+    'Xóa chủ đề “{0}” trên TV?': 'Delete the theme “{0}” on the TV?',
+    'Chữ phải sáng hơn nền khung rõ rệt thì mới đọc được. Hãy đổi một trong hai màu.': 'Text must be clearly lighter than the panels to be readable. Change one of the two colours.',
+    'Chọn một ảnh cho khung rồi mới gửi được.': 'Choose a picture for the panels before sending.',
+    'Đặt tên cho chủ đề rồi mới gửi được.': 'Give the theme a name before sending.',
+    'Chữ hoặc màu nhấn hơi chìm vào nền khung, đọc từ xa có thể khó.': 'The text or the accent is close to the panels and may be hard to read from the sofa.',
+    'Lịch': 'Calendar',
+    'Trang chủ': 'Home',
+    'Thời tiết': 'Weather',
+    'Thứ Sáu, 25 tháng 12': 'Friday, December 25',
+    '17 tháng 11 âm lịch': 'lunar 17/11',
+    'Hôm nay': 'Today',
+    'Giáng sinh': 'Christmas',
+    '7 ngày': '7 days',
+    'Tết Dương lịch': 'New Year',
+    'Nhiều mây': 'Cloudy',
+    'Hà Nội': 'Hanoi',
+    'Kém': 'Moderate',
+    'Hạn chế ra ngoài': 'Stay in if you can',
+    'Bây giờ': 'Now',
+    'Cao / thấp': 'High / low',
+    'Mưa': 'Rain',
+    'Gió': 'Wind',
+    'Độ ẩm': 'Humidity',
+    '24 giờ tới': 'Next 24 hours',
+    'Không khí': 'Air quality',
     'Sao lưu và khôi phục': 'Backup and restore',
-    'File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, hình nền, hàng ứng dụng ở Trang chủ… Ảnh gia đình không nằm trong file.': 'The backup file holds every setting on the TV: city, birthdays, wallpaper, the apps on Home… Family photos are not in it.',
+    'File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, hình nền, chủ đề riêng, hàng ứng dụng ở Trang chủ… Ảnh gia đình không nằm trong file.': 'The backup file holds every setting on the TV: city, birthdays, wallpaper, your own themes, the apps on Home… Family photos are not in it.',
     'Tải file sao lưu': 'Download a backup',
     'Khôi phục từ file…': 'Restore from a file…',
     'Đã tạo file {0}.': 'Created the file {0}.',
@@ -212,6 +356,7 @@
     if (s.version) $('intro').textContent = L('Phiên bản {0}', s.version);
     $('cityNow').textContent = s.location ? L('Đang dùng: {0}', s.location.name) : '';
     $('photoNow').textContent = L('Trên TV đang có {0} ảnh gia đình.', s.photos || 0);
+    showThemes();
     if (first) showBdays(s.birthdays);
   }
 
@@ -296,7 +441,9 @@
     });
   }
 
+  /** The whole canvas of ctx filled with the picture. */
   function cover(ctx, img, anchorY) {
+    var W = ctx.canvas.width, H = ctx.canvas.height;
     var s = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
     ctx.drawImage(img, (W - w) / 2, -Math.max(0, Math.min(h - H, (h - H) * anchorY)), w, h);
   }
@@ -378,9 +525,418 @@
       .catch(function (e) { $('photoMsg').className = 'err'; $('photoMsg').textContent = L(e.message); });
   };
 
+  function download(name, content) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+  }
+
+  // ---- themes of one's own: {app, type: 'theme', v, …} (app/js/customtheme.js) --------------------------
+  //
+  // draft is the theme being looked at, as the fields have it; CustomTheme.fill(draft) is the whole of it. Nothing leaves
+  // this page before "Gửi lên TV": the preview is a frame in this page, dressed by the code that dresses the TV.
+
+  var CT = typeof CustomTheme === 'undefined' ? null : CustomTheme;   // null: the TV could not put it into this page
+  var THEME_FILE_MAX = 6000000;   // bytes: a file made elsewhere may have a large picture, made small here
+  var draft = null, chosen = false, original = null;   // chosen: its colours are no longer just those of its base
+  var stageReady = false, landscapes = null;
+
+  if (!CT) $('themes').hidden = true;
+
+  function ownThemes() { return (state && state.config && state.config.themes) || []; }
+  function setOwnThemes(list) {
+    state.config = Object.assign({}, state.config, { themes: list });
+    showThemes();
+  }
+  /** Beside the list of themes, or with `edit` under the button of the editor, which is a screen further down. */
+  function tell(text, kind, edit) {
+    $('themeMsg').textContent = $('editMsg').textContent = '';
+    var el = $(edit ? 'editMsg' : 'themeMsg');
+    el.className = kind || '';
+    el.textContent = text;
+  }
+  function tellError(e) { tell(L(e.message), 'err'); }
+  function editError(e) { tell(L(e.message), 'err', true); }
+
+  function showThemes() {
+    if (!CT) return;
+    var worn = state && state.config && state.config.settings ? state.config.settings.theme : '';
+    $('own').innerHTML = '';
+    ownThemes().forEach(function (t) {
+      var row = document.createElement('div'), img = document.createElement('img'), text = document.createElement('div'),
+        name = document.createElement('b');
+      row.className = 'own';
+      img.alt = '';
+      img.src = CT.tile(CT.fill(t));
+      name.textContent = t.name;
+      text.appendChild(name);
+      if (t.id === worn) {
+        var now = document.createElement('small');
+        now.textContent = L('Đang dùng trên TV');
+        text.appendChild(now);
+      }
+      row.appendChild(img);
+      row.appendChild(text);
+      [[L('Sửa'), function () { tell(''); edit(t, true); }], [L('Tải về'), function () { saveTheme(t, false); }],
+        [L('Xóa'), function () { deleteTheme(t); }, 'danger']].forEach(function (b) {
+        var button = document.createElement('button');
+        button.textContent = b[0];
+        button.onclick = b[1];
+        if (b[2]) button.className = b[2];
+        text.appendChild(button);
+      });
+      $('own').appendChild(row);
+    });
+    if (draft) { buildStage(); paint(); }   // in another language, maybe
+  }
+
+  // ---- the preview ----
+
+  /** Darkens what is lighter than about half of `top` (0 to 1), up to `top`; the rest stays as it is (calm in wall.js). */
+  function darken(ctx, top) {
+    var picture = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height), px = picture.data, knee = top * 0.55, room = top - knee;
+    for (var i = 0; i < px.length; i += 4) {
+      var light = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255;
+      if (light <= knee) continue;
+      var k = (knee + room * (1 - Math.exp((knee - light) / room))) / light;
+      px[i] *= k;
+      px[i + 1] *= k;
+      px[i + 2] *= k;
+    }
+    ctx.putImageData(picture, 0, 0);
+  }
+
+  function canvas(w, h) {
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c.getContext('2d');
+  }
+
+  /** A dusk landscape for the wallpaper, and its blurred copy for behind the glass, as wall.js makes one on the TV. */
+  function landscape() {
+    if (landscapes) return landscapes;
+    var g = canvas(960, 540), sky = g.createLinearGradient(0, 0, 0, 380);
+    [[0, '#1E2350'], [0.45, '#8C5570'], [0.75, '#E2A262'], [1, '#EBD98A']].forEach(function (s) { sky.addColorStop(s[0], s[1]); });
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 960, 540);
+    [['#7A5F80', 310, 46, 0.8], ['#51456F', 360, 38, 2.4], ['#2B2648', 425, 32, 4.1], ['#17142B', 478, 20, 1.2]].forEach(function (hill) {
+      g.fillStyle = hill[0];
+      g.beginPath();
+      g.moveTo(0, 540);
+      for (var x = 0; x <= 960; x += 12) g.lineTo(x, hill[1] + hill[2] * Math.sin(x / 150 + hill[3]) * Math.cos(x / 410 + hill[3]));
+      g.lineTo(960, 540);
+      g.fill();
+    });
+    // Blurred by drawing small and scaling up: Safari has no canvas filter.
+    var small = canvas(40, 23), soft = canvas(480, 270);
+    small.drawImage(g.canvas, 0, 0, 40, 23);
+    soft.imageSmoothingQuality = 'high';
+    soft.drawImage(small.canvas, 0, 0, 480, 270);
+    landscapes = { wall: g.canvas.toDataURL('image/jpeg', 0.85), glass: soft.canvas.toDataURL('image/jpeg', 0.85) };
+    darken(soft, 0.4);
+    landscapes.calm = soft.canvas.toDataURL('image/jpeg', 0.85);
+    return landscapes;
+  }
+
+  /** The TV's Trang chủ and Thời tiết at some moment, in the elements their stylesheets know. */
+  function scenes() {
+    var cloud = function (px) {
+      return '<svg viewBox="0 0 96 96" width="' + px + '" height="' + px + '"><path d="M44 58h32a12 12 0 0 0 1-24 18 18 0 0 0-34.5-2A13 13 0 0 0 44 58Z" fill="#A9B2C0"/>' +
+        '<path d="M30 74h40a16 16 0 0 0 2-31.9A23 23 0 0 0 28.5 46.2 14 14 0 0 0 30 74Z" fill="#EEF1F5"/></svg>';
+    };
+    var face = function (px) {
+      return '<svg class="face" viewBox="0 0 48 48" width="' + px + '" height="' + px + '"><circle cx="24" cy="24" r="24" fill="#FF9A3C"/>' +
+        '<path d="M16 21v2M32 21v2M17 32h14M12 14l6 1.5M36 14l-6 1.5" fill="none" stroke="#2A1C10" stroke-width="3.2" stroke-linecap="round"/></svg>';
+    };
+    var row = function (name, value) { return '<div class="wpRow"><span>' + name + '</span><b>' + value + '</b></div>'; };
+    var event = function (when, name) { return '<li class="hmEv"><span class="hmEvWhen">' + when + '</span><span class="hmEvName">' + name + '</span></li>'; };
+    var apps = ['#E50914', '#F4F4F4', '#0F79AF', '#1DB954', '#00A8E1', '#7A5CFF', '#FF6A13'].map(function (colour, i) {
+      return '<div class="dkTile"><div class="dkIcon ring' + (i === 1 ? ' focused' : '') + '" style="background:' + colour + '"></div><div class="dkName">YouTube</div></div>';
+    }).join('');
+    var days = [L('Hôm nay'), '26/12', '27/12', '28/12', '29/12', '30/12', '31/12'].map(function (day, i) {
+      return '<div class="wpDay' + (i ? '' : ' focused') + '"><div class="wpDayHead"><b>' + day + '</b></div><div class="wpChip">' + cloud(72) +
+        '</div><div class="wpHi">' + (22 - i) + '°</div><div class="wpTrack"><i style="top:' + (10 + i * 8) + 'px;height:50px"></i></div><div class="wpLo">' +
+        (16 - i) + '°</div><div class="wpDrop">' + (10 + i * 5) + '%</div></div>';
+    }).join('');
+    return '<div id="track" data-page="home"><section id="pageCal" class="page"></section><section id="pageHome" class="page on"><div id="hmLeft"><div id="clock">20:15</div><div id="dateLine">' +
+      L('Thứ Sáu, 25 tháng 12') + '</div><div id="lunarLine">' + L('17 tháng 11 âm lịch') + '</div><ol id="timeline">' +
+      event(L('Hôm nay'), L('Giáng sinh')) + event(L('7 ngày'), L('Tết Dương lịch')) + '</ol></div><div id="hmRight"><div id="wxNow">' + cloud(76) +
+      '<span class="hmWxTemp">19°</span><span class="hmWxText"><span>' + L('Nhiều mây') + '</span><span>' + L('Hà Nội') + '</span></span></div><div id="aqiCard">' + face(64) +
+      '<div class="hmAqiText"><div class="hmAqiHead"><span class="hmBand2">142</span> ' + L('Kém') + '</div><div class="hmAqiTip"><div>' + L('Hạn chế ra ngoài') +
+      '</div></div></div></div></div><div id="dock"><div class="dkRow">' + apps + '<div class="dkTile dkSettings"><div class="dkIcon ring">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div></div></div></div></section>' +
+      '<section id="pageWx" class="page"><div class="wpScrim"></div><div id="wpBody"><section id="wpNow" class="wpCard"><h1 class="wpTitle">' + L('Bây giờ') +
+      '</h1><div class="wpCity">' + L('Hà Nội') + '</div><div class="wpBig">' + cloud(132) + '<span class="wpTemp">19°</span></div><div class="wpText">' + L('Nhiều mây') +
+      '</div><div class="wpRows">' + row(L('Cao / thấp'), '22° / 16°') + row(L('Mưa'), '10%') + row(L('Gió'), '12 km/h') + row(L('Độ ẩm'), '78%') + row('UV', '4') +
+      '</div></section><section id="wpChart" class="wpCard"><div class="wpHead"><h2>' + L('24 giờ tới') + '</h2></div><div class="wpPlot"><svg width="616" height="364">' +
+      '<path d="M8 135C100 170 180 214 268 214S390 78 450 78 560 140 606 163V324H8Z" fill="#F2CF63" opacity="0.25"/>' +
+      '<path d="M8 135C100 170 180 214 268 214S390 78 450 78 560 140 606 163" fill="none" stroke="#F2CF63" stroke-width="5"/></svg></div></section>' +
+      '<section id="wpAir" class="wpCard"><div class="wpHead"><h2>' + L('Không khí') + '</h2><span class="wpPm">PM2.5: 52</span></div><div class="wpAqi">' + face(80) +
+      '<span class="wpAqiNum wpAqi2">142</span><span class="wpAqiLabel">' + L('Kém') + '</span></div></section><div id="wpDays">' + days + '</div></div></section></div>' +
+      '<nav id="tabs"><div class="tab">' + L('Lịch') + '</div><div class="tab on">' + L('Trang chủ') + '</div><div class="tab">' + L('Thời tiết') + '</div></nav>';
+  }
+
+  /** The frame's page: the TV's stylesheets, the wallpaper, the two scenes. The theme goes on in paint(). */
+  function buildStage() {
+    var css = Array.prototype.map.call(document.querySelectorAll('.tv'), function (el) {
+      // A link when this file is opened as it is (python3 tools/preview.py), a style when the TV has put it in.
+      // The TV has no fonts to give a phone: without their rules nobody asks for them.
+      return el.tagName === 'LINK' ? '<link rel="stylesheet" href="' + el.href + '">'
+        : '<style>' + el.textContent.replace(/@font-face\s*\{[^}]*\}/g, '') + '</style>';
+    }).join('');
+    stageReady = false;
+    $('stage').onload = function () { stageReady = true; paint(); };
+    $('stage').srcdoc = '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8">' + css + '</head><body class="dkUp photoWall">' +
+      '<div id="wallPre" style="background-image:url(' + landscape().wall + ')"></div>' + scenes() + '</body></html>';
+  }
+
+  var scene = 'home';
+  function showScene(name) { scene = name; paint(); }
+  $('sceneHome').onclick = function () { showScene('home'); };
+  $('sceneWx').onclick = function () { showScene('wx'); };
+
+  function fit() { $('stage').style.transform = 'scale(' + ($('screen').clientWidth || 0) / 1920 + ')'; }
+  if (typeof addEventListener === 'function') addEventListener('resize', fit);
+
+  /** The draft on the screen above the fields, and what stands in the way of sending it. */
+  function paint() {
+    if (!draft) return;
+    var t = CT.fill(draft), wrong = CT.faults(t), doc = stageReady && $('stage').contentDocument;
+    $('sceneHome').className = scene === 'home' ? 'on' : '';
+    $('sceneWx').className = scene === 'wx' ? 'on' : '';
+    if (doc && doc.documentElement) {
+      CT.dress(doc.documentElement, t);
+      doc.documentElement.style.setProperty('--wallGlass', 'url(' + (t.base === 'tvosCrystal' ? landscape().calm : landscape().glass) + ')');
+      doc.getElementById('track').setAttribute('data-page', scene);
+      doc.getElementById('pageHome').className = 'page' + (scene === 'home' ? ' on' : '');
+      doc.getElementById('pageWx').className = 'page' + (scene === 'wx' ? ' on' : '');
+    }
+    fit();
+    $('sendTheme').disabled = wrong.some(function (w) { return w !== 'faint'; });
+    $('thWarn').className = $('sendTheme').disabled ? 'err' : '';
+    $('thWarn').textContent = wrong.indexOf('picture') !== -1 ? L('Chọn một ảnh cho khung rồi mới gửi được.')
+      : wrong.indexOf('text') !== -1 ? L('Chữ phải sáng hơn nền khung rõ rệt thì mới đọc được. Hãy đổi một trong hai màu.')
+      : wrong.indexOf('name') !== -1 ? L('Đặt tên cho chủ đề rồi mới gửi được.')
+      : wrong.length ? L('Chữ hoặc màu nhấn hơi chìm vào nền khung, đọc từ xa có thể khó.') : '';
+  }
+
+  // ---- the fields ----
+
+  var COLOURS = { thInk: 'ink', thIv: 'iv', thGold: 'gold', thFocus: 'focus' };
+
+  /** The fields as the draft is. */
+  function setFields() {
+    var t = CT.fill(draft);
+    $('thName').value = t.name;
+    $('thBase').value = t.base;
+    Object.keys(COLOURS).forEach(function (id) { $(id).value = t.colors[COLOURS[id]].toLowerCase(); });
+    $('thTint').min = CT.BASES[t.base].least;
+    $('thTint').max = CT.TINT_MAX;
+    $('thTint').value = t.tint;
+    $('thCorner').max = CT.CORNER_MAX;
+    $('thCorner').value = t.corner;
+    $('thFrame').max = CT.FRAME_MAX;
+    $('thFrame').value = t.frame ? t.frame.width : 0;
+    $('thFrameColor').value = (t.frame ? t.frame.color : t.colors.gold).toLowerCase();
+    $('pictureBox').hidden = t.base !== 'picture';
+  }
+
+  /** Opens the editor on a theme: one that is on the TV (its id is kept, so that sending changes it), a file's, a new one. */
+  function edit(theme, whole, note) {
+    draft = Object.assign({}, theme, { colors: Object.assign({}, theme.colors) });
+    chosen = !!whole;
+    original = null;
+    $('editor').hidden = false;
+    $('draftNote').textContent = note || L('Đây là bản xem thử, TV chưa thay đổi gì.');
+    setFields();
+    if (!stageReady) buildStage();
+    paint();
+    if ($('editor').scrollIntoView) $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('newTheme').onclick = function () { tell(''); edit({ name: L('Chủ đề của tôi'), base: 'tvos' }); };
+  $('closeTheme').onclick = function () { draft = null; $('editor').hidden = true; tell(''); };
+
+  $('thName').oninput = function () { draft.name = this.value; paint(); };
+  $('thBase').onchange = function () {
+    draft.base = this.value;
+    if (!chosen) { draft.colors = {}; delete draft.tint; delete draft.corner; }   // nothing chosen yet: how that base comes
+    setFields();
+    paint();
+  };
+  Object.keys(COLOURS).forEach(function (id) {
+    $(id).oninput = function () {
+      if (!chosen) draft = Object.assign({ picture: draft.picture }, CT.fill(draft));   // from here on all of them stay as they are
+      chosen = true;
+      draft.colors[COLOURS[id]] = this.value;
+      paint();
+    };
+  });
+  // How light the picture may be depends on the text: made again from the picture as it was chosen.
+  $('thIv').onchange = function () { if (original) { draft.picture = pictureOf(original); paint(); } };
+  $('thTint').oninput = function () { draft.tint = +this.value; paint(); };
+  $('thCorner').oninput = function () { draft.corner = +this.value; paint(); };
+  $('thFrame').oninput = $('thFrameColor').oninput = function () {
+    draft.frame = { width: +$('thFrame').value, color: $('thFrameColor').value };
+    paint();
+  };
+
+  // ---- the picture ----
+
+  /**
+   * How much of its light a picture keeps: all of it when half of it is dark enough for text already. A light one (marble,
+   * linen) is turned down as a whole; darken() alone would press its light half flat, and the grain with it.
+   */
+  function turnedDown(img, top) {
+    var g = canvas(48, 27), px, lights = [];
+    cover(g, img, 0.5);
+    px = g.getImageData(0, 0, 48, 27).data;
+    for (var i = 0; i < px.length; i += 4) lights.push((px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255);
+    lights.sort(function (a, b) { return a - b; });
+    return Math.min(1, top * 0.6 / Math.max(0.01, lights[lights.length >> 1]));
+  }
+
+  /** Any picture as the TV wants it: 960×540, nowhere too light for the text, a JPEG of 100 KB at most. */
+  function pictureOf(img) {
+    var top = CT.pictureTop(CT.fill(draft).colors.iv), keep = turnedDown(img, top), data = '';
+    [1, 0.75, 0.5].some(function (size) {
+      var g = canvas(CT.PICTURE_W * size, CT.PICTURE_H * size);
+      g.fillStyle = '#000';   // under a picture that lets through
+      g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+      g.imageSmoothingQuality = 'high';
+      g.globalAlpha = keep;
+      cover(g, img, 0.5);
+      darken(g, top);
+      return [0.88, 0.76, 0.64, 0.5].some(function (quality) {
+        data = g.canvas.toDataURL('image/jpeg', quality);
+        return data.length <= CT.PICTURE_MAX;
+      });
+    });
+    return data;
+  }
+
+  $('pickPicture').onclick = function () { $('pictureFile').click(); };
+  $('pictureFile').onchange = function () {
+    var file = this.files[0];
+    this.value = '';
+    if (!file) return;
+    loadImage(file).then(function (img) {
+      original = img;
+      draft.picture = pictureOf(img);
+      tell('');
+      paint();
+    }).catch(editError);
+  };
+
+  // ---- a file ----
+
+  function plainName(name) {
+    return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'theme';
+  }
+
+  function saveTheme(theme, edit) {
+    var t = CT.fill(theme), name = 'elegantframe-theme-' + plainName(t.name) + '.json';
+    var file = { app: 'ElegantFrame', type: 'theme', v: 1, name: t.name, base: t.base, colors: t.colors, tint: t.tint, corner: t.corner, frame: t.frame };
+    if (t.picture) file.picture = t.picture;
+    download(name, file);
+    tell(L('Đã tạo file {0}.', name), 'ok', edit);
+  }
+  $('saveTheme').onclick = function () { saveTheme(draft, true); };
+
+  /** The theme in the text of a file, or null when it is no theme file. */
+  function themeIn(text) {
+    var f = null;
+    try { f = JSON.parse(text); } catch (e) { /* not JSON */ }
+    return f && typeof f === 'object' && f.app === 'ElegantFrame' && f.type === 'theme' && typeof f.base === 'string' ? f : null;
+  }
+
+  $('openTheme').onclick = function () { $('themeFile').click(); };
+  $('themeFile').onchange = function () {
+    var file = this.files[0], reader = new FileReader();
+    this.value = '';   // the same file can be picked again
+    if (!file) return;
+    function notOne() { tell(L('File này không phải file chủ đề của ElegantFrame.'), 'err'); }
+    if (file.size > THEME_FILE_MAX) return notOne();
+    reader.onerror = notOne;
+    reader.onload = function () {
+      var f = themeIn(reader.result);
+      if (!f) return notOne();
+      if (!CT.isBase(f.base)) return tell(L('Kiểu nền “{0}” không có trong phiên bản này.', f.base), 'err');
+      var picture = f.base === 'picture' ? f.picture : '', name = CT.fill(f).name || file.name.replace(/\.json$/i, '');
+      delete f.id;   // a file is a theme of its own, whatever TV it came from
+      delete f.picture;
+      f.name = name;
+      if (!f.colors || typeof f.colors !== 'object') f.colors = {};
+      tell('');
+      edit(f, true, L('Đang xem thử “{0}”, chưa gửi lên TV.', CT.fill(f).name));
+      if (!picture) return;
+      var opened = draft;
+      // Only a picture that is in the file itself: never an address.
+      loadPicture(/^data:image\/(jpeg|png|webp);base64,/.test(picture) ? picture : '').then(function (img) {
+        if (draft !== opened) return;   // another one was opened meanwhile
+        original = img;
+        draft.picture = pictureOf(img);
+        paint();
+      }).catch(function () { tell(L('Không đọc được ảnh trong file. Hãy chọn ảnh khác cho khung.'), 'err', true); });
+    };
+    reader.readAsText(file);
+  };
+
+  function loadPicture(url) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = reject;
+      if (url) img.src = url; else reject(new Error('no picture'));
+    });
+  }
+
+  // ---- to the TV and off it ----
+
+  $('sendTheme').onclick = function () {
+    var t = CT.clean(draft), list = ownThemes(), sending = draft;
+    if (!t) return paint();
+    if (!t.id) {
+      var same = list.filter(function (o) { return o.name === t.name; })[0];
+      if (same) {
+        if (!confirm(L('Trên TV đã có chủ đề “{0}”. Thay bằng bản này?', t.name))) return;
+        t.id = same.id;
+      } else if (list.length >= CT.MAX) {
+        return tell(L('TV đã có {0} chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.', CT.MAX), 'err', true);
+      } else t.id = 'own-' + Date.now().toString(36);
+    }
+    tell(L('Đang gửi…'), '', true);
+    $('sendTheme').disabled = true;   // a second press would be a second theme
+    api('POST', '/api/theme', t).then(function () {
+      sending.id = t.id;   // sent again after another change, it is still the same theme
+      var at = -1;
+      list = ownThemes().slice();
+      list.forEach(function (o, i) { if (o.id === t.id) at = i; });
+      if (at === -1) list.push(t); else list[at] = t;
+      state.config = Object.assign({}, state.config, { settings: Object.assign({}, state.config && state.config.settings, { theme: t.id }) });
+      setOwnThemes(list);
+      tell(L('Đã gửi. TV đổi sang chủ đề này sau vài giây.'), 'ok', true);
+      $('draftNote').textContent = '';
+    }).catch(editError).then(paint);
+  };
+
+  function deleteTheme(t) {
+    if (!confirm(L('Xóa chủ đề “{0}” trên TV?', t.name))) return;
+    api('POST', '/api/drop-theme', { id: t.id }).then(function () {
+      if (draft && draft.id === t.id) delete draft.id;
+      setOwnThemes(ownThemes().filter(function (o) { return o.id !== t.id; }));
+      tell(L('Đã gửi lệnh xóa.'), 'ok');
+    }).catch(tellError);
+  }
+
   // ---- backup: one JSON file, {app, v, at, version, config}; config goes back as it came ---------------
 
-  var BACKUP_MAX = 60000;   // bytes; the TV takes 64 KB, and a real one has a few
+  var BACKUP_MAX = 1000000;   // bytes; the TV takes 1 MB, and a real one has a few KB and up to four pictures of 140
 
   function say(text, kind) { $('backupMsg').className = kind || ''; $('backupMsg').textContent = text; }
 
@@ -390,14 +946,9 @@
       var s = j.state || {}, now = new Date(), two = function (n) { return (n < 10 ? '0' : '') + n; };
       if (!s.config) throw new Error('TV chưa sẵn sàng. Mở màn hình chính trên TV, chờ vài giây rồi thử lại.');
       var file = { app: 'ElegantFrame', v: 1, at: now.toISOString(), version: s.version, config: s.config };
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
-      a.download = 'elegantframe-' + now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate()) + '.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
-      say(L('Đã tạo file {0}.', a.download), 'ok');
+      var name = 'elegantframe-' + now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate()) + '.json';
+      download(name, file);
+      say(L('Đã tạo file {0}.', name), 'ok');
     }).catch(function (e) { say(L(e.message), 'err'); });
   };
 
@@ -438,6 +989,8 @@
         $('city').value = '';
         state.location = config.location;
         state.birthdays = bdays;
+        // A file from before there were themes leaves those on the TV as they are.
+        state.config = Array.isArray(config.themes) ? config : Object.assign({}, config, { themes: ownThemes() });
         show(state);
         showBdays(bdays);
         say(L('Đã gửi. TV nhận sau vài giây rồi tự tải lại màn hình chính.'), 'ok');

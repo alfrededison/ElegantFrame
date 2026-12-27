@@ -50,7 +50,8 @@ Trong *Lịch* và *Thời tiết*: 🔵 đổi chủ đề.
 
 **Cài đặt bằng điện thoại.** Mở *Cài đặt → Điện thoại / máy tính*, quét mã QR bằng điện thoại cùng Wi-Fi
 rồi nhập mã PIN trên TV. Từ đó bạn đặt thành phố, sinh nhật, gửi ảnh gia đình, và sao lưu hoặc khôi phục cấu hình bằng
-một file.
+một file. Bạn cũng làm được chủ đề của riêng nhà mình: chọn màu, ảnh cho khung và viền khung, hoặc mở một file chủ đề, xem
+thử ngay trên điện thoại rồi mới gửi lên TV ([định dạng file](docs/ky-thuat.md#chủ-đề-riêng)).
 
 ![Mã QR và mã PIN để cài đặt bằng điện thoại](docs/screens/setup.jpg)
 

@@ -49,8 +49,9 @@
         return v === null ? fallback : JSON.parse(v);
       } catch (e) { return fallback; }
     },
+    /** False when it was not stored (the storage is full). */
     set: function (key, value) {
-      try { localStorage.setItem(STORE_PREFIX + key, JSON.stringify(value)); } catch (e) { /* storage full */ }
+      try { localStorage.setItem(STORE_PREFIX + key, JSON.stringify(value)); return true; } catch (e) { return false; }
     }
   };
 

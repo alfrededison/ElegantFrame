@@ -51,7 +51,9 @@ In *Calendar* and *Weather*: 🔵 change the theme.
 
 **Setting up from a phone.** Open *Settings → Phone or computer*, scan the QR code with a phone on the same
 Wi-Fi, and enter the PIN shown on the TV. You can then set the city and birthdays, send family photos, and
-back up or restore the configuration as one file.
+back up or restore the configuration as one file. You can also make themes of your own: choose the colours, a picture
+for the panels and a frame, or open a theme file, and see it on the phone before it is sent to the TV
+([file format, in Vietnamese](docs/ky-thuat.md#chủ-đề-riêng)).
 
 ![QR code and PIN for setting up from a phone](docs/screens/setup.jpg)
 

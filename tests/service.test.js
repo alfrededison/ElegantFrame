@@ -493,6 +493,36 @@ test('what is not a photo may be 64 KB at most, so that a pile of it still fits 
   assert.equal((await run.local('GET', 'inbox')).json().items.length, 1);
 });
 
+// ---- themes of the family's own ------------------------------------------------------------------------------------
+
+test('a theme and its deletion are queued for the home screen; what is plainly none, or too large, is refused', async (t) => {
+  const run = await start(t);
+  await run.publish();
+  const post = (what, body) => run.call('POST', '/api/' + what + '?pin=' + PIN, body).then((r) => r.code, () => 'cut off');
+  const theme = { id: 'own-abc1', name: 'Biển', base: 'picture', colors: { ink: '#001122' }, picture: JPEG + 'A'.repeat(120000) };
+  assert.equal(await post('theme', theme), 200);
+  assert.equal(await post('theme', { id: 'own-abc2', name: 'Rừng', base: 'aero' }), 200);
+  assert.equal(await post('drop-theme', { id: 'own-abc2' }), 200);
+  for (const change of [{ id: undefined }, { id: 'classic' }, { id: 'own-A' }, { id: ['own-abc1'] }, { base: 7 }, { picture: 'https://example.com/a.jpg' },
+    { picture: 'data:image/svg+xml;base64,AAAA' }, { picture: null }]) assert.equal(await post('theme', Object.assign({}, theme, change)), 400, JSON.stringify(change));
+  for (const body of ['null', '[]', '7', '{oops', '{}', '{"id":"aero"}', '{"id":{"toString":1}}']) assert.equal(await post('drop-theme', body), 400, body);
+  const big = await post('theme', Object.assign({}, theme, { picture: JPEG + 'A'.repeat(200000) }));
+  assert.ok(big === 413 || big === 'cut off', String(big));
+  assert.equal((await run.call('POST', '/api/theme?pin=000000', theme)).code, 401);
+
+  const items = (await run.local('GET', 'inbox')).json().items;
+  assert.deepEqual(items.map((it) => [it.type, it.id || it.data.id]), [['theme', 'own-abc1'], ['theme', 'own-abc2'], ['dropTheme', 'own-abc2']]);
+  assert.deepEqual(items[0].data, theme);
+});
+
+test('a backup may hold four themes with their pictures', async (t) => {
+  const run = await start(t);
+  await run.publish();
+  const themes = [1, 2, 3, 4].map((n) => ({ id: 'own-' + n, name: 'Đá ' + n, base: 'picture', picture: JPEG + 'A'.repeat(140000) }));
+  assert.equal((await run.call('POST', '/api/restore?pin=' + PIN, { settings: {}, themes })).code, 200);
+  assert.equal((await run.local('GET', 'inbox')).json().items[0].data.themes.length, 4);
+});
+
 // ---- /status -----------------------------------------------------------------------------------------------------
 
 test('/status names no app without the PIN: what the family watches is not for everybody on the Wi-Fi', async (t) => {

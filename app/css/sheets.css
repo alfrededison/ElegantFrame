@@ -155,7 +155,7 @@ body.blackWall #settings { box-shadow: 0 0 0 2px rgba(var(--iv-rgb), 0.26); }
 #settings .inputRow.focused .lbl, #settings .inputRow.focused .val, #settings .inputRow.focused .chev { color: var(--focus-ink); }
 #settings .inputRow.focused .val.cycle:before, #settings .inputRow.focused .val.cycle:after { color: rgba(var(--focus-ink-rgb), 0.5); }
 
-/* ---- a page of pictures (Chủ đề): four beside each other, two lines, room for the focus ring around them ---- */
+/* ---- a page of pictures (Chủ đề): four beside each other, two or three lines, room for the focus ring around them ---- */
 
 #settingsList.grid { overflow: visible; }   /* all of it fits, and a theme's focus may glow wider than the room around it */
 .grid .sheetRows { display: flex; flex-wrap: wrap; padding: 16px 0 0 16px; }
@@ -163,6 +163,9 @@ body.blackWall #settings { box-shadow: 0 0 0 2px rgba(var(--iv-rgb), 0.26); }
 .thTile:nth-child(4n) { margin-right: 0; }
 .thTile img { display: block; width: 182px; height: 156px; border-radius: 20px; background: var(--card); transition: transform 160ms ease-out; }
 .thTile.focused img { transform: scale(1.04); box-shadow: var(--ring); }
+/* With themes of the family's own there is a third line: lower pictures, and all of it still fits. */
+.grid.three .thTile { height: 184px; margin-bottom: 14px; }
+.grid.three .thTile img { height: 140px; object-fit: cover; }
 #settings .thTile .lbl {
   position: absolute;
   left: -8px; bottom: 0; width: 198px;
