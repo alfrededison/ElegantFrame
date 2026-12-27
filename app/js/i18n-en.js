@@ -266,8 +266,8 @@ window.I18N_EN = {
   '{0} phút trước': '{0} min ago',
   'Cả TV, trong 5 giây vừa qua. Gần 100% suốt nhiều phút là TV đang quá tải.':
     'The whole TV, over the last 5 seconds. Near 100% for minutes on end means the TV is overloaded.',
-  'Cả TV. Gần đầy thì TV dễ khựng: thử đóng ứng dụng chạy ẩn sớm hơn.':
-    'The whole TV. Nearly full, it tends to stutter: try closing background apps sooner.',
+  'Cả TV. Gần đầy thì TV dễ khựng: thử đóng ứng dụng chạy ẩn sớm hơn (trong TV và Art Mode).':
+    'The whole TV. Nearly full, it tends to stutter: try closing background apps sooner (under TV and Art Mode).',
   'Phút nặng nhất trong 1 giờ qua, và ứng dụng đang mở lúc đó': 'The heaviest minute of the last hour, and the app that was open then',
   'Dịch vụ nền của TV chưa trả lời, đang thử lại…': 'The TV\'s background service is not answering, trying again…',
   'Cài đặt của TV': 'TV settings',

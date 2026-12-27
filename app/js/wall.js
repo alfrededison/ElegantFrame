@@ -694,8 +694,10 @@
     menu.classList.remove('hidden');
   }
 
-  function focusMenu(i) {
-    gl.menuFocus = Math.max(0, Math.min(i, gl.menu.length - 1));
+  /** Past either end the menu goes round, as the settings do; a held key stops there. */
+  function focusMenu(i, round) {
+    var last = gl.menu.length - 1;
+    gl.menuFocus = i < 0 ? (round ? last : 0) : i > last ? (round ? 0 : last) : i;
     gl.menu.forEach(function (r, k) { r.el.classList.toggle('focused', k === gl.menuFocus); });
   }
 
@@ -756,8 +758,8 @@
     if (phase === 'up') return true;
     var once = phase !== 'repeat';
     if (gl.menu) {
-      if (action === 'up') focusMenu(gl.menuFocus - 1);
-      else if (action === 'down') focusMenu(gl.menuFocus + 1);
+      if (action === 'up') focusMenu(gl.menuFocus - 1, once);
+      else if (action === 'down') focusMenu(gl.menuFocus + 1, once);
       else if (once && action === 'ok') gl.menu[gl.menuFocus].run();
       else if (once && (action === 'back' || action === 'left')) closeMenu();
       return true;

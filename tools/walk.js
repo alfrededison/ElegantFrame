@@ -746,6 +746,7 @@ async function main() {
     report(place.left === place.right && place.page === 'hidden' && place.tabs === 'hidden' && place.title === 'Giao diện',
       'the sheet is centred, Trang chủ is not drawn behind it, the focused group shows its rows', JSON.stringify(place));
     await step('a held Down reaches the last entry and stops', holdDown, (s) => s.setRow === 7 && s.setLabel === 'Điện thoại / máy tính');
+    await step('a press of Down there → the first entry, Up → the last again', async () => { await tap('ArrowDown'); const a = await snap(); await tap('ArrowUp'); if (a.setRow !== 0) throw new Error('Down gave ' + a.setLabel); }, (s) => s.setRow === 7);
     await step('Up, OK → the group "Thông tin" opens beside the groups', async () => { await tap('ArrowUp'); await tap('Enter'); }, (s) => s.owner === 'settings' && s.setInside && s.setTitle === 'Thông tin' && s.setLabels[0] === 'Phiên bản' && s.setLabels.indexOf('Có bản mới') === -1);
     await step('a held Down reaches its last row', holdDown, (s) => s.setRow === s.setLabels.length - 1 && s.setLabel === 'Giấy phép phần mềm');
     await wait(260);
@@ -773,7 +774,7 @@ async function main() {
       (s) => s.setInside && s.setTitle === 'Ứng dụng' && s.setValue === '7/7');
     await step('CPU và RAM: the row has both numbers, OK opens the page', async () => { await toRow('CPU và RAM'); const a = await snap(); await tap('Enter'); if (a.setValue !== '23% · 59%') throw new Error('the row says ' + a.setValue); },
       (s) => s.setTitle === 'CPU và RAM' && same(s.setLabels, ['CPU', 'RAM', 'CPU bận nhất', 'RAM đầy nhất']) && s.setValue === '23%');
-    await step('…Back → the group', () => tap('Escape'), (s) => s.setTitle === 'TV và Art Mode' && s.setLabel === 'CPU và RAM');
+    await step('…Back → the group', () => tap('Escape'), (s) => s.setTitle === 'Thông tin' && s.setLabel === 'CPU và RAM');
     await step('Back → the groups, Back → closed, the row has the tile it had', () => tap('Escape', 2), (s) => !s.settings && s.owner === 'dock' && s.dock === 7 && s.arrow);
 
     group = 'Gallery';

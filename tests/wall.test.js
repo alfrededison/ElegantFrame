@@ -1044,8 +1044,14 @@ test('wall: OK opens the menu, Back closes the menu first, then the gallery, the
   assert.ok(!p.els.glMenu.classList.contains('hidden'));
   assert.deepEqual(p.els.glMenu.find('glRowLabel').map((r) => r.textContent), ['Dùng ảnh này', 'Giữ cố định ảnh này']);
   assert.equal(p.els.glMenu.find('glTitle')[0].textContent, '24/12  ·  Ảnh B');
+  p.Wall.key('up', 'repeat');                                  // held: stops at the ends
+  assert.equal(p.Wall.state().galleryMenu, 0);
+  press(p.Wall, 'up');                                         // pressed: goes round, both ways
+  assert.equal(p.Wall.state().galleryMenu, 1);
   press(p.Wall, 'down');
-  press(p.Wall, 'down');                                       // stops at the last row
+  assert.equal(p.Wall.state().galleryMenu, 0);
+  press(p.Wall, 'down');
+  p.Wall.key('down', 'repeat');
   assert.equal(p.Wall.state().galleryMenu, 1);
   assert.deepEqual(p.els.glMenu.find('glRow').map((r) => r.classList.contains('focused')), [false, true]);
   press(p.Wall, 'right');                                      // not a key of the menu: nothing moves behind it

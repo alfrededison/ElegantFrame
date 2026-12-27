@@ -177,6 +177,51 @@
     return true;
   }
 
+  // ---- CPU và RAM ------------------------------------------------------------------------------
+
+  function gb(mb) { return (mb / 1024).toFixed(1); }
+
+  /** "87% · 12 phút trước · YouTube": the app only where the service was watching one. */
+  function peakText(p) {
+    return p ? [p.percent + '%', T('{0} phút trước', p.agoMin)].concat(p.app || []).join(' · ') : '';
+  }
+
+  var loadPage = {
+    title: T('CPU và RAM'),
+    rows: function () {
+      function info(label, value, hint) {
+        return { label: label, info: true, value: function () { return (load && value(load)) || '–'; },
+          hint: function () { return load === null ? T('Dịch vụ nền của TV chưa trả lời, đang thử lại…') : hint; } };
+      }
+      var heaviest = T('Phút nặng nhất trong 1 giờ qua, và ứng dụng đang mở lúc đó');
+      return [
+        info('CPU', function (l) { return l.cpu === null ? '' : l.cpu + '%'; },
+          T('Cả TV, trong 5 giây vừa qua. Gần 100% suốt nhiều phút là TV đang quá tải.')),
+        info('RAM', function (l) { return l.ram && gb(l.ram.usedMb) + ' / ' + gb(l.ram.totalMb) + ' GB · ' + l.ram.percent + '%'; },
+          T('Cả TV. Gần đầy thì TV dễ khựng: thử đóng ứng dụng chạy ẩn sớm hơn (trong TV và Art Mode).')),
+        info(T('CPU bận nhất'), function (l) { return peakText(l.cpuPeak); }, heaviest),
+        info(T('RAM đầy nhất'), function (l) { return peakText(l.ramPeak); }, heaviest)
+      ];
+    }
+  };
+
+  function askLoad() {
+    Platform.tvLoad(function (l) {
+      load = l;
+      if (loadTimer) paint();
+      if (!l) Platform.helloService();   // stopped, or started anew without this page's token: the next poll finds it
+    });
+  }
+
+  /** The service is asked only while a page that shows the answer is up. */
+  function watchLoad() {
+    var page = open ? shownPage() : null, wanted = !!page && (page === infoPage || page === loadPage);
+    if (wanted === !!loadTimer) return;
+    clearInterval(loadTimer);
+    loadTimer = wanted ? setInterval(askLoad, LOAD_POLL_MS) : null;
+    if (wanted) askLoad();
+  }
+
   var infoPage = {
     title: T('Thông tin'),
     rows: function () {
@@ -193,6 +238,8 @@
       if (d.network) info(T('Mạng'), d.network);
       if (d.ip) info(T('Địa chỉ IP'), d.ip);
       if (d.storage) info(T('Bộ nhớ trống'), d.storage);
+      list.push({ label: loadPage.title, open: loadPage, hint: T('TV đang bận tới đâu, và lúc nặng nhất trong 1 giờ qua'),
+        value: function () { return load && load.cpu !== null && load.ram ? load.cpu + '% · ' + load.ram.percent + '%' : ''; } });
       // The Home page shows no key legend: this is where its keys are told.
       info(T('Ở Trang chủ'), T('Xuống: mọi ứng dụng · Giữ OK: sắp xếp'));   // a label short enough to leave the value whole
       list.push({ label: T('Tải lại màn hình chính'), run: reload });
@@ -271,49 +318,6 @@
     }
   };
 
-  function gb(mb) { return (mb / 1024).toFixed(1); }
-
-  /** "87% · 12 phút trước · YouTube": the app only where the service was watching one. */
-  function peakText(p) {
-    return p ? [p.percent + '%', T('{0} phút trước', p.agoMin)].concat(p.app || []).join(' · ') : '';
-  }
-
-  var loadPage = {
-    title: T('CPU và RAM'),
-    rows: function () {
-      function info(label, value, hint) {
-        return { label: label, info: true, value: function () { return (load && value(load)) || '–'; },
-          hint: function () { return load === null ? T('Dịch vụ nền của TV chưa trả lời, đang thử lại…') : hint; } };
-      }
-      var heaviest = T('Phút nặng nhất trong 1 giờ qua, và ứng dụng đang mở lúc đó');
-      return [
-        info('CPU', function (l) { return l.cpu === null ? '' : l.cpu + '%'; },
-          T('Cả TV, trong 5 giây vừa qua. Gần 100% suốt nhiều phút là TV đang quá tải.')),
-        info('RAM', function (l) { return l.ram && gb(l.ram.usedMb) + ' / ' + gb(l.ram.totalMb) + ' GB · ' + l.ram.percent + '%'; },
-          T('Cả TV. Gần đầy thì TV dễ khựng: thử đóng ứng dụng chạy ẩn sớm hơn.')),
-        info(T('CPU bận nhất'), function (l) { return peakText(l.cpuPeak); }, heaviest),
-        info(T('RAM đầy nhất'), function (l) { return peakText(l.ramPeak); }, heaviest)
-      ];
-    }
-  };
-
-  function askLoad() {
-    Platform.tvLoad(function (l) {
-      load = l;
-      if (loadTimer) paint();
-      if (!l) Platform.helloService();   // stopped, or started anew without this page's token: the next poll finds it
-    });
-  }
-
-  /** The service is asked only while a page that shows the answer is up. */
-  function watchLoad() {
-    var page = open ? shownPage() : null, wanted = !!page && (page === tvPage || page === loadPage);
-    if (wanted === !!loadTimer) return;
-    clearInterval(loadTimer);
-    loadTimer = wanted ? setInterval(askLoad, LOAD_POLL_MS) : null;
-    if (wanted) askLoad();
-  }
-
   var tvPage = {
     title: T('TV và Art Mode'),
     rows: function () {
@@ -326,8 +330,6 @@
         onOff('frameGuard', T('The Frame: chờ hết Art Mode'),
           function () { Platform.setServiceOption('frameGuard', settings.frameGuard); },
           T('Tắt nếu TV không tự về màn hình này sau khi rời Art Mode. Khi tắt, màn hình này có thể kéo TV ra khỏi Art Mode.')),
-        { label: loadPage.title, open: loadPage, hint: T('TV đang bận tới đâu, và lúc nặng nhất trong 1 giờ qua'),
-          value: function () { return load && load.cpu !== null && load.ram ? load.cpu + '% · ' + load.ram.percent + '%' : ''; } },
         { label: T('Cài đặt của TV'), hint: T('Hẹn giờ tắt, hình, tiếng'), run: function () {
           Platform.openTvSettings(function () { Core.toast(T('Bấm nút Cài đặt (⚙) trên remote để mở cài đặt TV')); });
         } }
@@ -566,7 +568,9 @@
     }
     var by = STEPS[action];
     if (by) {
-      var to = Math.max(0, Math.min(rows.length - 1, focus + by));
+      var last = rows.length - 1, to = Math.max(0, Math.min(last, focus + by));
+      // Past either end the list goes round: with a press of its own, so that a held key still stops there.
+      if (to === focus && !held && (by === 1 || by === -1)) to = by === 1 ? 0 : last;
       if (to !== focus) {
         focus = to;
         if (inside()) paint(); else draw();   // another group: its rows come up beside it

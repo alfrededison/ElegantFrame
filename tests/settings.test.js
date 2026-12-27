@@ -29,7 +29,7 @@ const GROUPS = {
   'Thời tiết': ['Vị trí', 'Hiện thời tiết ở Trang chủ'],
   'Giao diện': ['Đồng hồ 24 giờ', 'Hiện ngày âm', 'Chuyển trang'],
   'Ứng dụng': ['Ứng dụng ở Trang chủ', 'Sắp xếp Trang chủ', 'Xếp Tất cả ứng dụng'],
-  'TV và Art Mode': ['Về màn hình này khi thoát ứng dụng', 'Đóng ứng dụng chạy ẩn sau', 'The Frame: chờ hết Art Mode', 'CPU và RAM', 'Cài đặt của TV'],
+  'TV và Art Mode': ['Về màn hình này khi thoát ứng dụng', 'Đóng ứng dụng chạy ẩn sau', 'The Frame: chờ hết Art Mode', 'Cài đặt của TV'],
   'Ngôn ngữ / Language': ['Theo ngôn ngữ của TV', 'Tiếng Việt', 'English'],
   'Thông tin': null
 };
@@ -137,6 +137,8 @@ function boot(t, o) {
 
   const $ = (id) => global.document.getElementById(id);
   const press = (action, n) => { let r; for (let i = 0; i < (n === undefined ? 1 : n); i++) r = Settings.key(action, 'down'); return r; };
+  /** The key kept down: it walks as far as the list goes, where presses would go round. */
+  const hold = (action) => { for (let i = 0; i < 40; i++) Settings.key(action, 'repeat'); };
   const view = () => Settings.view();
   const has = (label) => view().rows.some((r) => r.label === label);
   /** Walk to the row with this label: on the page that is showing, else in the group it belongs to. */
@@ -148,13 +150,13 @@ function boot(t, o) {
     }
     const i = view().rows.findIndex((r) => r.label === label);
     assert.notEqual(i, -1, 'no row ' + label);
-    press('up', 40);
+    hold('up');
     press('down', i);
     assert.equal(view().rows[view().focus].label, label);
   };
   /** The row with this label, walking to its group when another page is showing. */
   const row = (label) => { if (!has(label)) goTo(label); return view().rows.find((r) => r.label === label); };
-  return { Settings, Core, calls, state, data, $, press, view, row, goTo,
+  return { Settings, Core, calls, state, data, $, press, hold, view, row, goTo,
     saved: () => JSON.parse(data.settings), tick: (ms) => t.mock.timers.tick(ms),
     shown: (id) => !$(id).classList.contains('hidden') };
 }
@@ -187,7 +189,7 @@ test('settings: each group has these rows, in this order, and none of a dropped 
   const s = boot(t);
   s.Settings.open();
   const kinds = { 'Hình nền': ['cycle', 'run', 'cycle'], 'Thời tiết': ['open', 'cycle'], 'Giao diện': ['cycle', 'cycle', 'cycle'],
-    'Ứng dụng': ['run', 'run', 'cycle'], 'TV và Art Mode': ['cycle', 'cycle', 'cycle', 'open', 'run'] };
+    'Ứng dụng': ['run', 'run', 'cycle'], 'TV và Art Mode': ['cycle', 'cycle', 'cycle', 'run'] };
   for (const group of Object.keys(kinds)) {
     s.goTo(group);
     s.press('ok');
@@ -198,7 +200,7 @@ test('settings: each group has these rows, in this order, and none of a dropped 
     assert.deepEqual(v.rows.map((r) => r.label), GROUPS[group]);
     assert.deepEqual(v.rows.map((r) => r.kind), kinds[group], group);
     const text = JSON.stringify(v.rows);
-    for (const gone of ['Màn hình chờ', 'Tin', 'vàng', 'tiếng Anh', 'Số ô', 'tối hơn', 'Bing', 'Wikimedia', 'đang hiện', 'Đang ẩn']) {
+    for (const gone of ['Màn hình chờ', 'Tin', 'vàng', 'tiếng Anh', 'CPU', 'Số ô', 'tối hơn', 'Bing', 'Wikimedia', 'đang hiện', 'Đang ẩn']) {
       assert.equal(text.includes(gone), false, gone);
     }
     s.press('back');
@@ -721,6 +723,8 @@ const LOAD = { cpu: 23, ram: { percent: 59, usedMb: 1147, totalMb: 1944 }, cpuPe
 test('settings: CPU và RAM shows the TV now and its heaviest minutes, and follows while it is open', (t) => {
   const s = boot(t, { load: LOAD });
   s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
   assert.equal(s.row('CPU và RAM').value, '23% · 59%');
   s.goTo('CPU và RAM');
   s.press('ok');
@@ -745,10 +749,10 @@ test('settings: the service is asked about CPU and RAM only while a page that sh
   s.Settings.open();
   s.tick(20000);
   assert.equal(s.calls.load, 0);
-  s.goTo('TV và Art Mode');                    // beside the groups already
+  s.goTo('Thông tin');                         // beside the groups already
   assert.equal(s.calls.load, 1);
   s.press('ok');
-  s.press('down', 3);
+  s.goTo('CPU và RAM');
   s.press('ok');
   assert.equal(s.calls.load, 1, 'one clock for the group and the page in it');
   s.tick(10000);
@@ -767,6 +771,8 @@ test('settings: the service is asked about CPU and RAM only while a page that sh
 test('settings: a silent service is said on the page, and woken', (t) => {
   const s = boot(t, { load: null });
   s.Settings.open();
+  s.goTo('Thông tin');
+  s.press('ok');
   assert.equal(s.row('CPU và RAM').value, '');
   s.goTo('CPU và RAM');
   s.press('ok');
@@ -788,7 +794,7 @@ test('settings: Thông tin shows version, TV, network, address and storage; no u
   s.press('ok');
   assert.deepEqual(s.view().rows.map((r) => [r.label, r.value, r.kind]), [
     ['Phiên bản', '0.1.0', 'info'], ['TV', 'QA55LS03B', 'info'], ['Phần mềm TV', 'T-1700', 'info'], ['Mạng', 'Wi-Fi · Nha', 'info'],
-    ['Địa chỉ IP', '192.168.1.7', 'info'], ['Bộ nhớ trống', '2.1 GB', 'info'],
+    ['Địa chỉ IP', '192.168.1.7', 'info'], ['Bộ nhớ trống', '2.1 GB', 'info'], ['CPU và RAM', '', 'open'],
     ['Ở Trang chủ', 'Xuống: mọi ứng dụng · Giữ OK: sắp xếp', 'info'], ['Tải lại màn hình chính', '', 'run'],
     ['Dữ liệu thời tiết', 'Open-Meteo.com (CC BY 4.0)', 'info'], ['Ngày này năm xưa', 'Wikipedia (CC BY-SA 4.0)', 'info'],
     ['Ảnh đẹp mỗi ngày', 'Bing · © tác giả từng ảnh', 'info'], ['Giấy phép phần mềm', 'MIT', 'info']]);
@@ -798,7 +804,7 @@ test('settings: Thông tin shows version, TV, network, address and storage; no u
   s.goTo('Tải lại màn hình chính');
   s.press('ok');
   assert.equal(s.calls.reload, 1);
-  s.press('down', 9);               // the credits are rows that only inform, too
+  s.hold('down');                   // the credits are rows that only inform, too
   s.press('ok');
   assert.equal(s.calls.reload, 1);
   assert.deepEqual(s.calls.events, []);
@@ -816,7 +822,7 @@ test('settings: Thông tin names where weather, history and photos come from, an
   assert.match(credit('Ảnh đẹp mỗi ngày'), /Bing/);
   assert.equal(credit('Giấy phép phần mềm'), 'MIT | ');
   // They are the end of a list that scrolls: the last one comes into view, and its hint with it.
-  s.press('down', 20);
+  s.hold('down');
   assert.equal(s.view().rows[s.view().focus].label, 'Giấy phép phần mềm');
   assert.equal(s.view().first, s.view().rows.length - s.Settings.VISIBLE);
   const withRepo = boot(t, { config: { repo: 'someone/elegantframe' } });
@@ -1269,36 +1275,65 @@ test('settings: thumb is absent for a list that fits, and runs from the top of t
   assert.deepEqual(Settings.thumb(990, 1000, 10, 756), { height: 48, top: 708 });   // never too small to see
 });
 
-/** Thông tin, the one list that is longer than the sheet: 12 rows, 8 in view. */
+/** Thông tin, the one list that is longer than the sheet: 13 rows, 8 in view. */
 function longList(t) {
   const s = boot(t);
   s.Settings.open();
   s.goTo('Thông tin');
   s.press('ok');
-  assert.deepEqual([s.view().rows.length, s.Settings.VISIBLE], [12, 8]);
+  assert.deepEqual([s.view().rows.length, s.Settings.VISIBLE], [13, 8]);
   return s;
 }
 
-test('settings: Up and Down stop at the ends; the list scrolls by transform with the focus', (t) => {
+test('settings: a held Up or Down stops at the ends; the list scrolls by transform with the focus', (t) => {
   const s = longList(t);
   const strip = () => s.$('settingsList').children[0];
-  assert.equal(strip().children.length, 12);
+  assert.equal(strip().children.length, 13);
   assert.equal(strip().style.transform, 'translate3d(0, 0px, 0)');
-  s.press('up');
+  s.hold('up');
   assert.equal(s.view().focus, 0);
   s.press('down', 6);
   assert.deepEqual([s.view().focus, s.view().first], [6, 0]);
   s.press('down');
   assert.deepEqual([s.view().focus, s.view().first], [7, 1]);
   assert.equal(strip().style.transform, 'translate3d(0, ' + (-s.Settings.ROW_PITCH) + 'px, 0)');
-  s.press('down', 30);
-  assert.deepEqual([s.view().focus, s.view().first], [11, 4]);
-  assert.equal(strip().style.transform, 'translate3d(0, -304px, 0)');
+  s.hold('down');
+  assert.deepEqual([s.view().focus, s.view().first], [12, 5]);
+  assert.equal(strip().style.transform, 'translate3d(0, -380px, 0)');
   // Exactly one row carries the focus, and it is the one the model says.
   const focused = strip().children.map((el, i) => (el.classList.contains('focused') ? i : -1)).filter((i) => i !== -1);
-  assert.deepEqual(focused, [11]);
+  assert.deepEqual(focused, [12]);
   s.press('up', 7);
-  assert.deepEqual([s.view().focus, s.view().first], [4, 3]);
+  assert.deepEqual([s.view().focus, s.view().first], [5, 4]);
+});
+
+test('settings: Up on the first entry goes to the last and Down on the last to the first, in the groups and in a group', (t) => {
+  const s = boot(t);
+  s.Settings.open();
+  const at = () => s.view().rows[s.view().focus].label;
+  s.press('up');
+  assert.equal(at(), SETUP);
+  s.press('down');
+  assert.equal(at(), 'Hình nền');
+  assert.equal(s.$('settingsTitle').textContent, 'Hình nền', 'the rows beside it follow');
+
+  // A list that scrolls comes along, both ways.
+  s.goTo('Thông tin');
+  s.press('ok');
+  s.press('up');
+  assert.deepEqual([at(), s.view().first], ['Giấy phép phần mềm', 5]);
+  s.press('down');
+  assert.deepEqual([at(), s.view().first], ['Phiên bản', 0]);
+
+  // Held on after the turn: to the other end, and no further. CH+ and CH− do not turn.
+  s.press('up');
+  s.hold('up');
+  assert.equal(at(), 'Phiên bản');
+  s.press('chup');
+  assert.equal(at(), 'Phiên bản');
+  s.hold('down');
+  s.press('chdown');
+  assert.equal(at(), 'Giấy phép phần mềm');
 });
 
 test('settings: CH+ and CH− jump most of a page', (t) => {
@@ -1306,9 +1341,9 @@ test('settings: CH+ and CH− jump most of a page', (t) => {
   assert.equal(s.press('chdown'), true);
   assert.deepEqual([s.view().focus, s.view().first], [7, 1]);
   s.press('chdown');
-  assert.deepEqual([s.view().focus, s.view().first], [11, 4]);
+  assert.deepEqual([s.view().focus, s.view().first], [12, 5]);
   s.press('chup');
-  assert.deepEqual([s.view().focus, s.view().first], [4, 3]);
+  assert.deepEqual([s.view().focus, s.view().first], [5, 4]);
   s.press('chup');
   assert.deepEqual([s.view().focus, s.view().first], [0, 0]);
 });

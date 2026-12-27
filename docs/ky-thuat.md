@@ -80,7 +80,7 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 | Không tự lên trên The Frame | `frame` phải là `true`. `art` cứ `unknown` thì đọc `artWhy`, rồi xem [phần Art Mode](#the-frame-và-art-mode). |
 | Thoát ứng dụng mà không về màn hình chính | `returnHome` có `true` không, `watching` có phải `null` ngay sau khi mở ứng dụng không, `dropped` có ghi ứng dụng đó không. |
 | Rút điện, bật lại mà không tự lên | `since` và `tvUptimeS` cho biết TV có chạy dịch vụ lúc khởi động không. |
-| TV lag | `load`: CPU và RAM lúc này, phút nặng nhất trong 1 giờ qua. Cũng có ở *Cài đặt → TV và Art Mode → CPU và RAM*. |
+| TV lag | `load`: CPU và RAM lúc này, phút nặng nhất trong 1 giờ qua. Cũng có ở *Cài đặt → Thông tin → CPU và RAM*. |
 | Điện thoại không mở được trang cài đặt | `setupReady` là `false`: mở màn hình chính trên TV một lần rồi tải lại. |
 
 | Trường | Nghĩa |
@@ -92,7 +92,7 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 | `frameGuard`, `returnHome`, `closeAfterMin` | ba cài đặt mà dịch vụ dùng (`closeAfterMin` là `0`: không đóng ứng dụng chạy ẩn) |
 | `watching`, `watchingSeen` | ứng dụng đang được canh; nó đã từng hiện lên chưa |
 | `dropped` | lần canh gần nhất bị bỏ vì TV không biết ứng dụng đó |
-| `load` | của cả TV, đo 5 giây một lần: `cpu` là % CPU bận, `ram.percent` là % RAM ứng dụng không còn dùng được. `cpuPeak`, `ramPeak`: phút có trung bình cao nhất trong 1 giờ qua, cách đây bao nhiêu phút (`agoMin`), ứng dụng nào đang mở (`app`; `null`: không có ứng dụng nào được canh). `null`: chưa đủ số liệu, hoặc TV không cho đọc (có ghi trong `log`) |
+| `load` | của cả TV, đo 5 giây một lần: `cpu` là % CPU bận, `ram.percent` là % RAM ứng dụng không còn dùng được. `cpuPeak`, `ramPeak`: phút có trung bình cao nhất trong 1 giờ qua, cách đây bao nhiêu phút (`agoMin`), ứng dụng nào mở lâu nhất trong phút đó (`app`; `null`: không có ứng dụng nào được canh). `null`: chưa đủ số liệu, hoặc TV không cho đọc (có ghi trong `log`) |
 | `knownApps` | số mã ứng dụng dịch vụ biết. Một ứng dụng có thể có nhiều mã |
 | `inbox`, `setupReady`, `paired` | số mục điện thoại đã gửi đang chờ; trang cài đặt và mã PIN đã sẵn sàng chưa; đã nhận mã riêng của màn hình chính chưa |
 | `full`, `log` | địa chỉ có kèm mã PIN đúng không; 40 việc gần nhất |
