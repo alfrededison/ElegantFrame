@@ -8,6 +8,7 @@
  *  - The Frame: in Art Mode the home screen is just as hidden as behind Smart Hub, and launching it would pull the
  *    TV out of Art Mode. So every launch is a checked one (frameLaunch), and "unknown" means "do not launch".
  *  - Closes apps that stay hidden too long.
+ *  - Measures how busy the TV's processor is and how full its memory (loadOf).
  *  - Serves the setup page for phones on port 8702, and /status.
  *
  * Runs on the TV's Node 4: ES5 and CommonJS only.
@@ -37,6 +38,7 @@ var ENV = (typeof process !== 'undefined' && process.env) || {};
 var TV_HOST = ENV.ELEGANTFRAME_TV_HOST || '127.0.0.1', TV_PORT = +ENV.ELEGANTFRAME_TV_PORT || 8001;
 var ART_PATH = ENV.ELEGANTFRAME_ART_PATH || '/api/v2/channels/com.samsung.art-app?name=RWxlZ2FudEZyYW1lQXBw';   // "ElegantFrameApp"
 var UPTIME_FILE = ENV.ELEGANTFRAME_UPTIME || '/proc/uptime';
+var PROC = ENV.ELEGANTFRAME_PROC || '/proc';
 var SPEED = +ENV.ELEGANTFRAME_SPEED || 1;
 function t(ms) { return Math.max(1, Math.round(ms / SPEED)); }
 
@@ -744,6 +746,77 @@ function clean() {
   });
 }
 
+// ---- load: how busy the processor is and how full the memory, of the whole TV ------------------------------------
+//
+// Read every 5 s and kept by the minute for an hour, with the app in front: whoever wonders why the TV was slow looks
+// after the fact. Not the load average, which stays high on a Samsung TV that has nothing to do.
+
+var LOAD_MS = t(5000), LOAD_MINUTES = 60, loadAt = 0, cpuLast = null, cpuNow = null, ramNow = null;
+var minutes = [];         // [{at, app, cpu: [%], ram: [%]}], oldest first
+var PEAK_READS = 6;       // a minute with fewer is no peak: opening any app keeps the processor busy for a moment
+var procRefused = {};
+
+function readProc(name) {
+  try { return String(fs.readFileSync(PROC + '/' + name)); } catch (e) {
+    if (!procRefused[name]) note('không đọc được /proc/' + name + ': ' + (e && (e.code || e.message)));
+    procRefused[name] = true;
+    return '';
+  }
+}
+
+/** How much of the time since the last call the cores were at work, in %; null on the first call. */
+function readCpu() {
+  // "cpu  user nice system idle iowait irq softirq steal …": what follows is counted in user already
+  var n = readProc('stat').split('\n')[0].split(/\s+/).slice(1, 9).map(Number), last = cpuLast;
+  var total = n.reduce(function (a, b) { return a + b; }, 0), idle = n[3] + n[4];
+  cpuLast = n.length === 8 ? { total: total, idle: idle } : null;
+  if (!last || !(total > last.total)) return null;
+  return Math.max(0, Math.min(100, Math.round(100 - 100 * (idle - last.idle) / (total - last.total))));
+}
+
+/** {percent, usedMb, totalMb}, or null. "Used" is what apps cannot get any more: caches do not count. */
+function readRam() {
+  var text = readProc('meminfo');
+  function mb(name) {
+    var m = new RegExp('^' + name + ':\\s+(\\d+) kB', 'm').exec(text);
+    return m ? m[1] / 1024 : null;
+  }
+  var total = mb('MemTotal'), free = mb('MemAvailable');
+  if (!total || free === null) return null;
+  return { percent: Math.round(100 - 100 * free / total), usedMb: Math.round(total - free), totalMb: Math.round(total) };
+}
+
+function measure() {
+  var now = Date.now();
+  if (now - loadAt < LOAD_MS) return;
+  loadAt = now;
+  cpuNow = readCpu();
+  ramNow = readRam();
+  while (minutes.length && now - minutes[0].at > LOAD_MINUTES * MINUTE) minutes.shift();
+  var minute = minutes[minutes.length - 1];
+  if (!minute || now - minute.at >= MINUTE) minutes.push(minute = { at: now, app: null, cpu: [], ram: [] });
+  if (watched && watched.name) minute.app = watched.name;
+  if (cpuNow !== null) minute.cpu.push(cpuNow);
+  if (ramNow) minute.ram.push(ramNow.percent);
+}
+
+/** The minute of the last hour with the highest average (the latest of equals): {percent, agoMin, app}, or null. */
+function peak(key, full) {
+  var best = null, most = 0;
+  minutes.forEach(function (m) {
+    if (m[key].length < PEAK_READS) return;
+    var average = m[key].reduce(function (a, b) { return a + b; }, 0) / m[key].length;
+    if (average >= most) { best = m; most = average; }
+  });
+  return best && { percent: Math.round(most), agoMin: Math.ceil((Date.now() - best.at) / MINUTE),
+    app: best.app && !full ? NEEDS_PIN : best.app };
+}
+
+/** For the settings sheet (GET /api/local/load) and /status. */
+function loadOf(full) {
+  return { cpu: cpuNow, ram: ramNow, cpuPeak: peak('cpu', full), ramPeak: peak('ram', full) };
+}
+
 // ---- web server on port 8702: setup from a phone or laptop, and a status page ---------------------------------
 //
 //   GET  /                      the setup page (sent here by the home screen)
@@ -758,6 +831,7 @@ function clean() {
 //     POST state                {pin, state}
 //     GET  inbox                {items, upto, more, run, ready}; reading removes nothing. ready false: the service
 //                               started anew and needs page and state again
+//     GET  load                 how busy the TV is (loadOf)
 //     POST ack                  {upto, run}: everything up to that number is stored, and only now dropped
 //
 // Refused: a Host that is a name (a web page pointing its own name at the TV), and on the PIN routes the Origin of
@@ -976,7 +1050,7 @@ function statusOf(full) {
     since: new Date(started).toString(), power: power, powerOnReads: onReads, frame: frame, frameGuard: frameGuard,
     returnHome: returnHome, art: artMode, artAgeS: artAt ? Math.round((Date.now() - artAt) / 1000) : null, artWhy: artWhy,
     watching: watched ? (full ? watched.ids : NEEDS_PIN) : null, watchingSeen: watched ? !!watched.seenRunning : null,
-    dropped: dropped && !full ? { ids: NEEDS_PIN, at: dropped.at } : dropped,
+    dropped: dropped && !full ? { ids: NEEDS_PIN, at: dropped.at } : dropped, load: loadOf(full),
     knownApps: known.length, tvUptimeS: tvUptimeS(), closeAfterMin: closeAfter / MINUTE, inbox: inbox.length,
     setupReady: !!(page && pin), paired: !!token, full: full, log: full ? log : openLog
   };
@@ -1010,6 +1084,7 @@ function handle(req, res) {
       box.ready = !!(page && pin);   // false: this service was started anew and has yet to be given page and PIN
       return json(res, 200, box);
     }
+    if (path === '/api/local/load' && method === 'GET') return json(res, 200, loadOf(true));
     if (method !== 'POST') return json(res, 405, {});
     return readBody(req, res, function (body) {
       if (body === null) return json(res, 413, { error: 'quá lớn' });
@@ -1089,10 +1164,12 @@ function tick() {
     if (watched) { watched.hiddenSince = 0; watched.goneSince = 0; watched.unknownSince = 0; }
     hiddenSince = {};
     onReads = 0;
+    cpuLast = null;
     stopHome('dịch vụ vừa bị tạm dừng');
   }
   lastTick = now;
   checkPower();
+  measure();
   if (power === 'on') clean();
   if (!watched) return guard();
   if (Date.now() - watched.since > GIVE_UP_MS && !watched.seenRunning) { watched = null; return; }
@@ -1118,7 +1195,7 @@ function tick() {
       return note('thôi canh {app}: TV không biết app này', w.ids.join(', '));
     }
     w.unknownSince = 0;
-    if (s.visible) { watched.seenRunning = true; watched.hiddenSince = 0; watched.goneSince = 0; return; }
+    if (s.visible) { watched.name = s.name; watched.seenRunning = true; watched.hiddenSince = 0; watched.goneSince = 0; return; }
     if (s.running && !watched.seenRunning) return;        // still starting
     var ids = watched.ids, others = watched.others;
     if (!s.running && watched.seenRunning) {              // it ran and now it is gone: the user closed it

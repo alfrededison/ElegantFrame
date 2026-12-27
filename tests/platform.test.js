@@ -107,7 +107,7 @@ test('platform: off the TV the ids are the ones in config.xml, and what the new 
   assert.equal(P.version(), 'preview');
   for (const gone of ['launchWithPayload', 'stats', 'ownAppId', 'startService', 'exit']) assert.equal(P[gone], undefined, gone);
   for (const kept of ['getJSON', 'kv', 'listApps', 'mergeApps', 'launch', 'setKnownApps', 'setServiceOption', 'helloService', 'serviceKey', 'setTvScreenSaver',
-    'listInputs', 'setInput', 'watchTv', 'network', 'deviceInfo', 'version', 'openTvSettings']) assert.ok(P[kept], kept);
+    'listInputs', 'setInput', 'watchTv', 'network', 'deviceInfo', 'tvLoad', 'version', 'openTvSettings']) assert.ok(P[kept], kept);
 });
 
 test('platform: on a TV the ids come from the running app, with the constants as the fallback', () => {
@@ -120,6 +120,27 @@ test('platform: on a TV the ids come from the running app, with the constants as
   const silent = load(fakeTv([], null));
   assert.deepEqual(silent.identity, { packageId: 'ElegantFrm', appId: 'ElegantFrm.Home', serviceId: 'ElegantFrm.WatchService' });
   assert.equal(silent.version(), 'preview');
+});
+
+test('platform: the load of the TV comes from the service, with the token of this page; the preview has a sample', () => {
+  let got;
+  load(null).tvLoad((l) => { got = l; });
+  assert.deepEqual(Object.keys(got), ['cpu', 'ram', 'cpuPeak', 'ramPeak']);
+
+  const asked = [], answer = { status: 200, responseText: '{"cpu":7}' };
+  global.XMLHttpRequest = function () {
+    this.open = (method, url) => { asked.push(method + ' ' + url); };
+    this.send = () => { Object.assign(this, answer); this.onload(); };
+  };
+  try {
+    const P = load(fakeTv([]));
+    P.tvLoad((l) => { got = l; });
+    assert.deepEqual(got, { cpu: 7 });
+    assert.deepEqual(asked, ['GET http://127.0.0.1:8702/api/local/load?k=' + P.serviceKey()]);
+    answer.status = 403;                                             // a service started anew does not know the token yet
+    P.tvLoad((l) => { got = l; });
+    assert.equal(got, null);
+  } finally { delete global.XMLHttpRequest; }
 });
 
 test('platform: this app and its service never show among the apps, under whichever package id it runs', () => {

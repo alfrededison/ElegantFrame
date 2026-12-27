@@ -29,7 +29,7 @@ const GROUPS = {
   'Thời tiết': ['Vị trí', 'Hiện thời tiết ở Trang chủ'],
   'Giao diện': ['Đồng hồ 24 giờ', 'Hiện ngày âm', 'Chuyển trang'],
   'Ứng dụng': ['Ứng dụng ở Trang chủ', 'Sắp xếp Trang chủ', 'Xếp Tất cả ứng dụng'],
-  'TV và Art Mode': ['Về màn hình này khi thoát ứng dụng', 'Đóng ứng dụng chạy ẩn sau', 'The Frame: chờ hết Art Mode', 'Cài đặt của TV'],
+  'TV và Art Mode': ['Về màn hình này khi thoát ứng dụng', 'Đóng ứng dụng chạy ẩn sau', 'The Frame: chờ hết Art Mode', 'CPU và RAM', 'Cài đặt của TV'],
   'Ngôn ngữ / Language': ['Theo ngôn ngữ của TV', 'Tiếng Việt', 'English'],
   'Thông tin': null
 };
@@ -63,7 +63,7 @@ function fakeDocument(ids) {
 
 /**
  * A fresh Settings. o: stored (settings on the TV), config (over the test CONFIG), version, net (Platform.network),
- * launcher (the Launcher there is; default: one with 5 apps on Home, null: none), service (see state.service).
+ * load (what Platform.tvLoad answers; default: nothing measured yet, null: the service is silent), launcher (the Launcher there is; default: one with 5 apps on Home, null: none), service (see state.service).
  * calls.next lists what onClose was given, one entry per call. The clock and the timers are the test's: tick(ms)
  * moves them. A timer set by a timer that fires inside a tick (Core.idle after boot's 4 s) needs a tick of its own.
  */
@@ -75,11 +75,12 @@ function boot(t, o) {
   if (o.stored) data.settings = JSON.stringify(o.stored);
   if (o.update) data.update = JSON.stringify(o.update);
   const calls = { events: [], option: [], json: [], gallery: [], close: 0, next: [], reload: 0, publish: 0, sync: 0, tvSettings: 0, toast: [],
-    hello: 0, launcher: [] };
+    hello: 0, launcher: [], load: 0 };
   // service: what Profile.publish tells its callback (true = the service took page and PIN, false = no answer);
   // undefined = no callback at all, as in the preview. A function is called with the callback, to answer later.
   const state = { net: o.net === undefined ? { type: 'wifi', ssid: 'Nha', ip: '192.168.1.7' } : o.net, inbox: null, jsonCb: null,
-    service: o.service };
+    service: o.service,
+    load: o.load === undefined ? { cpu: null, ram: null, cpuPeak: null, ramPeak: null } : o.load };
 
   global.CONFIG = Object.assign({
     location: PLACES[0], locations: PLACES.slice(), hidden: ['e-manual'], hiddenIds: ['3202106023989'],
@@ -95,6 +96,7 @@ function boot(t, o) {
     getJSON: (url, cb) => { calls.json.push(url); state.jsonCb = cb; },
     deviceInfo: (cb) => cb({ model: 'QA55LS03B', firmware: 'T-1700', network: 'Wi-Fi · Nha', ip: '192.168.1.7', storage: '2.1 GB' }),
     network: (cb) => cb(state.net),
+    tvLoad: (cb) => { calls.load++; cb(state.load); },
     helloService: (done) => { calls.hello++; if (done) done(); },
     openTvSettings: (onError) => { calls.tvSettings++; onError(new Error('no settings app')); }
   };
@@ -185,7 +187,7 @@ test('settings: each group has these rows, in this order, and none of a dropped 
   const s = boot(t);
   s.Settings.open();
   const kinds = { 'Hình nền': ['cycle', 'run', 'cycle'], 'Thời tiết': ['open', 'cycle'], 'Giao diện': ['cycle', 'cycle', 'cycle'],
-    'Ứng dụng': ['run', 'run', 'cycle'], 'TV và Art Mode': ['cycle', 'cycle', 'cycle', 'run'] };
+    'Ứng dụng': ['run', 'run', 'cycle'], 'TV và Art Mode': ['cycle', 'cycle', 'cycle', 'open', 'run'] };
   for (const group of Object.keys(kinds)) {
     s.goTo(group);
     s.press('ok');
@@ -196,7 +198,7 @@ test('settings: each group has these rows, in this order, and none of a dropped 
     assert.deepEqual(v.rows.map((r) => r.label), GROUPS[group]);
     assert.deepEqual(v.rows.map((r) => r.kind), kinds[group], group);
     const text = JSON.stringify(v.rows);
-    for (const gone of ['Màn hình chờ', 'Tin', 'vàng', 'tiếng Anh', 'CPU', 'Số ô', 'tối hơn', 'Bing', 'Wikimedia', 'đang hiện', 'Đang ẩn']) {
+    for (const gone of ['Màn hình chờ', 'Tin', 'vàng', 'tiếng Anh', 'Số ô', 'tối hơn', 'Bing', 'Wikimedia', 'đang hiện', 'Đang ẩn']) {
       assert.equal(text.includes(gone), false, gone);
     }
     s.press('back');
@@ -709,6 +711,72 @@ test('settings: the sheet has no list of apps of its own any more: the count is 
   const source = require('node:fs').readFileSync(require.resolve('../app/js/settings.js'), 'utf8');
   for (const gone of ['hideable', 'listable']) assert.equal(source.includes(gone), false, gone);
   assert.equal('listable' in s.Settings, false);
+});
+
+// ---- CPU và RAM ------------------------------------------------------------------------------------
+
+const LOAD = { cpu: 23, ram: { percent: 59, usedMb: 1147, totalMb: 1944 }, cpuPeak: { percent: 87, agoMin: 12, app: 'YouTube' },
+  ramPeak: { percent: 91, agoMin: 34, app: null } };
+
+test('settings: CPU và RAM shows the TV now and its heaviest minutes, and follows while it is open', (t) => {
+  const s = boot(t, { load: LOAD });
+  s.Settings.open();
+  assert.equal(s.row('CPU và RAM').value, '23% · 59%');
+  s.goTo('CPU và RAM');
+  s.press('ok');
+  assert.equal(s.view().title, 'CPU và RAM');
+  const values = () => s.view().rows.map((r) => [r.label, r.value, r.kind]);
+  assert.deepEqual(values(), [['CPU', '23%', 'info'], ['RAM', '1.1 / 1.9 GB · 59%', 'info'],
+    ['CPU bận nhất', '87% · 12 phút trước · YouTube', 'info'], ['RAM đầy nhất', '91% · 34 phút trước', 'info']]);
+  s.view().rows.forEach((r) => assert.ok(r.hint, r.label));
+
+  // Just started: nothing measured yet, no minute to speak of. An idle processor is a number like any other.
+  s.state.load = { cpu: 0, ram: null, cpuPeak: null, ramPeak: null };
+  s.tick(5000);
+  assert.deepEqual(values().map((r) => r[1]), ['0%', '–', '–', '–']);
+  assert.equal(s.$('settingsList').children[0].children[0].children[1].textContent, '0%', 'on the screen, not only in the model');
+  s.press('back');
+  assert.equal(s.view().rows[s.view().focus].label, 'CPU và RAM');
+  assert.equal(s.view().rows[s.view().focus].value, '');
+});
+
+test('settings: the service is asked about CPU and RAM only while a page that shows them is up', (t) => {
+  const s = boot(t, { load: LOAD });
+  s.Settings.open();
+  s.tick(20000);
+  assert.equal(s.calls.load, 0);
+  s.goTo('TV và Art Mode');                    // beside the groups already
+  assert.equal(s.calls.load, 1);
+  s.press('ok');
+  s.press('down', 3);
+  s.press('ok');
+  assert.equal(s.calls.load, 1, 'one clock for the group and the page in it');
+  s.tick(10000);
+  assert.equal(s.calls.load, 3);
+  s.press('back', 2);
+  s.press('down');                             // the next group
+  s.tick(20000);
+  assert.equal(s.calls.load, 3);
+  s.press('up');
+  assert.equal(s.calls.load, 4);
+  s.Settings.reset();                          // the sheet goes away while the page is up
+  s.tick(20000);
+  assert.equal(s.calls.load, 4);
+});
+
+test('settings: a silent service is said on the page, and woken', (t) => {
+  const s = boot(t, { load: null });
+  s.Settings.open();
+  assert.equal(s.row('CPU và RAM').value, '');
+  s.goTo('CPU và RAM');
+  s.press('ok');
+  assert.deepEqual(s.view().rows.map((r) => r.value), ['–', '–', '–', '–']);
+  assert.match(s.$('settingsPane').children[1].textContent, /Dịch vụ nền của TV chưa trả lời/);
+  assert.ok(s.calls.hello > 0);
+  s.state.load = LOAD;
+  s.tick(5000);
+  assert.equal(s.view().rows[0].value, '23%');
+  assert.match(s.$('settingsPane').children[1].textContent, /quá tải/);
 });
 
 // ---- Thông tin, update check -----------------------------------------------------------------------

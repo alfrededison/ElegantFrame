@@ -259,6 +259,17 @@ window.I18N_EN = {
   'Theo ngôn ngữ của TV': 'The TV\'s language',
   'Đặt được thành phố, sinh nhật và ảnh gia đình.': 'Sets the city, birthdays and family photos.',
   'Sao lưu và khôi phục cấu hình bằng một file.': 'Back up and restore the configuration with one file.',
+  'CPU và RAM': 'CPU and RAM',
+  'TV đang bận tới đâu, và lúc nặng nhất trong 1 giờ qua': 'How busy the TV is, and its heaviest moments in the last hour',
+  'CPU bận nhất': 'CPU at its busiest',
+  'RAM đầy nhất': 'RAM at its fullest',
+  '{0} phút trước': '{0} min ago',
+  'Cả TV, trong 5 giây vừa qua. Gần 100% suốt nhiều phút là TV đang quá tải.':
+    'The whole TV, over the last 5 seconds. Near 100% for minutes on end means the TV is overloaded.',
+  'Cả TV. Gần đầy thì TV dễ khựng: thử đóng ứng dụng chạy ẩn sớm hơn.':
+    'The whole TV. Nearly full, it tends to stutter: try closing background apps sooner.',
+  'Phút nặng nhất trong 1 giờ qua, và ứng dụng đang mở lúc đó': 'The heaviest minute of the last hour, and the app that was open then',
+  'Dịch vụ nền của TV chưa trả lời, đang thử lại…': 'The TV\'s background service is not answering, trying again…',
   'Cài đặt của TV': 'TV settings',
   'Hẹn giờ tắt, hình, tiếng': 'Sleep timer, picture, sound',
   'Bấm nút Cài đặt (⚙) trên remote để mở cài đặt TV': 'Press Settings (⚙) on the remote to open the TV settings',

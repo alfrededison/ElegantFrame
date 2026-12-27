@@ -771,6 +771,9 @@ async function main() {
     await step('Right does nothing on a row that opens something', () => tap('ArrowRight'), (s) => s.settings && s.setValue === '7/7' && !s.pick);
     await step('…Left goes back to the groups, Right into the group again', async () => { await tap('ArrowLeft'); const a = await snap(); await tap('ArrowRight'); if (a.setInside || a.setLabel !== 'Ứng dụng') throw new Error('Left gave ' + a.setTitle + ' / ' + a.setLabel); },
       (s) => s.setInside && s.setTitle === 'Ứng dụng' && s.setValue === '7/7');
+    await step('CPU và RAM: the row has both numbers, OK opens the page', async () => { await toRow('CPU và RAM'); const a = await snap(); await tap('Enter'); if (a.setValue !== '23% · 59%') throw new Error('the row says ' + a.setValue); },
+      (s) => s.setTitle === 'CPU và RAM' && same(s.setLabels, ['CPU', 'RAM', 'CPU bận nhất', 'RAM đầy nhất']) && s.setValue === '23%');
+    await step('…Back → the group', () => tap('Escape'), (s) => s.setTitle === 'TV và Art Mode' && s.setLabel === 'CPU và RAM');
     await step('Back → the groups, Back → closed, the row has the tile it had', () => tap('Escape', 2), (s) => !s.settings && s.owner === 'dock' && s.dock === 7 && s.arrow);
 
     group = 'Gallery';

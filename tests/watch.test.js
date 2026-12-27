@@ -161,6 +161,7 @@ function startService(set, opt = {}) {
   const uptime = path.join(tmp, 'uptime-' + (++runs));
   fs.writeFileSync(uptime, (opt.uptime || 86400) + '.52 12345.67\n');
   const env = { ELEGANTFRAME_PORT: '0', ELEGANTFRAME_TV_PORT: String(set.port), ELEGANTFRAME_SPEED: String(opt.speed || SPEED), ELEGANTFRAME_UPTIME: uptime };
+  if (opt.proc) env.ELEGANTFRAME_PROC = opt.proc;
   const run = { launches: [], data: opt.data || null, onLaunch: opt.onLaunch || null };
   const tizen = { application: {
     getCurrentApplication: () => ({ getRequestedAppControl: () => (run.data ? { appControl: { data: run.data } } : null) }),
@@ -210,7 +211,76 @@ const close = (set, id) => { Object.assign(set.apps[id], { running: false, visib
 /** On a Frame the service only acts once it has read "on" twice. */
 const settled = (run) => until(async () => (await run.status()).powerOnReads >= 2, 'two reads of PowerState');
 
+/** A /proc of the test's own. cpu: how busy the cores are, in %; free: MemAvailable of 2000 MB. The counters run by themselves. */
+function fakeProc(t, now) {
+  const dir = fs.mkdtempSync(path.join(tmp, 'proc-'));
+  const ran = { busy: 5000, idle: 90000 };
+  const write = () => {
+    ran.busy += now.cpu;
+    ran.idle += 100 - now.cpu;
+    // Half of the idle time is iowait; guest (the 9th) is in user already and must not be counted again.
+    fs.writeFileSync(path.join(dir, 'stat'), 'cpu  ' + [ran.busy, 0, 0, ran.idle / 2, ran.idle / 2, 0, 0, 0, 777 * ran.busy, 0].join(' ') + '\ncpu0 1 2 3 4 5 6 7 8 9 10\nbtime 1\n');
+    fs.writeFileSync(path.join(dir, 'meminfo'), 'MemTotal:        2048000 kB\nMemFree:           10240 kB\nMemAvailable:   ' + now.free * 1024 + ' kB\n');
+  };
+  write();
+  const timer = setInterval(write, 5);
+  t.after(() => clearInterval(timer));
+  return dir;
+}
+
 describe('watch service', SIDE_BY_SIDE, () => {
+  // ---- how busy the TV is ------------------------------------------------------------------------------------------
+
+  it('processor and memory: the last 5 seconds, and the heaviest minute of the hour with the app that was in front', async (t) => {
+    const speed = 20, now = { cpu: 90, free: 200 };
+    const { set, run } = await setup(t, { frame: false }, { speed, proc: fakeProc(t, now) });
+    const load = async () => (await run.status()).load;
+    await until(async () => (await load()).cpu !== null, 'a second read of /proc/stat');
+    let l = await load();
+    assert.equal(l.cpu, 90);
+    assert.deepEqual(l.ram, { percent: 90, usedMb: 1800, totalMb: 2000 });
+    assert.equal(l.cpuPeak, null, 'a few seconds are not a heavy minute');
+
+    const id = await open(set, run);
+    await until(async () => (await load()).cpuPeak, 'half a minute of reads');
+    l = await load();
+    assert.deepEqual(l.cpuPeak, { percent: 90, agoMin: 1, app: 'Netflix' });
+    assert.deepEqual(l.ramPeak, { percent: 90, agoMin: 1, app: 'Netflix' });
+
+    // Without the PIN the numbers are there, the app is not named.
+    const open_ = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: run.service._server.address().port, path: '/status', agent: false }, (res) => {
+        let text = '';
+        res.on('data', (c) => { text += c; });
+        res.on('end', () => resolve(text));
+      }).on('error', reject);
+    });
+    assert.doesNotMatch(open_, /Netflix/);
+    assert.equal(JSON.parse(open_).load.cpuPeak.percent, 90);
+    assert.match(JSON.parse(open_).load.cpuPeak.app, /pin=/);
+
+    // The app is closed and the TV calms down: the numbers follow, the heavy minute is still there to be found.
+    close(set, id);
+    Object.assign(now, { cpu: 10, free: 1000 });
+    await until(async () => (await load()).cpu === 10, 'the processor to calm down');
+    await until(async () => (await load()).cpuPeak.agoMin >= 2, 'the next minute');
+    l = await load();
+    assert.equal(l.ram.percent, 50);
+    assert.equal(l.cpuPeak.app, 'Netflix');
+    assert.ok(l.cpuPeak.percent > 50, 'the heavy minute, not the quiet one: ' + l.cpuPeak.percent);
+  });
+
+  it('a TV that keeps /proc to itself: no numbers, one line each in the log, and everything else goes on', async (t) => {
+    const { set, run } = await setup(t, { frame: false }, { proc: path.join(tmp, 'no-such-proc') });
+    await sleep(tv(12000));
+    const s = await run.status();
+    assert.deepEqual(s.load, { cpu: null, ram: null, cpuPeak: null, ramPeak: null });
+    assert.deepEqual(s.log.filter((l) => /không đọc được/.test(l)).map((l) => l.slice(9)),
+      ['không đọc được /proc/stat: ENOENT', 'không đọc được /proc/meminfo: ENOENT']);
+    close(set, await open(set, run));
+    await until(() => run.launches.length === 1, 'the home screen to be launched');
+  });
+
   // ---- other TVs: as before ----------------------------------------------------------------------------------------
 
   for (const frame of [false, undefined]) {

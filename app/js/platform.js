@@ -13,6 +13,7 @@
   var SERVICE_ID = 'ElegantFrm.WatchService';
   var STORE_PREFIX = 'elegantframe.';
   var KV_DB = 'elegantframe-kv';
+  var SERVICE_URL = 'http://127.0.0.1:8702';
   var TV_VIEWER = 'org.tizen.tv-viewer';   // live TV and HDMI: the TV's own viewer
 
   var isTV = !!(root.tizen && tizen.application);
@@ -322,6 +323,18 @@
     setTimeout(finish, 800);
   }
 
+  /**
+   * How busy the TV is, as the service measures it: cb({cpu: %, ram: {percent, usedMb, totalMb}, cpuPeak, ramPeak}), a
+   * peak being {percent, agoMin, app}; any of them null when not known (yet). cb(null) when the service is silent.
+   */
+  function tvLoad(cb) {
+    if (!isTV) {
+      return cb({ cpu: 23, ram: { percent: 59, usedMb: 1147, totalMb: 1944 }, cpuPeak: { percent: 87, agoMin: 12, app: 'YouTube' },
+        ramPeak: { percent: 91, agoMin: 34, app: 'Netflix' } });
+    }
+    getJSON(SERVICE_URL + '/api/local/load?k=' + serviceToken, function (err, load) { cb(err ? null : load); }, 3000);
+  }
+
   /** Put an app in front. onError only when the TV refuses both ways of opening it. */
   function open(id, onError) {
     // Launched through an app control the other app has this page as its caller, so Tizen may hand the screen
@@ -504,6 +517,7 @@
     watchTv: watchTv,
     network: network,
     deviceInfo: deviceInfo,
+    tvLoad: tvLoad,
     version: version,
     openTvSettings: openTvSettings
   };
