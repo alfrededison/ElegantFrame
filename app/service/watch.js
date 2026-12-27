@@ -634,7 +634,7 @@ function checkPower() {
     note('nguồn: ' + power + ' -> ' + state);
     var leaving = power === 'on';
     power = state;
-    watched = null;
+    watched = opened = null;
     released = [];
     if (!leaving) return bringHome('TV vừa bật');   // back from standby: the TV shows Smart Hub or the last app
     // The Frame: a short press of power is Art Mode, and launching anything then would take the TV out of it.
@@ -752,8 +752,9 @@ function clean() {
 // after the fact. Not the load average, which stays high on a Samsung TV that has nothing to do.
 
 var LOAD_MS = t(5000), LOAD_MINUTES = 60, loadAt = 0, cpuLast = null, cpuNow = null, ramNow = null;
-var minutes = [];         // [{at, apps: [name | ''], cpu: [%], ram: [%]}], a value per read, oldest first
+var minutes = [];         // [{at, apps: [name | ''], cpu: [%], ram: [%]}], a value for every 5 s, oldest first
 var PEAK_READS = 6;       // a minute with fewer is no peak: opening any app keeps the processor busy for a moment
+var opened = null;        // {ids, name, seenAt}: the app opened with 'stop'. Not watched, only asked for its name (askOpened)
 var procTold = {};
 
 /** Why a number is missing, said once for each file. */
@@ -799,18 +800,39 @@ function readRam() {
   return { percent: Math.round(100 - 100 * free / total), usedMb: Math.round(total - free), totalMb: Math.round(total) };
 }
 
+/** Is the app opened with 'stop' still in front? For the minutes alone: nothing is ever launched or closed on this answer. */
+function askOpened() {
+  var o = opened;
+  if (!o || watched) return;
+  appState(o.ids, function (s, unknown) {
+    if (opened !== o || !s && !unknown) return;   // a TV too busy to answer: the app is taken to be where it was
+    o.name = s && s.visible ? s.name : '';
+    if (s && s.visible) o.seenAt = Date.now();
+    else if (Math.abs(Date.now() - o.seenAt) > MINUTE) opened = null;   // left: no more questions
+  });
+}
+
 function measure() {
-  var now = Date.now();
-  if (now >= loadAt && now - loadAt < LOAD_MS) return;   // (earlier than the last read: the TV's clock was set back)
+  var now = Date.now(), gap = now - loadAt;
+  if (gap >= 0 && gap < LOAD_MS) return;   // (below 0: the TV's clock was set back)
   loadAt = now;
+  // A TV that is overloaded lets this service wait as well: such a read stands for all the time since the last one, or
+  // the worst moments would be the ones that do not count. After more than a minute the service was paused.
+  var times = 1;
+  if (gap > MINUTE) cpuLast = null;
+  else if (gap > 0) times = Math.round(gap / LOAD_MS);
   cpuNow = readCpu();
   ramNow = readRam();
   minutes = minutes.filter(function (m) { return m.at <= now && now - m.at <= LOAD_MINUTES * MINUTE; });
   var minute = minutes[minutes.length - 1];
   if (!minute || now - minute.at >= MINUTE) minutes.push(minute = { at: now, apps: [], cpu: [], ram: [] });
-  minute.apps.push((watched && watched.name) || '');
-  if (cpuNow !== null) minute.cpu.push(cpuNow);
-  if (ramNow) minute.ram.push(ramNow.percent);
+  var front = watched || opened;
+  while (times--) {
+    minute.apps.push((front && front.name) || '');
+    if (cpuNow !== null) minute.cpu.push(cpuNow);
+    if (ramNow) minute.ram.push(ramNow.percent);
+  }
+  askOpened();
 }
 
 /** The app that was in front at most of the reads; null when at most of them there was none the service knew. */
@@ -1190,7 +1212,6 @@ function tick() {
     if (watched) { watched.hiddenSince = 0; watched.goneSince = 0; watched.unknownSince = 0; }
     hiddenSince = {};
     onReads = 0;
-    cpuLast = null;
     stopHome('dịch vụ vừa bị tạm dừng');
   }
   lastTick = now;
@@ -1285,9 +1306,11 @@ function readRequest() {
     if (stop) {
       // With 'stop' guard() must not find the launched app a moment later and watch it after all.
       released = ids.length ? ids : (watched ? watched.ids : released);
+      opened = ids.length ? { ids: ids, name: '', seenAt: Date.now() } : null;
       watched = null;
     } else if (ids.length) {
       released = [];
+      opened = null;
       watched = { ids: ids, since: Date.now(), seenRunning: false,
         others: idList(got['key others'] || known).filter(function (id) { return ids.indexOf(id) === -1; }) };
     } else if (got['key others'] && watched) {
