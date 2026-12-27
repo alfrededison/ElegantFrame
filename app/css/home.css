@@ -16,10 +16,10 @@
   top: 0; left: 0; width: 1920px; height: 1080px;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 680px 600px at 0 210px, rgba(15, 11, 8, 0.72) 0%, rgba(15, 11, 8, 0.5) 50%, rgba(15, 11, 8, 0) 100%) 0 0 / 680px 810px no-repeat,
-    radial-gradient(ellipse 700px 420px at 700px 84px, rgba(15, 11, 8, 0.72) 0%, rgba(15, 11, 8, 0.5) 50%, rgba(15, 11, 8, 0) 100%) 1220px 0 / 700px 504px no-repeat,
-    linear-gradient(180deg, rgba(15, 11, 8, 0.6) 0%, rgba(15, 11, 8, 0.25) 45%, rgba(15, 11, 8, 0) 75%) 0 0 / 1920px 360px no-repeat,
-    linear-gradient(180deg, rgba(15, 11, 8, 0) 0%, rgba(15, 11, 8, 0.42) 42%, rgba(15, 11, 8, 0.82) 100%) 0 640px / 1920px 440px no-repeat;
+    radial-gradient(ellipse 680px 600px at 0 210px, rgba(var(--ink-rgb), 0.72) 0%, rgba(var(--ink-rgb), 0.5) 50%, rgba(var(--ink-rgb), 0) 100%) 0 0 / 680px 810px no-repeat,
+    radial-gradient(ellipse 700px 420px at 700px 84px, rgba(var(--ink-rgb), 0.72) 0%, rgba(var(--ink-rgb), 0.5) 50%, rgba(var(--ink-rgb), 0) 100%) 1220px 0 / 700px 504px no-repeat,
+    linear-gradient(180deg, rgba(var(--ink-rgb), 0.6) 0%, rgba(var(--ink-rgb), 0.25) 45%, rgba(var(--ink-rgb), 0) 75%) 0 0 / 1920px 360px no-repeat,
+    linear-gradient(180deg, rgba(var(--ink-rgb), 0) 0%, rgba(var(--ink-rgb), 0.42) 42%, rgba(var(--ink-rgb), 0.82) 100%) 0 640px / 1920px 440px no-repeat;
 }
 
 /* Hình nền "Đen": there is no photo to hold back. */
@@ -59,7 +59,7 @@ body.blackWall #pageHome::before { background: none; }
   font-size: 26px;
   line-height: 34px;
   white-space: nowrap;
-  text-shadow: 0 1px 3px rgba(15, 11, 8, 0.9), 0 2px 14px rgba(15, 11, 8, 0.9);
+  text-shadow: 0 1px 3px rgba(var(--ink-rgb), 0.9), 0 2px 14px rgba(var(--ink-rgb), 0.9);
 }
 
 #timeline {
@@ -67,7 +67,7 @@ body.blackWall #pageHome::before { background: none; }
   font-size: 24px;
   line-height: 32px;
   white-space: nowrap;
-  text-shadow: 0 1px 3px rgba(15, 11, 8, 0.9), 0 2px 14px rgba(15, 11, 8, 0.9);
+  text-shadow: 0 1px 3px rgba(var(--ink-rgb), 0.9), 0 2px 14px rgba(var(--ink-rgb), 0.9);
 }
 
 .hmEv {
@@ -83,7 +83,7 @@ body.blackWall #pageHome::before { background: none; }
   content: '';
   position: absolute;
   left: 7px; top: 21px; width: 3px; height: 42px;
-  background: rgba(242, 207, 99, 0.55);
+  background: rgba(var(--gold-rgb), 0.55);
 }
 .hmEv:last-child::before { display: none; }
 
@@ -133,7 +133,7 @@ html[lang="en"] .hmEvWhen { width: 136px; }
   flex: none;
   align-items: center;
   height: 76px;
-  text-shadow: 0 2px 12px rgba(15, 11, 8, 0.8);
+  text-shadow: 0 2px 12px rgba(var(--ink-rgb), 0.8);
 }
 #wxNow svg { flex: none; margin-right: 14px; }
 
@@ -209,7 +209,7 @@ html[lang="en"] .hmEvWhen { width: 136px; }
 #wxNow.hmStale svg { opacity: 0.6; }
 #aqiCard.hmStale > * { opacity: 0.7; }
 
-body.blackWall #aqiCard { background: rgba(247, 240, 228, 0.1); }
+body.blackWall #aqiCard { background: rgba(var(--iv-rgb), 0.1); }
 
 /* ---- the arrow down: every app is below --------------------------------------------------------- */
 
@@ -224,7 +224,7 @@ body.blackWall #aqiCard { background: rgba(247, 240, 228, 0.1); }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(247, 240, 228, 0.2);   /* light: the bottom of the page is dark over any photo (the scrim) */
+  background: rgba(var(--iv-rgb), 0.2);   /* light: the bottom of the page is dark over any photo (the scrim) */
   color: var(--iv);
 }
 #edgeD svg { display: block; flex: none; width: 32px; height: 32px; }

@@ -12,7 +12,7 @@
 .wpScrim {
   position: absolute;
   top: 0; left: 0; width: 1920px; height: 1080px;
-  background: rgba(15, 11, 8, 0.3);
+  background: rgba(var(--ink-rgb), 0.3);
 }
 
 .wpCard {
@@ -50,12 +50,12 @@
 /* The rows share what is left between the text and the sun: five of them today, four on another day. */
 #wpNow > .wpRows { flex: 1 1 auto; display: flex; flex-direction: column; margin-top: 20px; }
 .wpRow { flex: 1 1 0; display: flex; align-items: center; justify-content: space-between; white-space: nowrap; }
-.wpRows .wpRow { border-top: 2px solid rgba(247, 240, 228, 0.14); font-size: 26px; }
+.wpRows .wpRow { border-top: 2px solid rgba(var(--iv-rgb), 0.14); font-size: 26px; }
 .wpRow span { flex: none; color: var(--mute); }
 .wpRow b { font-weight: 600; }
 
 /* 6px between the sentence and the svg: room for the halo of a midday sun. */
-.wpSun { height: 188px; padding-top: 8px; border-top: 2px solid rgba(247, 240, 228, 0.14); }
+.wpSun { height: 188px; padding-top: 8px; border-top: 2px solid rgba(var(--iv-rgb), 0.14); }
 .wpSunNote { height: 28px; color: var(--mute); font-size: 22px; line-height: 28px; text-align: center; white-space: nowrap; }
 .wpArc { display: block; margin-top: 6px; }
 .wpSunTimes { display: flex; justify-content: space-between; margin-top: 6px; font-size: 25px; line-height: 34px; white-space: nowrap; }
@@ -96,7 +96,7 @@ html[lang="en"] #wpRain { font-size: 22px; }
 .wpFace { flex: none; padding: 4px; border-radius: 27px; opacity: 0.55; }
 .wpFace.on { opacity: 1; box-shadow: inset 0 0 0 3px var(--iv); }
 #wpAir > .wpAdvice { flex: 1 1 auto; display: flex; flex-direction: column; margin-top: 8px; font-size: 24px; }
-.wpAdvice .wpRow + .wpRow { border-top: 2px solid rgba(247, 240, 228, 0.14); }
+.wpAdvice .wpRow + .wpRow { border-top: 2px solid rgba(var(--iv-rgb), 0.14); }
 /* English advice is longer ("Close windows, run purifier"): the smallest size a row may have. */
 html[lang="en"] .wpAdvice { font-size: 22px; }
 
@@ -132,14 +132,14 @@ html[lang="en"] .wpAdvice { font-size: 22px; }
 .wpChip { width: 92px; height: 80px; padding: 4px 10px; border-radius: 22px; }
 .wpChip svg { display: block; }
 .wpHi { font-family: var(--font-display); font-size: 38px; font-variation-settings: 'opsz' 38; font-weight: 600; line-height: 40px; }
-.wpTrack { position: relative; width: 12px; height: 120px; border-radius: 6px; background: rgba(247, 240, 228, 0.16); }
+.wpTrack { position: relative; width: 12px; height: 120px; border-radius: 6px; background: rgba(var(--iv-rgb), 0.16); }
 .wpTrack i { position: absolute; left: 0; width: 12px; border-radius: 6px; background: linear-gradient(180deg, #F5A54A, #6FB1E4); }
 .wpLo { color: var(--mute); font-family: var(--font-display); font-size: 30px; font-variation-settings: 'opsz' 30; font-weight: 500; line-height: 34px; }
 .wpDrop { display: flex; align-items: center; color: #A9D3F0; font-size: 24px; font-weight: 600; line-height: 30px; }
 .wpDrop svg { flex: none; margin-right: 6px; }
 
 /* The day the left panel shows, while the remote is elsewhere. */
-.wpDay.sel { box-shadow: inset 0 0 0 3px rgba(247, 240, 228, 0.55); }
+.wpDay.sel { box-shadow: inset 0 0 0 3px rgba(var(--iv-rgb), 0.55); }
 
 /* The column that has the remote: the paper card. The near-white cloud of the icons needs a dark chip on it. */
 .wpDay.focused {
@@ -148,7 +148,7 @@ html[lang="en"] .wpAdvice { font-size: 22px; }
   box-shadow: 0 24px 44px rgba(0, 0, 0, 0.5);
   transform: translateY(-10px);
 }
-.wpDay.focused .wpDayHead span, .wpDay.focused .wpLo { color: #5B4C3D; }
+.wpDay.focused .wpDayHead span, .wpDay.focused .wpLo { color: var(--paper-mute); }
 .wpDay.focused .wpChip { background: #4A3D33; }
 .wpDay.focused .wpTrack { background: #D8CAB4; }
 .wpDay.focused .wpDrop { color: #1C5F8E; }
@@ -163,11 +163,11 @@ html[lang="en"] .wpAdvice { font-size: 22px; }
 /* ---- what the keys do -------------------------------------------------------------------------- */
 
 /* On the line of the Calendar's legend; the shadow keeps it readable on a bright photo. */
-#wpKeys { position: absolute; right: 96px; top: 1020px; text-shadow: 0 1px 3px rgba(15, 11, 8, 0.9), 0 2px 14px rgba(15, 11, 8, 0.9); }
+#wpKeys { position: absolute; right: 96px; top: 1020px; text-shadow: 0 1px 3px rgba(var(--ink-rgb), 0.9), 0 2px 14px rgba(var(--ink-rgb), 0.9); }
 #wpKeys .legend { color: var(--iv); }
 
 /* ---- hình nền "Đen": the cards turn light ------------------------------------------------------- */
 
 body.blackWall .wpScrim { display: none; }
-body.blackWall .wpCard, body.blackWall .wpDay { background: rgba(247, 240, 228, 0.08); }
+body.blackWall .wpCard, body.blackWall .wpDay { background: rgba(var(--iv-rgb), 0.08); }
 body.blackWall .wpDay.focused { background: var(--paper); }

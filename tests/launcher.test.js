@@ -68,6 +68,8 @@ function boot(t, o) {
   const calls = { known: [], launch: [], input: [], tv: [], exit: [], apps: [], mounts: [], listInputs: 0 };
   let answer = null;
   global.document = fakeDocument();
+  const look = { size: '' };                              // --dkSize as the theme has it
+  global.getComputedStyle = (el) => ({ getPropertyValue: (name) => (el.id === 'dock' && name === '--dkSize' ? look.size : '') });
   global.T = tr;
   global.CONFIG = Object.assign({ dock: [], hidden: [], hiddenIds: [], inputNames: {}, defaults: { returnHome: true, drawerSort: 'name' } }, o.config);
   global.Platform = {
@@ -96,7 +98,7 @@ function boot(t, o) {
   const doc = global.document, dock = doc.getElementById('dock'), drawer = doc.getElementById('drawer');
   const nameOf = (icon) => icon.parentNode.children[1].textContent;
   const h = {
-    Launcher, Core, calls, data, doc, dock, drawer,
+    Launcher, Core, calls, data, doc, dock, drawer, look,
     /** The TV answers Platform.listApps. */
     answer(list, cached) { answer(list, !!cached); },
     /** Launcher.load() and the TV's answer, then the idle time in which the drawer is built. */
@@ -451,7 +453,7 @@ test('launcher: load() tells Platform and Core the full list, and shows the firs
   assert.equal(h.gridNames().length, 0);                  // the drawer is built in idle time…
   t.mock.timers.tick(5);
   assert.deepEqual(h.gridNames(), ['App 00', 'App 01', 'App 03', 'App 04', 'App 05', 'App 06', 'App 07', 'App 08', 'App 09', 'App 10', 'App 11']);
-  assert.ok(h.calls.mounts.indexOf('a0@188') !== -1 && h.calls.mounts.indexOf('a0@152') !== -1);
+  assert.ok(h.calls.mounts.indexOf('a0@160') !== -1 && h.calls.mounts.indexOf('a0@152') !== -1);
   assert.equal(h.home(), null);                           // a first run writes nothing until the owner changes the row
 });
 
@@ -1298,6 +1300,18 @@ test('launcher: pick mode with no app to pick does not throw', (t) => {
   assert.equal(h.Launcher.drawerOpen(), false);
 });
 
+test('launcher: another theme may have icons of another size on the row: they are mounted again, those of the drawer are not', (t) => {
+  const h = boot(t, { stored: { home: ['a1', 'a2'] } });
+  h.look.size = ' 160px';
+  h.load(many(4));
+  h.calls.mounts.length = 0;
+  h.look.size = ' 132px';
+  h.Core.emit('settings', 'theme');
+  assert.deepEqual(h.calls.mounts, ['a1@132', 'a2@132']);
+  h.Core.emit('settings', 'clock24');                     // any other setting: nothing to do
+  assert.equal(h.calls.mounts.length, 2);
+});
+
 // ---- arrange mode: "Sắp xếp Trang chủ" -------------------------------------------------------------
 
 test('launcher: arrange(true) marks the row as being arranged and arrange(false) takes the marks away', (t) => {
@@ -1313,7 +1327,6 @@ test('launcher: arrange(true) marks the row as being arranged and arrange(false)
   assert.equal(h.rowFocus(), 'App 06');                   // "Cài đặt" is no place in this mode: the last app
   assert.equal(all(h.dock, 'dkMode')[0].textContent, 'Sắp xếp Trang chủ');
   assert.equal(h.rowKeys(), '[OK] Nhấc lên|[Back] Xong');
-  assert.equal(all(h.dock, 'dkFrame')[0].style.width, '1816px');   // eight tiles and 44px on either side
   assert.equal(h.Launcher.arrange(true), true);           // again: still on
   assert.equal(h.Launcher.arrange(false), false);
   assert.equal(h.Launcher.arranging(), false);
@@ -1323,13 +1336,12 @@ test('launcher: arrange(true) marks the row as being arranged and arrange(false)
   assert.equal(h.home(), null);                           // looking is no change
 });
 
-test('launcher: arrange mode takes the focus onto the row, and the frame fits the tiles there are', (t) => {
+test('launcher: arrange mode takes the focus onto the row', (t) => {
   const h = boot(t, { stored: { home: ['a4', 'a2', 'a9'] } });
   h.load(many(20));
   assert.equal(h.rowFocus(), null);
   h.Launcher.arrange(true);                               // from Cài đặt: the row did not have the keys
   assert.equal(h.rowFocus(), 'App 04');
-  assert.equal(all(h.dock, 'dkFrame')[0].style.width, '936px');
 });
 
 test('launcher: OK picks the focused app up, Left and Right move it, OK puts it down; then another app', (t) => {
@@ -1681,4 +1693,24 @@ test('launcher: reset() in pick mode shuts the drawer, ends the mode at once and
   assert.equal(h.Launcher.picking(), false);
   h.tap('ok');
   assert.deepEqual(h.calls.launch.map((c) => c.id), ['a0']);
+});
+
+test('launcher: the row and the hint under it show once the apps are there', (t) => {
+  const h = boot(t), shown = () => h.doc.body.classList.contains('dkUp');
+  h.Launcher.load();
+  assert.equal(shown(), false);
+  h.answer(many(3), true);
+  assert.equal(shown(), true);
+});
+
+test('launcher: a TV that does not list its apps in time gets the row with "Cài đặt" alone', (t) => {
+  const h = boot(t), shown = () => h.doc.body.classList.contains('dkUp');
+  h.Launcher.load();
+  t.mock.timers.tick(3999);
+  assert.equal(shown(), false);
+  t.mock.timers.tick(1);
+  assert.equal(shown(), true);
+  assert.deepEqual(h.dockNames(), ['Cài đặt']);
+  h.answer(many(3), false);
+  assert.equal(h.dockNames().length, 4);
 });

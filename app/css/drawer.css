@@ -7,57 +7,69 @@
  *    #drawer.drPick, .drPicked         pick mode; an app that is on Home
  *    #drawer.drJump, #drawer.drNow     placed without gliding; closed without sliding
  *    body.drOpen                       the drawer is open: what is under it is not drawn
+ *    body.dkUp                         the row has its apps: until then neither it nor the hint under it shows
  *
  * Nothing inside #drawer sets visibility: its children must follow the closed drawer.
  */
 
 /* ---- the Home row ---------------------------------------------------------------------------- */
 
+/* As wide as the tiles there are, in the middle of the screen: eight of them reach from the clock's left edge to the
+   weather's right one. launcher.js reads --dkSize for the pictures. */
 #dock {
+  --dkSize: 160px;
+  --dkGap: 64px;
   position: absolute;
-  left: 96px;
-  top: 776px;
-  width: 1728px;
-  height: 188px;
+  left: 0;
+  right: 0;
+  top: 804px;
+  width: max-content;
+  margin: 0 auto;
+  height: var(--dkSize);
 }
+
+/* While the app starts the row is empty, and a tray around nothing is a thin upright bar. */
+#dock, #edgeD { opacity: 0; transition: opacity 240ms ease-out; }
+body.dkUp #dock, body.dkUp #edgeD { opacity: 1; }
 
 body.drOpen #dock { visibility: hidden; transition: visibility 0s linear 420ms; }
 
-.dkRow { display: flex; height: 188px; }
+.dkRow { display: flex; height: var(--dkSize); }
 
 .dkTile {
   position: relative;
   flex: none;
-  width: 188px;
-  height: 188px;
-  margin-right: 32px;
+  width: var(--dkSize);
+  height: var(--dkSize);
+  margin-right: var(--dkGap);
 }
+.dkTile:last-child { margin-right: 0; }
 
 /* The square that takes .ring and .focused. Icons.mount fills it; the neutral colour shows until a picture is in. */
 .dkIcon {
   position: relative;
-  width: 188px;
-  height: 188px;
-  border-radius: 36px;
+  width: var(--dkSize);
+  height: var(--dkSize);
+  border-radius: 32px;
   overflow: hidden;
-  background: #45382E;
+  background: var(--tile);
   color: var(--iv);
 }
 
 .dkSettings svg {
   position: absolute;
-  left: 56px;
-  top: 56px;
-  width: 76px;
-  height: 76px;
+  left: 47px;
+  top: 47px;
+  width: 66px;
+  height: 66px;
 }
 
 /* The focused tile's name. The padding keeps the shadow inside the clipped box. */
 .dkName {
   position: absolute;
   z-index: 2;
-  left: -80px;
-  top: 208px;
+  left: -94px;
+  top: 180px;
   width: 348px;
   padding: 10px 12px;
   font-size: 26px;
@@ -81,27 +93,31 @@ body.drOpen #dock { visibility: hidden; transition: visibility 0s linear 420ms; 
   box-shadow: 0 0 0 6px var(--ink), 0 0 0 12px var(--gold), 0 30px 56px rgba(0, 0, 0, 0.6);
 }
 
-/* 44px off the tiles (a held tile's ring reaches 27px); launcher.js sets the width. */
+/* 44px off the tiles: a held tile's ring reaches 27px. */
 .dkFrame {
   display: none;
   position: absolute;
   left: -44px;
+  right: -44px;
   top: -44px;
-  height: 324px;
+  height: 296px;
   box-sizing: border-box;
   border: 4px solid var(--gold);
   border-radius: 56px;
-  background: rgba(15, 11, 8, 0.45);
+  background: rgba(var(--ink-rgb), 0.45);
 }
 
-/* Above the frame, in the band the page leaves empty: the mode's name and what the keys do now. Part of the mode,
-   never of Trang chủ at rest. */
+/* Above the middle of the frame, in the band the page leaves empty: the mode's name and what the keys do now. It may be
+   wider than the row. Part of the mode, never of Trang chủ at rest. */
 .dkBar {
   display: none;
   position: absolute;
-  left: -44px;
+  left: -600px;
+  right: -600px;
   top: -128px;
+  width: max-content;
   height: 60px;
+  margin: 0 auto;
   padding: 0 30px 0 8px;
   border-radius: 30px;
   background: var(--panel);
@@ -129,12 +145,12 @@ body.drOpen #dock { visibility: hidden; transition: visibility 0s linear 420ms; 
 
 /* Down opens nothing while arranging, and the frame stands where the hint is. */
 body.dkArrange #edgeD { visibility: hidden; }
-body.blackWall .dkBar { background: rgba(247, 240, 228, 0.1); }
+body.blackWall .dkBar { background: rgba(var(--iv-rgb), 0.1); }
 body.blackWall .dkFrame { background: none; }
 
 /* ---- the drawer ------------------------------------------------------------------------------ */
 
-#drawer { background: rgba(15, 11, 8, 0.92); }
+#drawer { background: rgba(var(--ink-rgb), 0.92); }
 #drawer.drNow { transition: none; }
 
 /* The title, and beside it in pick mode how many apps are on Home. */
@@ -217,7 +233,7 @@ body.blackWall .dkFrame { background: none; }
   margin: 0 18px;
   border-radius: 30px;
   overflow: hidden;
-  background: #211812;
+  background: var(--tile-low);
   color: var(--iv);
 }
 
@@ -294,7 +310,7 @@ body.blackWall .dkFrame { background: none; }
   width: 6px;
   height: 676px;
   border-radius: 3px;
-  background: rgba(247, 240, 228, 0.12);
+  background: rgba(var(--iv-rgb), 0.12);
 }
 .drThumb {
   width: 6px;
@@ -340,7 +356,7 @@ body.blackWall .dkFrame { background: none; }
   margin-right: 32px;
   padding: 0 28px;
   border-radius: 28px;
-  background: #2A201A;
+  background: var(--card);
   color: var(--iv);
 }
 .drIn.drTight { width: 320px; }
@@ -356,13 +372,13 @@ body.blackWall .dkFrame { background: none; }
 .drMoreR { left: 1846px; }
 .drMore svg { display: block; width: 40px; height: 40px; }
 .drIn svg { flex: none; width: 38px; height: 38px; margin-right: 18px; }
-.drIn.focused { background: var(--iv); color: var(--ink); }
+.drIn.focused { background: var(--focus); color: var(--focus-ink); }
 
 .drInText { flex: 1 1 auto; min-width: 0; }
 .drInName, .drInSub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drInName { font-size: 28px; font-weight: 600; line-height: 34px; }
 .drInSub { color: var(--mute); font-size: 22px; line-height: 28px; }
-.drIn.focused .drInSub { color: #4A3D33; }
+.drIn.focused .drInSub { color: var(--focus-mute); }
 
 /* Something is plugged into this input. */
 .drOn .drInSub::before {

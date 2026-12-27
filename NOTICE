@@ -47,13 +47,17 @@ Components, data and artwork:
 - Trademarks. App names and logos, "Samsung", "The Frame", "Tizen", "Smart Hub", "Apple", "App Store" and "Bing"
   are trademarks of their respective owners. ElegantFrame is an independent project: it is not affiliated with,
   endorsed by or sponsored by Samsung, Apple, Microsoft or any of the companies whose apps it can open.
-- app/img/sample/ (three sample wallpapers) are landscapes drawn by tools/sample_photos.py for this project; no
-  photograph or picture of anyone else is in them. MIT, like the code.
+- app/img/sample/ (three sample wallpapers), app/img/rainbow.png and
+  app/img/rainbow-night.png (the colours of two themes) and app/img/wood.jpg
+  (the board of another) are drawn by tools/sample_photos.py for this project; no
+  photograph or picture of anyone else is in them.
+  MIT, like the code.
 - Be Vietnam Pro font — SIL Open Font License 1.1, Copyright 2021 The Be Vietnam Pro Project Authors
   (https://github.com/bettergui/BeVietnamPro) — app/fonts/OFL-BeVietnamPro.txt
 - Bricolage Grotesque font — SIL Open Font License 1.1, Copyright 2022 The Bricolage Grotesque Project Authors
   (https://github.com/ateliertriay/bricolage) — app/fonts/OFL-BricolageGrotesque.txt
-- tools/shots-wall.jpg, the wallpaper in the screenshots of docs/screens/, was drawn by a script for this project
+- app/img/theme/ and docs/screens/ are screenshots of this app, made by tools/shots.js. The wallpaper in them,
+  tools/shots-wall.jpg, was drawn by a script for this project
   (no photographer; the project's own licence).
 
 Not part of the app, used to install or develop it, and not redistributed here: Apps2Samsung

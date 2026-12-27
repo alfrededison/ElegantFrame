@@ -506,7 +506,7 @@
       '</div>' +
       '<div id="wpEmpty" class="wpCard">' + Weather.art('cloud', true, 120) +
       '<b>' + T('Chưa có dữ liệu thời tiết') + '</b><span>' + T('Cần kết nối mạng để tải dự báo') + '</span></div>' +
-      '<div id="wpKeys">' + Core.legend([{ key: 'back', cap: 'Back', text: T('Trang chủ') }]) + '</div>';
+      '<div id="wpKeys">' + Core.legend([{ key: 'blue', text: T('Chủ đề') }, { key: 'back', cap: 'Back', text: T('Trang chủ') }]) + '</div>';
   }
 
   /** While this stays the same only the minutes move, and no full draw is needed. */

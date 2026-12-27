@@ -45,11 +45,15 @@ function element(tag, id) {
   e.getContext = () => ({
     set fillStyle(v) { e.calls.push(['fillStyle', v]); },
     fillRect: (...a) => e.calls.push(['fillRect', ...a]),
-    drawImage: (img, ...a) => e.calls.push(['drawImage', img.src || img.id, ...a])
+    drawImage: (img, ...a) => e.calls.push(['drawImage', img.src || img.id, ...a]),
+    getImageData: () => ({ data: Uint8ClampedArray.from(PIXELS) }),
+    putImageData: (picture) => e.calls.push(['putImageData', Array.from(picture.data)])
   });
   e.toDataURL = () => 'data:image/jpeg;base64,thumb';
   return e;
 }
+
+const PIXELS = [40, 40, 40, 255, 130, 130, 130, 255, 255, 255, 255, 255, 240, 180, 60, 255];   // what every canvas holds: dark, middling, white, orange
 
 const bingUrl = (name) => 'https://www.bing.com/th?id=OHR.' + name + '_ROW1_1920x1080.jpg';
 const photo = (name, date) => ({ url: bingUrl(name), title: 'Ảnh ' + name, date, source: 'Bing' });
@@ -108,7 +112,9 @@ function boot(opts) {
   els.glMenu.className = 'hidden';
   els.gallery.appendChild(element('div')).className = 'glSub';
   const body = element('body');
-  global.document = { hidden: false, body, getElementById: (id) => els[id] || null, createElement: (tag) => element(tag) };
+  const props = {};   // custom properties set on <html>
+  const documentElement = { style: { setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; } } };
+  global.document = { hidden: false, body, documentElement, getElementById: (id) => els[id] || null, createElement: (tag) => element(tag) };
 
   // Photos load at once unless `hold` is set; `broken` ones fail. Every request is listed in `loads`.
   // Bing answers at once unless `slow` is set (a new day: the list comes from the network); then answer() delivers.
@@ -160,9 +166,107 @@ function boot(opts) {
   const setting = (key, value) => { global.Core.settings[key] = value; global.Core.save(); global.Core.emit('settings', key); };
   const shown = () => ['wallA', 'wallB'].filter((id) => els[id].classList.contains('shown'));
   const stored = (key) => (key in data ? JSON.parse(data[key]) : undefined);
-  return { Wall, Core: global.Core, els, body, net, clock, advance, sleep, events, setting, shown, stored,
+  return { Wall, Core: global.Core, props, els, body, net, clock, advance, sleep, events, setting, shown, stored,
     toast: () => els.toast.textContent };
 }
+
+// ---- the glass themes -----------------------------------------------------------------------------
+
+test('wall: the glass themes get a blurred copy of the photo, the others none', () => {
+  const p = boot();
+  p.Wall.init();
+  p.advance(6000);
+  assert.equal(p.props['--wallGlass'], undefined);
+  p.setting('theme', 'aero');
+  assert.match(p.props['--wallGlass'], /^url\(data:image\/jpeg/);   // at once, not with the next photo
+  p.setting('theme', 'classic');
+  assert.equal(p.props['--wallGlass'], undefined);
+  p.setting('theme', 'tvos');
+  assert.match(p.props['--wallGlass'], /^url\(data:image\/jpeg/);
+  p.setting('theme', 'rainbow');   // its panes have a picture of their own (themes.css)
+  assert.equal(p.props['--wallGlass'], undefined);
+});
+
+test('wall: the shade over index.html\'s tiny copy goes once the glass is made', () => {
+  const p = boot({ settings: { theme: 'tvosCrystal' } });
+  p.props['--wallGlass'] = 'url(tiny)';
+  p.props['--rawShade'] = 'rgba(0, 0, 0, 0.5)';
+  p.Wall.init();
+  p.advance(1000);
+  assert.equal(p.props['--wallGlass'], 'url(tiny)');
+  assert.ok(p.props['--rawShade'], 'the crossfade is not over');
+  p.advance(5000);
+  assert.match(p.props['--wallGlass'], /^url\(data:image\/jpeg/);
+  assert.equal(p.props['--rawShade'], undefined);
+});
+
+test('wall: clear glass holds back the bright parts of its copy, and only those', () => {
+  const made = [];
+  const p = boot(), create = global.document.createElement;
+  global.document.createElement = (tag) => { const e = create(tag); if (tag === 'canvas') made.push(e); return e; };
+  p.Wall.init();
+  p.advance(6000);
+  p.setting('theme', 'tvos');
+  p.setting('theme', 'tvosCrystal');
+  assert.match(p.props['--wallGlass'], /^url\(data:image\/jpeg/);
+  const put = made.map((e) => e.calls.filter((c) => c[0] === 'putImageData')).filter((c) => c.length);
+  assert.equal(put.length, 1, 'the glass of the other themes is darkened by themes.css alone');
+  const px = put[0][0][1], light = (i) => (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255;
+  assert.deepEqual(px.slice(0, 4), PIXELS.slice(0, 4), 'a dark place stays as it is');
+  assert.ok(light(4) > light(0) && light(8) > light(4), 'what was lighter still is');
+  assert.ok(light(8) <= 0.4, 'white: ' + light(8));
+  assert.ok(px[12] > 2 * px[14], 'a colour keeps its hue');
+  assert.deepEqual([3, 7, 11, 15].map((i) => px[i]), [255, 255, 255, 255]);
+});
+
+test('wall: the glass follows the photo once the crossfade is over, and goes with a black wallpaper', () => {
+  const p = boot({ settings: { theme: 'aero' } });
+  p.Wall.init();
+  assert.equal(p.props['--wallGlass'], undefined);   // index.html's tiny copy stands in on a real page
+  p.advance(6000);
+  assert.ok(p.props['--wallGlass']);
+  p.props['--wallGlass'] = 'old';
+  p.Wall.next();
+  assert.equal(p.props['--wallGlass'], 'old');
+  p.advance(6000);
+  assert.match(p.props['--wallGlass'], /^url\(/);
+  p.setting('wallpaper', 'black');
+  assert.equal(p.props['--wallGlass'], undefined);
+});
+
+test('wall: a sample card that is taken down leaves the glass too, and no late copy brings it back', () => {
+  const p = boot({ settings: { wallpaper: 'family', theme: 'aero' }, family: SAMPLES, bing: [] });
+  p.Wall.init();
+  p.advance(6000);
+  assert.ok(p.props['--wallGlass']);
+  p.setting('wallpaper', 'photo');   // Bing has nothing (no network), and a sample is not for this mode
+  assert.deepEqual(p.shown(), []);
+  assert.equal(p.props['--wallGlass'], undefined);
+  p.advance(6000);
+  assert.equal(p.props['--wallGlass'], undefined);
+});
+
+test('wall: black chosen while the glass is still to be made: none is made', () => {
+  const p = boot({ settings: { theme: 'aero' } });
+  p.Wall.init();
+  p.setting('wallpaper', 'black');
+  p.advance(6000);
+  assert.equal(p.props['--wallGlass'], undefined);
+  p.setting('theme', 'classic');
+  p.setting('theme', 'aero');
+  assert.equal(p.props['--wallGlass'], undefined);
+});
+
+test('wall: a photo whose pixels cannot be read leaves the glass tinted only', () => {
+  const p = boot({ settings: { theme: 'aero' } });
+  p.Wall.init();
+  p.advance(6000);
+  assert.ok(p.props['--wallGlass']);   // of the photo before: it must not stay under the panes
+  const create = global.document.createElement;
+  global.document.createElement = (tag) => Object.assign(create(tag), { toDataURL() { throw new Error('tainted'); } });
+  p.setting('theme', 'tvos');
+  assert.equal(p.props['--wallGlass'], undefined);
+});
 
 // ---- cover: a photo is never stretched ------------------------------------------------------------
 

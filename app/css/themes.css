@@ -1,0 +1,549 @@
+@charset "UTF-8";
+/*
+ * Các chủ đề ngoài chủ đề mặc định (settings.theme → data-theme trên <html>). Nạp sau cùng, nên thắng các file khác.
+ *
+ * Thêm một chủ đề: một khối biến màu ở đây (danh sách biến ở đầu base.css), một dòng trong THEMES của settings.js, và
+ * hình của nó: node tools/shots.js <preview> --themes.
+ * Kích thước và vị trí giữ nguyên ở mọi chủ đề: chỉ đổi màu, bo góc, bóng và phông chữ. Riêng hàng ứng dụng ở Trang chủ
+ * nhỏ hơn khi có khay bên dưới, để khay che ít hình nền.
+ */
+
+/* ==== panes: Aero Vista, Crystal Glass and Apple TV are frosted glass ===========================
+   Chromium 69 has no backdrop-filter. wall.js puts a blurred copy of the wallpaper in --wallGlass, and every pane shows
+   the part of it that lies behind the pane: --gx and --gy are the pane's place on the 1920×1080 screen, negative.
+   Without a copy (black wallpaper, the first start) a pane is only tinted. The black between the two (--shade) keeps the
+   text readable over a bright photo (snow, clouds); clear glass has little of it, so wall.js darkens the bright parts of
+   its copy instead (CALM), and has the shade of the others while index.html's tiny copy stands in (--rawShade). Kính trong
+   suốt has the same panes over no copy at all: the wallpaper itself shows through. A glass
+   theme has --glassTint, --shade, --sheen, --edge and --lift among its variables, and a blur in GLASS of wall.js. */
+
+html[data-theme="aero"] #tabs, html[data-theme="aero"] #aqiCard, html[data-theme="aero"] #dock::before,
+html[data-theme="aero"] .dkBar, html[data-theme="aero"] .wpCard, html[data-theme="aero"] .wpDay,
+html[data-theme="aero"] #calendar, html[data-theme="aero"] #calDetail, html[data-theme="aero"] #drawer,
+html[data-theme="aero"] #settings, html[data-theme="aero"] #setupPanel, html[data-theme="aero"] #gallery,
+html[data-theme^="tvos"] #tabs, html[data-theme^="tvos"] #aqiCard, html[data-theme^="tvos"] #dock::before,
+html[data-theme^="tvos"] .dkBar, html[data-theme^="tvos"] .wpCard, html[data-theme^="tvos"] .wpDay,
+html[data-theme^="tvos"] #calendar, html[data-theme^="tvos"] #calDetail, html[data-theme^="tvos"] #drawer,
+html[data-theme^="tvos"] #settings, html[data-theme^="tvos"] #setupPanel, html[data-theme^="tvos"] #gallery {
+  background: var(--sheen), linear-gradient(var(--glassTint), var(--glassTint)),
+    linear-gradient(var(--shade), var(--shade)),
+    var(--wallGlass, none) var(--gx, 0) var(--gy, 0) / 1920px 1080px no-repeat;
+}
+html[data-theme="aero"] #tabs, html[data-theme="aero"] #aqiCard, html[data-theme="aero"] #dock::before,
+html[data-theme="aero"] .dkBar, html[data-theme="aero"] .wpCard, html[data-theme="aero"] .wpDay,
+html[data-theme^="tvos"] #tabs, html[data-theme^="tvos"] #aqiCard, html[data-theme^="tvos"] #dock::before,
+html[data-theme^="tvos"] .dkBar, html[data-theme^="tvos"] .wpCard, html[data-theme^="tvos"] .wpDay,
+html[data-theme^="rainbow"] #tabs, html[data-theme^="rainbow"] #aqiCard, html[data-theme^="rainbow"] #dock::before,
+html[data-theme^="rainbow"] .dkBar, html[data-theme^="rainbow"] .wpCard, html[data-theme^="rainbow"] .wpDay {
+  box-shadow: var(--edge), var(--lift);
+}
+
+/* Text that is too dark for glass over a bright photo: the three worst bands of the air quality, and the hint of the
+   settings group whose rows have the remote. */
+html[data-theme="aero"], html[data-theme^="tvos"], html[data-theme^="rainbow"] {
+  --aqi3: #FF8A7A;
+  --aqi4: #C79AFF;
+  --aqi5: #FF8CC0;
+}
+html[data-theme="aero"] .setGroup.current .sgHint, html[data-theme="aero"] #settings .setGroup.current .chev,
+html[data-theme^="tvos"] .setGroup.current .sgHint, html[data-theme^="tvos"] #settings .setGroup.current .chev,
+html[data-theme^="rainbow"] .setGroup.current .sgHint,
+html[data-theme^="rainbow"] #settings .setGroup.current .chev { color: var(--iv); }
+
+/* The two screens that open over the settings sheet must not let it through. */
+html[data-theme="aero"] #setupPanel, html[data-theme="aero"] #gallery,
+html[data-theme^="tvos"] #setupPanel, html[data-theme^="tvos"] #gallery { background-color: var(--ink); }
+
+/* The tray under the row of icons. The row is smaller than without one, so that the tray hides little of
+   the wallpaper: 36px beside the tiles, 28px above them, 20px under the name. */
+html[data-theme="aero"] #dock, html[data-theme^="tvos"] #dock, html[data-theme^="rainbow"] #dock {
+  --dkSize: 132px;
+  --dkGap: 24px;
+  top: 818px;
+}
+html[data-theme="aero"] #dock::before, html[data-theme^="tvos"] #dock::before, html[data-theme^="rainbow"] #dock::before {
+  content: '';
+  position: absolute;
+  left: -36px; right: -36px; top: -28px; height: 234px;
+}
+html[data-theme="aero"] .dkSettings svg, html[data-theme^="tvos"] .dkSettings svg, html[data-theme^="rainbow"] .dkSettings svg {
+  left: 38px; top: 38px; width: 56px; height: 56px;
+}
+html[data-theme="aero"] .dkName, html[data-theme^="tvos"] .dkName, html[data-theme^="rainbow"] .dkName {
+  left: -108px; top: 144px;
+  font-size: 24px;
+}
+/* A long name under the first app goes on to the right only: to the left it would leave the tray. */
+html[data-theme="aero"] .dkTile:first-child .dkName, html[data-theme^="tvos"] .dkTile:first-child .dkName,
+html[data-theme^="rainbow"] .dkTile:first-child .dkName { left: -24px; width: max-content; min-width: 180px; max-width: 348px; }
+
+/* Arranging: the frame stands where the tray was, the bar above it. */
+html[data-theme="aero"] .dkFrame, html[data-theme^="tvos"] .dkFrame, html[data-theme^="rainbow"] .dkFrame {
+  left: -40px; right: -40px; top: -34px; height: 240px;
+}
+html[data-theme="aero"] .dkBar, html[data-theme^="tvos"] .dkBar, html[data-theme^="rainbow"] .dkBar { top: -118px; }
+html[data-theme="aero"] #dock.dkArrange::before, html[data-theme^="tvos"] #dock.dkArrange::before,
+html[data-theme^="rainbow"] #dock.dkArrange::before { display: none; }
+
+/* Where the panes are. The air quality card from the right: how wide it is depends on its text; without a reading above
+   it, it moves up. The seven days are 170.3px wide with 12px between them. */
+html[data-theme] #tabs { --gx: center; --gy: -56px; }
+html[data-theme] #aqiCard { --gx: right -96px; --gy: top -148px; }
+html[data-theme] #wxNow.hidden + #aqiCard { --gy: top -72px; }
+html[data-theme] #dock::before { --gx: center; --gy: -790px; }
+html[data-theme] .dkBar { --gx: center; --gy: -700px; }
+html[data-theme] #settings { --gx: -290px; --gy: -106px; }
+html[data-theme] #wpNow { --gx: -96px; --gy: -54px; }
+html[data-theme] #wpChart { --gx: -560px; --gy: -54px; }
+html[data-theme] #wpAir { --gx: -1264px; --gy: -54px; }
+html[data-theme] #wpEmpty { --gx: -580px; --gy: -368px; }
+html[data-theme] .wpDay { --gy: -530px; --gx: -560px; }
+html[data-theme] .wpDay:nth-child(2) { --gx: -742px; }
+html[data-theme] .wpDay:nth-child(3) { --gx: -925px; }
+html[data-theme] .wpDay:nth-child(4) { --gx: -1107px; }
+html[data-theme] .wpDay:nth-child(5) { --gx: -1289px; }
+html[data-theme] .wpDay:nth-child(6) { --gx: -1471px; }
+html[data-theme] .wpDay:nth-child(7) { --gx: -1654px; }
+
+/* ==== Aero Vista: Windows Vista ================================================================ */
+
+html[data-theme="aero"] {
+  --ink: #071626;
+  --ink-rgb: 7, 22, 38;
+  --iv: #F6FBFF;
+  --iv-rgb: 246, 251, 255;
+  --mute: #CFE0EE;
+  --gold: #A5E3FF;
+  --gold-rgb: 165, 227, 255;
+  --red: #C2371F;
+  --panel: rgba(9, 32, 56, 0.66);
+  --paper: #E3F4FD;
+  --paper-ink: #0B2338;
+  --paper-mute: #34556F;
+  --tile: #2B5D85;
+  --tile-low: #1D4566;
+  --card: rgba(140, 195, 235, 0.16);
+
+  /* The button of Vista under the mouse: two halves, the lower one bluer. */
+  --focus: linear-gradient(180deg, #F3FAFE 0%, #DDF1FC 50%, #BEE6FD 50%, #A7D9F5 100%);
+  --focus-ink: #0B2338;
+  --focus-ink-rgb: 11, 35, 56;
+  --focus-mute: #2C4C66;
+
+  --font-display: 'Be Vietnam Pro', sans-serif;
+  --ring: 0 0 0 4px #F6FBFF, 0 0 0 8px #37A9E8, 0 0 46px 16px rgba(96, 200, 255, 0.75);
+
+  --shade: rgba(0, 0, 0, 0.5);
+  --glassTint: rgba(9, 32, 56, 0.66);
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.12) 50%, rgba(255, 255, 255, 0) 50%);
+  /* The slanted reflections across a window. */
+  --streaks: linear-gradient(115deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 26%, rgba(255, 255, 255, 0) 26.1%,
+    rgba(255, 255, 255, 0) 35%, rgba(255, 255, 255, 0.08) 35.1%, rgba(255, 255, 255, 0.02) 54%, rgba(255, 255, 255, 0) 54.1%);
+  --sheen: var(--streaks);
+  --edge: inset 0 0 0 2px rgba(214, 238, 255, 0.34), inset 0 3px 0 rgba(255, 255, 255, 0.3), 0 0 0 1px rgba(2, 12, 24, 0.7);
+  --lift: 0 18px 44px rgba(2, 10, 22, 0.5);
+}
+
+/* Hình nền "Đen" stays black: the ink of this theme is blue. */
+html[data-theme="aero"] body.blackWall { background: #03070C; }
+
+/* A whole screen is a little darker. */
+html[data-theme="aero"] #calendar, html[data-theme="aero"] #calDetail, html[data-theme="aero"] #drawer,
+html[data-theme="aero"] #setupPanel, html[data-theme="aero"] #gallery { --glassTint: rgba(7, 26, 46, 0.76); }
+
+html[data-theme="aero"] #tabs { --sheen: var(--gloss); border-radius: 14px; }
+html[data-theme="aero"] .tab { border-radius: 9px; }
+html[data-theme="aero"] .tab.on { box-shadow: inset 0 0 0 2px rgba(var(--iv-rgb), 0.3); }
+html[data-theme="aero"] #toast { border-radius: 12px; }
+
+html[data-theme="aero"] #aqiCard { border-radius: 14px; }
+
+/* ---- Trang chủ: the taskbar under the icons ---- */
+
+html[data-theme="aero"] #clock { font-weight: 500; }
+
+html[data-theme="aero"] #dock::before {
+  border-radius: 18px;
+  --glassTint: rgba(5, 18, 34, 0.62);
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.08) 46px, rgba(255, 255, 255, 0) 46px);
+}
+html[data-theme="aero"] .dkBar { border-radius: 14px; }
+html[data-theme="aero"] .dkMode { border-radius: 9px; }
+html[data-theme="aero"] .dkFrame { border-radius: 24px; }
+
+/* Icons under a glass lid. */
+html[data-theme="aero"] .dkIcon { border-radius: 18px; }
+html[data-theme="aero"] .drIcon { border-radius: 20px; }
+html[data-theme="aero"] .dkIcon::after, html[data-theme="aero"] .drIcon::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; width: 100%; height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(172deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.1) 44%, rgba(255, 255, 255, 0) 44.5%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.3);
+}
+
+/* ---- the drawer ---- */
+
+/* Its lists, and the gallery's, are cut at their edge: a glow that fits in the room they leave. */
+html[data-theme="aero"] #drawer, html[data-theme="aero"] #gallery {
+  --ring: 0 0 0 4px #F6FBFF, 0 0 0 8px #37A9E8, 0 0 12px 9px rgba(96, 200, 255, 0.6);
+}
+
+html[data-theme="aero"] .drIn { border-radius: 12px; box-shadow: inset 0 0 0 2px rgba(214, 238, 255, 0.24); }
+html[data-theme="aero"] #drawer.drPick .drTitle, html[data-theme="aero"] .drCount { border-radius: 12px; }
+
+/* ---- Lịch ---- */
+
+html[data-theme="aero"] #calGrid .cell { border-radius: 10px; }
+html[data-theme="aero"] #calGrid .sel { background: var(--focus); box-shadow: 0 0 0 2px #FFFFFF, 0 0 26px 6px rgba(96, 200, 255, 0.6); }
+/* The ring of today, in a blue that shows on this fill. */
+html[data-theme="aero"] #calGrid .sel.today {
+  box-shadow: inset 0 0 0 4px #1C7FC4, 0 0 0 2px #FFFFFF, 0 0 26px 6px rgba(96, 200, 255, 0.6);
+}
+html[data-theme="aero"] #calGrid .sel b { color: var(--paper-ink); }
+html[data-theme="aero"] .cdHours span, html[data-theme="aero"] .dHours i, html[data-theme="aero"] .cdEvent,
+html[data-theme="aero"] .cdStar, html[data-theme="aero"] .cdWarn, html[data-theme="aero"] .dBadges span,
+html[data-theme="aero"] #calEvents span { border-radius: 8px; }
+
+/* ---- Thời tiết ---- */
+
+html[data-theme="aero"] .wpCard, html[data-theme="aero"] .wpDay { border-radius: 14px; }
+html[data-theme="aero"] .wpDay.sel { box-shadow: inset 0 0 0 3px rgba(var(--iv-rgb), 0.7), var(--lift); }
+html[data-theme="aero"] .wpDay.focused {
+  background: linear-gradient(180deg, #F3FAFE 0%, #DDF1FC 40%, #C6E9FD 40%, #A7D9F5 100%);
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 40px 10px rgba(96, 200, 255, 0.65);
+}
+html[data-theme="aero"] .wpDay.focused .wpChip { background: #2B5D85; border-radius: 12px; }
+html[data-theme="aero"] .wpDay.focused .wpTrack { background: rgba(11, 35, 56, 0.2); }
+
+/* ---- the settings sheet, the phone's panel, the gallery ---- */
+
+html[data-theme="aero"] #settings {
+  border-radius: 18px;
+  box-shadow: var(--edge), 0 30px 80px rgba(2, 10, 22, 0.65);
+}
+/* The client area of the window, inside its glass frame. */
+html[data-theme="aero"] #settingsPane {
+  border-left: 0;
+  background: linear-gradient(rgba(4, 16, 30, 0.5), rgba(4, 16, 30, 0.5)) 8px 118px / 854px 732px no-repeat;
+}
+html[data-theme="aero"] .setGroup, html[data-theme="aero"] #settings .inputRow { border-radius: 8px; }
+html[data-theme="aero"] .setGroup.focused, html[data-theme="aero"] #settings .inputRow.focused,
+html[data-theme="aero"] .glRow.focused, html[data-theme="aero"] .tab.focused {
+  box-shadow: inset 0 0 0 2px #FFFFFF, 0 0 0 2px #3C7FB1, 0 0 26px 4px rgba(96, 200, 255, 0.55);
+}
+html[data-theme="aero"] .drIn.focused { box-shadow: inset 0 0 0 2px #3C7FB1, inset 0 0 0 4px #FFFFFF; }   /* cut at its edge */
+html[data-theme="aero"] .glImg, html[data-theme="aero"] .glImg img { border-radius: 12px; }
+html[data-theme="aero"] .glPanel { border-radius: 18px; background: var(--streaks), #10314F; }
+html[data-theme="aero"] .glRow { border-radius: 10px; }
+html[data-theme="aero"] .glBadge { border-radius: 8px; }
+
+/* ==== Apple TV: tvOS ============================================================================
+   Neutral frosted glass, large corners, no accent colour but the ring of today; what has the remote turns white and is
+   lifted off the page by its shadow. */
+
+html[data-theme^="tvos"] {
+  --ink: #161618;
+  --ink-rgb: 22, 22, 24;
+  --iv: #FFFFFF;
+  --iv-rgb: 255, 255, 255;
+  --mute: #D6D6DB;
+  --gold: #FFFFFF;
+  --gold-rgb: 255, 255, 255;
+  --red: #E5342B;
+  --panel: rgba(30, 30, 33, 0.66);
+  --paper: #FFFFFF;
+  --paper-ink: #161618;
+  --paper-mute: #55555B;
+  --tile: #6A6A70;
+  --tile-low: #2C2C2F;
+  --card: rgba(255, 255, 255, 0.13);
+
+  --focus: #FFFFFF;
+  --focus-ink: #161618;
+  --focus-ink-rgb: 22, 22, 24;
+  --focus-mute: #55555B;
+
+  --font-display: 'Be Vietnam Pro', sans-serif;
+  --ring: 0 0 0 4px #FFFFFF, 0 26px 46px rgba(0, 0, 0, 0.6);
+
+  /* Light caught by the rim, more of it above. */
+  --edge: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 2px 1px rgba(255, 255, 255, 0.26);
+  --lift: 0 20px 50px rgba(0, 0, 0, 0.3);
+}
+html[data-theme="tvos"] {
+  --glassTint: rgba(30, 30, 33, 0.66);
+  --shade: rgba(0, 0, 0, 0.5);
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 100%);
+}
+
+html[data-theme^="tvos"] body.blackWall, html[data-theme^="rainbow"] body.blackWall { background: #000000; }
+
+html[data-theme="tvos"] #calendar, html[data-theme="tvos"] #calDetail, html[data-theme="tvos"] #drawer,
+html[data-theme="tvos"] #setupPanel, html[data-theme="tvos"] #gallery {
+  --glassTint: rgba(26, 26, 29, 0.76);
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+/* ---- Trang chủ, and the drawer: the icon grows more, for it has no coloured ring ---- */
+
+html[data-theme^="tvos"] #dock::before, html[data-theme^="rainbow"] #dock::before { border-radius: 52px; }
+html[data-theme^="tvos"] .dkFrame, html[data-theme^="rainbow"] .dkFrame { border-radius: 54px; }
+html[data-theme^="tvos"] .dkIcon, html[data-theme^="rainbow"] .dkIcon { border-radius: 30px; }
+html[data-theme^="tvos"] .drIcon, html[data-theme^="rainbow"] .drIcon { border-radius: 34px; }
+html[data-theme^="tvos"] .dkIcon.focused, html[data-theme^="tvos"] .drIcon.focused,
+html[data-theme^="rainbow"] .dkIcon.focused, html[data-theme^="rainbow"] .drIcon.focused { transform: scale(1.14); }
+html[data-theme^="tvos"] .dkIcon.dkMove, html[data-theme^="rainbow"] .dkIcon.dkMove { transform: scale(1.16); }
+html[data-theme^="tvos"] .drIn, html[data-theme^="rainbow"] .drIn { border-radius: 32px; }
+
+/* ---- Lịch: the ring of today is gold, and red when the day is selected, as in the default theme ---- */
+
+html[data-theme^="tvos"] #calGrid .today { box-shadow: inset 0 0 0 3px #F2CF63; }
+html[data-theme^="tvos"] #calGrid .sel,
+html[data-theme^="rainbow"] #calGrid .sel { box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45); }
+html[data-theme^="tvos"] #calGrid .sel.today,
+html[data-theme^="rainbow"] #calGrid .sel.today { box-shadow: inset 0 0 0 5px #FF453A, 0 14px 30px rgba(0, 0, 0, 0.45); }
+html[data-theme^="tvos"] #calGrid .sel b, html[data-theme^="rainbow"] #calGrid .sel b { color: var(--paper-ink); }
+html[data-theme^="tvos"] #calGrid .ev:not(.moon):not(.sel) u { background: #FF6961; }
+html[data-theme^="tvos"] #calGrid .sel u, html[data-theme^="rainbow"] #calGrid .sel u { background: var(--red); }
+
+/* ---- Thời tiết ---- */
+
+html[data-theme^="tvos"] .wpCard, html[data-theme^="tvos"] .wpDay, html[data-theme^="rainbow"] .wpCard,
+html[data-theme^="rainbow"] .wpDay { border-radius: 36px; }
+html[data-theme^="tvos"] .wpDay.sel,
+html[data-theme^="rainbow"] .wpDay.sel { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.7), var(--lift); }
+html[data-theme^="tvos"] .wpDay.focused,
+html[data-theme^="rainbow"] .wpDay.focused { background: var(--paper); box-shadow: 0 26px 46px rgba(0, 0, 0, 0.5); }
+html[data-theme^="tvos"] .wpDay.focused .wpChip, html[data-theme^="rainbow"] .wpDay.focused .wpChip { background: #48484D; }
+html[data-theme^="tvos"] .wpDay.focused .wpTrack,
+html[data-theme^="rainbow"] .wpDay.focused .wpTrack { background: rgba(0, 0, 0, 0.14); }
+
+/* ---- the settings sheet: every row a plate of its own ---- */
+
+html[data-theme^="tvos"] #settings,
+html[data-theme^="rainbow"] #settings { border-radius: 56px; box-shadow: var(--edge), 0 40px 90px rgba(0, 0, 0, 0.5); }
+html[data-theme^="tvos"] #settingsPane, html[data-theme^="rainbow"] #settingsPane { border-left: 0; }
+html[data-theme^="tvos"] #settings .inputRow { background: rgba(255, 255, 255, 0.09); }
+html[data-theme^="tvos"] .setGroup.focused, html[data-theme^="tvos"] #settings .inputRow.focused,
+html[data-theme^="tvos"] .glRow.focused, html[data-theme^="rainbow"] .setGroup.focused,
+html[data-theme^="rainbow"] #settings .inputRow.focused, html[data-theme^="rainbow"] .glRow.focused {
+  background: var(--focus);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+}
+html[data-theme^="tvos"] .glPanel, html[data-theme^="rainbow"] .glPanel { background: #2C2C2F; }
+
+/* ==== Crystal Glass =============================================================================
+   The shapes and the white focus of Apple TV (tvosCrystal is matched by ^="tvos" above) in clear glass: a white haze and
+   a white rim on the wallpaper itself, hardly any darkening. */
+
+html[data-theme="tvosCrystal"] {
+  --mute: #EDEDF1;
+  --gold: #FFE7A3;
+  --gold-rgb: 255, 231, 163;
+  --tile: #2F2F35;
+
+  --glassTint: rgba(255, 255, 255, 0);
+  --shade: var(--rawShade, rgba(0, 0, 0, 0.04));
+  --sheen: linear-gradient(165deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.08) 60%);
+  --edge: inset 0 0 0 2px rgba(255, 255, 255, 0.32), inset 0 2px 1px rgba(255, 255, 255, 0.35);
+  --lift: 0 16px 40px rgba(0, 0, 0, 0.2);
+}
+html[data-theme="tvosCrystal"] #calendar, html[data-theme="tvosCrystal"] #calDetail, html[data-theme="tvosCrystal"] #drawer,
+html[data-theme="tvosCrystal"] #setupPanel, html[data-theme="tvosCrystal"] #gallery {
+  --shade: var(--rawShade, rgba(0, 0, 0, 0.2));
+  --sheen: linear-gradient(165deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.03) 60%);
+}
+html[data-theme="tvosCrystal"] #calGrid .cell:not(.today):not(.sel) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+
+/* ==== Kính trong suốt ============================================================================
+   Panes that are only a rim and a breath of white: the wallpaper behind them stays sharp, so nothing is blurred for them.
+   White text has no quiet ground there. It carries its own shadow, and the screens full of text are a little darker. */
+
+html[data-theme="tvosClear"] {
+  --mute: #F4F4F7;
+  --gold: #FFE7A3;
+  --gold-rgb: 255, 231, 163;
+  --tile: #2F2F35;
+  --card: rgba(12, 16, 28, 0.26);
+
+  --wallGlass: none !important;   /* index.html's tiny copy, on the first frames */
+  --glassTint: rgba(255, 255, 255, 0);
+  --shade: rgba(12, 16, 28, 0.16);
+  --sheen: linear-gradient(165deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 60%);
+  --edge: inset 0 0 0 2px rgba(255, 255, 255, 0.34), inset 0 2px 1px rgba(255, 255, 255, 0.35);
+  --lift: 0 16px 40px rgba(0, 0, 0, 0.18);
+}
+html[data-theme="tvosClear"] #calendar, html[data-theme="tvosClear"] #calDetail, html[data-theme="tvosClear"] #drawer,
+html[data-theme="tvosClear"] #settings, html[data-theme="tvosClear"] #setupPanel, html[data-theme="tvosClear"] #gallery {
+  --shade: rgba(12, 16, 28, 0.42);
+  --sheen: linear-gradient(165deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0) 60%);
+}
+html[data-theme="tvosClear"] #tabs, html[data-theme="tvosClear"] #aqiCard, html[data-theme="tvosClear"] .dkName, html[data-theme="tvosClear"] .dkBar,
+html[data-theme="tvosClear"] .wpCard, html[data-theme="tvosClear"] .wpDay, html[data-theme="tvosClear"] #calendar,
+html[data-theme="tvosClear"] #calDetail, html[data-theme="tvosClear"] #drawer, html[data-theme="tvosClear"] #settings,
+html[data-theme="tvosClear"] #setupPanel, html[data-theme="tvosClear"] #gallery {
+  text-shadow: 0 1px 2px rgba(8, 10, 20, 0.85), 0 0 8px rgba(8, 10, 20, 0.6), 0 0 22px rgba(8, 10, 20, 0.45);
+}
+/* Dark text on white or gold, and the names on the tiles, need none. */
+html[data-theme="tvosClear"] .dkMode, html[data-theme="tvosClear"] .drCount, html[data-theme="tvosClear"] .glKept,
+html[data-theme="tvosClear"] .tab.focused, html[data-theme="tvosClear"] #calGrid .sel, html[data-theme="tvosClear"] .wpDay.focused,
+html[data-theme="tvosClear"] .drIn.focused, html[data-theme="tvosClear"] .setGroup.focused,
+html[data-theme="tvosClear"] .inputRow.focused, html[data-theme="tvosClear"] .glRow.focused,
+html[data-theme="tvosClear"] .icBox { text-shadow: none; }
+html[data-theme="tvosClear"] #calGrid .cell:not(.today):not(.sel) { background: rgba(12, 16, 28, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
+html[data-theme="tvosClear"] #calGrid .cell.today:not(.sel) { background: rgba(12, 16, 28, 0.2); }
+
+/* ==== Cầu vồng, Cầu vồng đêm: after macOS Big Sur and iOS 14 ====================================
+   Colours that melt into each other, in the shapes and with the white focus of Apple TV. The panes show one picture as
+   large as the screen (tools/sample_photos.py), each the part where it lies, whatever the wallpaper is: there is nothing
+   to blur, so these are lighter work for the TV than the glass themes. The two (rainbow, rainbowNight) differ in the picture and in how much of it is covered: the panes, those with colours of their own (air quality), and
+   the screens that fill the TV. */
+
+html[data-theme^="rainbow"] {
+  --ink: #17102A;
+  --ink-rgb: 23, 16, 42;
+  --iv: #FFFFFF;
+  --iv-rgb: 255, 255, 255;
+  --mute: #E9E4F3;
+  --good: #B4F7D0;
+  --bad: #FFD3CC;
+  --gold: #F3DFA6;
+  --gold-rgb: 243, 223, 166;
+  --red: #D6245E;
+  --panel: rgba(23, 16, 42, 0.6);
+  --paper: #FFFFFF;
+  --paper-ink: #1D1433;
+  --paper-mute: #584E70;
+  --tile: #55506E;
+  --tile-low: #2A2540;
+  --card: rgba(255, 255, 255, 0.1);
+
+  --focus: #FFFFFF;
+  --focus-ink: #1D1433;
+  --focus-ink-rgb: 29, 20, 51;
+  --focus-mute: #584E70;
+
+  --font-display: 'Be Vietnam Pro', sans-serif;
+  --ring: 0 0 0 4px #FFFFFF, 0 26px 46px rgba(0, 0, 0, 0.5);
+
+  --edge: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 2px 1px rgba(255, 255, 255, 0.26);
+  --lift: 0 20px 50px rgba(0, 0, 0, 0.3);
+}
+html[data-theme="rainbow"] {
+  --tile: #241F38;
+  --glassTint: rgba(23, 10, 48, 0);
+  --dataTint: rgba(23, 10, 48, 0.4);
+  --pageTint: rgba(23, 10, 48, 0.32);
+}
+html[data-theme="rainbowNight"] {
+  --glassTint: rgba(28, 26, 34, 0.7);
+  --dataTint: rgba(28, 26, 34, 0.7);
+  --pageTint: rgba(16, 15, 21, 0.72);
+}
+
+html[data-theme^="rainbow"] #tabs, html[data-theme^="rainbow"] #aqiCard, html[data-theme^="rainbow"] #dock::before,
+html[data-theme^="rainbow"] .dkBar, html[data-theme^="rainbow"] .wpCard, html[data-theme^="rainbow"] .wpDay,
+html[data-theme^="rainbow"] #calendar, html[data-theme^="rainbow"] #calDetail, html[data-theme^="rainbow"] #drawer,
+html[data-theme^="rainbow"] #settings, html[data-theme^="rainbow"] #setupPanel, html[data-theme^="rainbow"] #gallery {
+  background: linear-gradient(var(--glassTint), var(--glassTint)),
+    url(../img/rainbow.png) var(--gx, 0) var(--gy, 0) / 1920px 1080px no-repeat;
+}
+html[data-theme="rainbowNight"] #tabs, html[data-theme="rainbowNight"] #aqiCard, html[data-theme="rainbowNight"] #dock::before,
+html[data-theme="rainbowNight"] .dkBar, html[data-theme="rainbowNight"] .wpCard, html[data-theme="rainbowNight"] .wpDay,
+html[data-theme="rainbowNight"] #calendar, html[data-theme="rainbowNight"] #calDetail, html[data-theme="rainbowNight"] #drawer,
+html[data-theme="rainbowNight"] #settings, html[data-theme="rainbowNight"] #setupPanel, html[data-theme="rainbowNight"] #gallery {
+  background-image: linear-gradient(var(--glassTint), var(--glassTint)), url(../img/rainbow-night.png);
+}
+html[data-theme^="rainbow"] #aqiCard, html[data-theme^="rainbow"] #wpAir { --glassTint: var(--dataTint); }
+html[data-theme^="rainbow"] #calendar, html[data-theme^="rainbow"] #calDetail, html[data-theme^="rainbow"] #drawer,
+html[data-theme^="rainbow"] #setupPanel, html[data-theme^="rainbow"] #gallery { --glassTint: var(--pageTint); }
+/* The settings sheet is under these two: solid until the picture is there. */
+html[data-theme^="rainbow"] #setupPanel, html[data-theme^="rainbow"] #gallery { background-color: var(--ink); }
+
+/* ==== Khung gỗ ==================================================================================
+   A board of dark walnut in an oak frame, for a TV that hangs like a picture. The rest is as in Cầu vồng (rainbowWood is
+   matched by ^="rainbow" above): one picture behind all the panes. The frame is a light band over the same grain. */
+
+html[data-theme="rainbowWood"] {
+  --ink: #1C140E;
+  --ink-rgb: 28, 20, 14;
+  --iv: #F8F1E7;
+  --iv-rgb: 248, 241, 231;
+  --mute: #DDD0C0;
+  --gold: #EBCB8B;
+  --gold-rgb: 235, 203, 139;
+  --red: #C8402E;
+  --panel: rgba(28, 20, 14, 0.7);
+  --paper: #F8F1E7;
+  --paper-ink: #241A12;
+  --paper-mute: #6B5A4A;
+  --tile: #6A5848;
+  --tile-low: #33281F;
+  --card: rgba(248, 241, 231, 0.09);
+
+  --focus: #F8F1E7;
+  --focus-ink: #241A12;
+  --focus-ink-rgb: 36, 26, 18;
+  --focus-mute: #6B5A4A;
+  --ring: 0 0 0 4px #F8F1E7, 0 26px 46px rgba(0, 0, 0, 0.5);
+
+  --glassTint: rgba(28, 20, 14, 0);
+  --dataTint: rgba(28, 20, 14, 0.25);
+  --pageTint: rgba(28, 20, 14, 0.2);
+
+  /* From the outside in: a dark edge with light on its upper side, the oak, the groove, the shadow it throws on the board. */
+  --edge: inset 0 0 0 1px rgba(20, 12, 6, 0.7), inset 0 3px 1px rgba(255, 238, 214, 0.35), inset 0 0 0 9px rgba(214, 178, 134, 0.5),
+    inset 0 0 0 11px rgba(14, 8, 4, 0.6), inset 0 5px 14px 11px rgba(14, 8, 4, 0.3);
+  --lift: 0 18px 40px rgba(0, 0, 0, 0.42);
+}
+html[data-theme="rainbowWood"] #tabs, html[data-theme="rainbowWood"] #aqiCard, html[data-theme="rainbowWood"] .dkBar {
+  --edge: inset 0 0 0 1px rgba(20, 12, 6, 0.7), inset 0 2px 1px rgba(255, 238, 214, 0.35), inset 0 0 0 5px rgba(214, 178, 134, 0.5),
+    inset 0 0 0 6px rgba(14, 8, 4, 0.6);
+}
+html[data-theme="rainbowWood"] #tabs, html[data-theme="rainbowWood"] #aqiCard, html[data-theme="rainbowWood"] #dock::before,
+html[data-theme="rainbowWood"] .dkBar, html[data-theme="rainbowWood"] .wpCard, html[data-theme="rainbowWood"] .wpDay,
+html[data-theme="rainbowWood"] #calendar, html[data-theme="rainbowWood"] #calDetail, html[data-theme="rainbowWood"] #drawer,
+html[data-theme="rainbowWood"] #settings, html[data-theme="rainbowWood"] #setupPanel, html[data-theme="rainbowWood"] #gallery {
+  background-image: linear-gradient(var(--glassTint), var(--glassTint)), url(../img/wood.jpg);
+}
+/* The screens that fill the TV are framed too. */
+html[data-theme="rainbowWood"] #calendar, html[data-theme="rainbowWood"] #calDetail, html[data-theme="rainbowWood"] #drawer,
+html[data-theme="rainbowWood"] #setupPanel, html[data-theme="rainbowWood"] #gallery {
+  box-shadow: inset 0 3px 1px rgba(255, 238, 214, 0.35), inset 0 0 0 20px rgba(214, 178, 134, 0.5), inset 0 0 0 23px rgba(14, 8, 4, 0.6),
+    inset 0 8px 26px 23px rgba(14, 8, 4, 0.3);
+}
+/* A frame has corners. */
+html[data-theme="rainbowWood"] #tabs { border-radius: 18px; }
+html[data-theme="rainbowWood"] .tab { border-radius: 12px; }
+html[data-theme="rainbowWood"] #aqiCard, html[data-theme="rainbowWood"] .wpCard, html[data-theme="rainbowWood"] .wpDay { border-radius: 16px; }
+html[data-theme="rainbowWood"] #dock::before, html[data-theme="rainbowWood"] .dkFrame { border-radius: 20px; }
+html[data-theme="rainbowWood"] #settings { border-radius: 20px; }
+html[data-theme="rainbowWood"] .wpDay.focused .wpChip, html[data-theme="rainbowWood"] .glPanel { background: #4A3C31; }
+
+html[data-theme^="rainbow"] #calDow span.we, html[data-theme^="rainbow"] #calGrid .we:not(.sel) b,
+html[data-theme^="tvosC"] #calDow span.we, html[data-theme^="tvosC"] #calGrid .we:not(.sel) b { color: #FFCFC2; }
+html[data-theme^="rainbow"] #calGrid .ev:not(.moon):not(.sel) u,
+html[data-theme^="tvosC"] #calGrid .ev:not(.moon):not(.sel) u { background: var(--gold); }
+
+/* ==== all of them ============================================================================== */
+
+/* An app with a small picture, or with its name for want of one: icons.js colours the tile for the default theme. */
+html[data-theme="aero"] .icName, html[data-theme="aero"] .icFit, html[data-theme^="tvos"] .icName,
+html[data-theme^="tvos"] .icFit,
+html[data-theme^="rainbow"] .icName,
+html[data-theme^="rainbow"] .icFit { background: var(--tile) !important; }
+/* On these (tvosC: Crystal Glass and Kính trong suốt) a grey tile is lost in the tray, so it is dark; the rim keeps it
+   apart where the wallpaper is dark too. It lies over what the tile holds; a picture that fills the tile has none. */
+html[data-theme^="tvosC"] .dkSettings .dkIcon:not(.focused), html[data-theme="rainbow"] .dkSettings .dkIcon:not(.focused),
+html[data-theme^="tvosC"] .icBox:not(.icFill)::after, html[data-theme="rainbow"] .icBox:not(.icFill)::after {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+html[data-theme^="tvosC"] .icBox, html[data-theme="rainbow"] .icBox { border-radius: inherit; }
+html[data-theme^="tvosC"] .icBox:not(.icFill)::after, html[data-theme="rainbow"] .icBox:not(.icFill)::after {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  border-radius: inherit;
+}

@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/drawer.css">
   <link rel="stylesheet" href="css/sheets.css">
   <link rel="stylesheet" href="css/gallery.css">
+  <link rel="stylesheet" href="css/themes.css">
 </head>
 <body>
   <!-- Wallpaper: the photo with its darkening painted in (wall.js), under everything. -->
@@ -20,7 +21,12 @@
   <script>(function () { try {
     var read = function (key) { try { return JSON.parse(localStorage.getItem('elegantframe.' + key)); } catch (e) { return null; } };
     var t = read('wallThumb'), st = read('settings') || {};
-    if (t && st.wallpaper !== 'black') document.getElementById('wallPre').style.backgroundImage = 'url(' + t + ')';
+    if (st.theme) document.documentElement.setAttribute('data-theme', st.theme);   // home.js does it again, with the defaults
+    if (t && st.wallpaper !== 'black') {
+      document.getElementById('wallPre').style.backgroundImage = 'url(' + t + ')';
+      document.documentElement.style.setProperty('--wallGlass', 'url(' + t + ')');   // a glass theme's, until wall.js has a better one
+      document.documentElement.style.setProperty('--rawShade', 'rgba(0, 0, 0, 0.5)');   // nothing has darkened its bright parts yet
+    }
   } catch (e) {} })();</script>
   <canvas id="wallA" class="wall" width="1920" height="1080"></canvas>
   <canvas id="wallB" class="wall" width="1920" height="1080"></canvas>

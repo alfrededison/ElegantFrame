@@ -6,6 +6,8 @@
  * TV chạy Chromium 69: px cố định, khoảng cách bằng margin, chỉ chuyển động transform và opacity. Tiêu điểm là lớp
  * .focused, không dùng focus của trình duyệt.
  *
+ * Màu ở đây là của chủ đề mặc định; các chủ đề khác đổi chúng trong themes.css.
+ *
  * z-index: hình nền auto · #track 2 · #tabs 3 · #drawer 5 · #settings 7 · #gallery, #setupPanel 8 · #toast 30
  */
 
@@ -15,11 +17,28 @@
   --mute: #D3C8B8;
   --gold: #F2CF63;
   --red: #A92A20;
-  --panel: rgba(15, 11, 8, 0.8);
+  --panel: rgba(var(--ink-rgb), 0.8);
   --good: #8FF0B8;
   --bad: #FFAAA0;
   --paper: #F5EDDD;
   --paper-ink: #221A14;
+  --paper-mute: #5B4C3D;
+
+  /* The same colours as numbers, for rgba(): a theme that changes one changes the other. */
+  --ink-rgb: 15, 11, 8;
+  --iv-rgb: 247, 240, 228;
+  --gold-rgb: 242, 207, 99;
+
+  /* What the remote is on, in lists and tabs: the fill, its text, its quieter text. */
+  --focus: var(--iv);
+  --focus-ink: var(--ink);
+  --focus-ink-rgb: var(--ink-rgb);
+  --focus-mute: #4A3D33;
+
+  /* Solid fills on the ink: an icon without a picture (Home, drawer), a card or a row. */
+  --tile: #45382E;
+  --tile-low: #211812;
+  --card: #2A201A;
 
   /* Air quality bands, level 0..5 (Weather.aqiBand(aqi).level, Core.face(level)). */
   --aqi0: #3DDC84;
@@ -89,7 +108,7 @@ ol, ul { list-style: none; }
 
 /* Hình nền "Đen": dark translucent fills vanish on the ink, so each stylesheet turns its own cards light. */
 body.blackWall #wallPre { display: none; }
-body.blackWall #tabs { background: rgba(247, 240, 228, 0.1); }
+body.blackWall #tabs { background: rgba(var(--iv-rgb), 0.1); }
 
 
 /* ---- the three pages -------------------------------------------------------------------------
@@ -170,8 +189,8 @@ body.hmSheet .page.on, body.hmSheet #tabs { visibility: hidden; transition: none
   white-space: nowrap;
 }
 .tab + .tab { margin-left: 4px; }
-.tab.on { color: var(--iv); background: rgba(247, 240, 228, 0.2); }       /* the page that is showing */
-.tab.focused { color: var(--ink); background: var(--iv); }
+.tab.on { color: var(--iv); background: rgba(var(--iv-rgb), 0.2); }       /* the page that is showing */
+.tab.focused { color: var(--focus-ink); background: var(--focus); }
 
 /* ---- drawer ---------------------------------------------------------------------------------- */
 
@@ -258,7 +277,7 @@ body.drPick #toast { top: 984px; -webkit-line-clamp: 1; }
   flex: none;
   margin-right: 10px;
   padding: 0 10px;
-  border: 2px solid rgba(247, 240, 228, 0.45);
+  border: 2px solid rgba(var(--iv-rgb), 0.45);
   border-radius: 8px;
   color: var(--iv);
   font-size: 22px;

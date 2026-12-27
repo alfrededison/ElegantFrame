@@ -5,6 +5,7 @@
  *   #settings [.inside: đang ở trong một nhóm]
  *     > .sheetSide > .sheetHead + #settingsGroups > .setGroup [.focused] [.current] [.direct] > .sgIcon + .sgText [+ .chev]
  *     > #settingsPane > .sheetHead + #settingsList > .sheetRows > .inputRow [.focused] [.info] > .lbl + .val [+ .chev]
+ *                       (trang Chủ đề: #settingsList.grid > .sheetRows > .thTile [.focused] > .lbl + .val + img)
  *                     > .sheetHint (lời giải thích của dòng đang chọn) + .sheetBar (con chạy)
  *   #setupPanel > .spHead + .spBody (#spQr + .spText) + .spHint
  *
@@ -19,7 +20,7 @@
   z-index: 7;
   border-radius: 44px;
   background: var(--ink);
-  box-shadow: 0 0 0 2px rgba(247, 240, 228, 0.14), 0 30px 80px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 2px rgba(var(--iv-rgb), 0.14), 0 30px 80px rgba(0, 0, 0, 0.6);
   animation: sheetIn 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
   will-change: transform, opacity;
 }
@@ -27,7 +28,7 @@
 @keyframes sheetIn { from { opacity: 0; transform: translate3d(0, 32px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 
 /* Hình nền "Đen": ink on ink, so the outline carries the sheet. */
-body.blackWall #settings { box-shadow: 0 0 0 2px rgba(247, 240, 228, 0.26); }
+body.blackWall #settings { box-shadow: 0 0 0 2px rgba(var(--iv-rgb), 0.26); }
 
 /* While the setup panel covers the screen: out of sight without .hidden, so coming back does not replay sheetIn. */
 #settings.under { visibility: hidden; }
@@ -66,7 +67,7 @@ body.blackWall #settings { box-shadow: 0 0 0 2px rgba(247, 240, 228, 0.26); }
   content: '';
   position: absolute;
   top: -13px; left: 20px; right: 20px; height: 2px;
-  background: rgba(247, 240, 228, 0.14);
+  background: rgba(var(--iv-rgb), 0.14);
 }
 
 .sgIcon { flex: none; width: 34px; height: 34px; margin-right: 18px; color: var(--gold); }
@@ -77,9 +78,9 @@ body.blackWall #settings { box-shadow: 0 0 0 2px rgba(247, 240, 228, 0.26); }
 .sgHint { color: var(--mute); font-size: 22px; line-height: 30px; }
 
 /* As the tabs: ivory where the remote is, a lighter plate on the group whose rows have it. */
-.setGroup.current { background: rgba(247, 240, 228, 0.14); }
-.setGroup.focused { background: var(--iv); }
-.setGroup.focused .sgIcon, .setGroup.focused .sgName, .setGroup.focused .sgHint, #settings .setGroup.focused .chev { color: var(--ink); }
+.setGroup.current { background: rgba(var(--iv-rgb), 0.14); }
+.setGroup.focused { background: var(--focus); }
+.setGroup.focused .sgIcon, .setGroup.focused .sgName, .setGroup.focused .sgHint, #settings .setGroup.focused .chev { color: var(--focus-ink); }
 
 /* ---- the rows of the group ---- */
 
@@ -87,7 +88,7 @@ body.blackWall #settings { box-shadow: 0 0 0 2px rgba(247, 240, 228, 0.26); }
   position: absolute;
   top: 0; left: 460px; width: 880px; height: 868px;
   padding: 44px 36px 0;
-  border-left: 2px solid rgba(247, 240, 228, 0.14);
+  border-left: 2px solid rgba(var(--iv-rgb), 0.14);
 }
 
 /* Only looked into from the groups: quieter until the remote goes in. */
@@ -150,9 +151,44 @@ body.blackWall #settings { box-shadow: 0 0 0 2px rgba(247, 240, 228, 0.26); }
 #settings .inputRow.info .lbl { color: var(--mute); }
 
 /* The focused row is like the focused tab: ivory with ink text. Gold does not read on ivory, so the value turns ink. */
-#settings .inputRow.focused { background: var(--iv); color: var(--ink); }
-#settings .inputRow.focused .lbl, #settings .inputRow.focused .val, #settings .inputRow.focused .chev { color: var(--ink); }
-#settings .inputRow.focused .val.cycle:before, #settings .inputRow.focused .val.cycle:after { color: rgba(15, 11, 8, 0.5); }
+#settings .inputRow.focused { background: var(--focus); color: var(--focus-ink); }
+#settings .inputRow.focused .lbl, #settings .inputRow.focused .val, #settings .inputRow.focused .chev { color: var(--focus-ink); }
+#settings .inputRow.focused .val.cycle:before, #settings .inputRow.focused .val.cycle:after { color: rgba(var(--focus-ink-rgb), 0.5); }
+
+/* ---- a page of pictures (Chủ đề): four beside each other, two lines, room for the focus ring around them ---- */
+
+#settingsList.grid { overflow: visible; }   /* all of it fits, and a theme's focus may glow wider than the room around it */
+.grid .sheetRows { display: flex; flex-wrap: wrap; padding: 16px 0 0 16px; }
+.thTile { position: relative; width: 182px; height: 200px; margin: 0 16px 26px 0; }
+.thTile:nth-child(4n) { margin-right: 0; }
+.thTile img { display: block; width: 182px; height: 156px; border-radius: 20px; background: var(--card); transition: transform 160ms ease-out; }
+.thTile.focused img { transform: scale(1.04); box-shadow: var(--ring); }
+#settings .thTile .lbl {
+  position: absolute;
+  left: -8px; bottom: 0; width: 198px;
+  z-index: 1;   /* above the shadow of the focused picture, which falls right here */
+  color: var(--mute);
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 30px;
+  text-align: center;
+  white-space: nowrap;
+}
+#settings .thTile.focused .lbl { color: var(--iv); font-weight: 600; }
+
+/* The tick of the theme that is on, over the corner of its picture. */
+#settings .thTile .val {
+  position: absolute;
+  top: 10px; right: 10px; width: 36px; height: 36px;
+  z-index: 1;
+  margin: 0;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--gold);
+  color: var(--ink);
+}
+#settings .thTile .val:empty { display: none; }
+#settings .thTile .val svg { width: 24px; height: 24px; }
 
 /* What the focused row does, when it needs saying: two lines at most. */
 .sheetHint {
@@ -170,7 +206,7 @@ body.blackWall #settings { box-shadow: 0 0 0 2px rgba(247, 240, 228, 0.26); }
   position: absolute;
   top: 128px; right: 15px; width: 6px;
   border-radius: 3px;
-  background: rgba(247, 240, 228, 0.3);
+  background: rgba(var(--iv-rgb), 0.3);
   transition: transform 180ms ease-out;
   will-change: transform;
 }

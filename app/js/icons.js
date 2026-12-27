@@ -146,7 +146,7 @@
   function showName(box, app, size) {
     if (box.querySelector('.icName')) return;
     var pad = Math.round(size * 0.03);
-    var font = Math.max(22, Math.round(size * 0.128));   // 24px on the 188px tile, 22px (the smallest allowed) at 152px
+    var font = Math.max(22, Math.round(size * 0.128));   // 22px is the smallest allowed
     var line = Math.round(font * 1.2);
     var wrap = document.createElement('div');
     wrap.className = 'icName';

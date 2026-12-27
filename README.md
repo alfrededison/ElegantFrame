@@ -29,6 +29,9 @@ Bấm Xuống ở Trang chủ là thấy tất cả ứng dụng trên TV, cùng
 | ![Chọn ứng dụng cho Trang chủ](docs/screens/pick.jpg) Chọn tối đa 7 ứng dụng cho Trang chủ | ![Sắp xếp Trang chủ](docs/screens/arrange-held.jpg) Nhấc lên, dời đi, đặt xuống |
 | ![Xem ngày](docs/screens/day-detail.jpg) Xem kỹ một ngày: trực, sao, giờ và hướng xuất hành, mọi chuyện năm xưa | ![Chọn hình nền](docs/screens/gallery.jpg) Hình nền: ảnh Bing mỗi ngày hoặc ảnh gia đình |
 | ![Nền đen](docs/screens/home-black.jpg) Hoặc nền đen, thật yên | ![Bảng cài đặt](docs/screens/settings.jpg) Mọi thứ chỉnh được ngay trên TV |
+| ![Chủ đề Aero Vista](docs/screens/home-aero.jpg) Chủ đề Aero Vista: kính mờ kiểu Windows Vista. Chọn bằng hình trong *Cài đặt → Giao diện → Chủ đề* | ![Chủ đề Apple TV](docs/screens/home-tvos.jpg) Chủ đề Apple TV: kính mờ trung tính, bo góc lớn |
+| ![Chủ đề Cầu vồng](docs/screens/weather-rainbow.jpg) Chủ đề Cầu vồng: dải màu nhòe vào nhau kiểu macOS Big Sur. Bản tối hơn là *Cầu vồng đêm* | ![Chủ đề Crystal Glass](docs/screens/weather-tvosCrystal.jpg) Chủ đề Crystal Glass: kính trong mờ trắng, viền trắng, thấy rõ hình nền |
+| ![Chủ đề Kính trong suốt](docs/screens/home-tvosClear.jpg) Chủ đề Kính trong suốt: khung chỉ còn viền kính, hình nền giữ nguyên nét | ![Chủ đề Khung gỗ](docs/screens/weather-rainbowWood.jpg) Chủ đề Khung gỗ: mặt gỗ óc chó trầm trong khung gỗ sồi |
 
 *Ảnh chụp từ bản xem thử trên máy tính, với dữ liệu mẫu. Xem thêm trong [docs/screens](docs/screens/).*
 
@@ -43,6 +46,7 @@ Bấm Xuống ở Trang chủ là thấy tất cả ứng dụng trên TV, cùng
 
 Phím màu là lối tắt, có chú thích ngay trên màn hình. Trong *Tất cả ứng dụng*:
 🔴 chọn ứng dụng cho Trang chủ · 🟡 sắp xếp Trang chủ · 🟢 đổi cách xếp · 🔵 xuống *Nguồn vào*.
+Trong *Lịch* và *Thời tiết*: 🔵 đổi chủ đề.
 
 **Cài đặt bằng điện thoại.** Mở *Cài đặt → Điện thoại / máy tính*, quét mã QR bằng điện thoại cùng Wi-Fi
 rồi nhập mã PIN trên TV. Từ đó bạn đặt thành phố, sinh nhật, gửi ảnh gia đình, và sao lưu hoặc khôi phục cấu hình bằng

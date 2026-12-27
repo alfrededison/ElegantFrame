@@ -34,12 +34,12 @@
   // One entry stands for CH± and red / green, or the row would not fit the month's column.
   function monthKeys() {
     return [{ key: 'ok', cap: 'OK', text: T('Xem ngày') }, { key: 'ch', cap: 'CH±', text: T('Đổi tháng') },
-      { key: 'yellow', text: T('Hôm nay') }, { key: 'back', cap: 'Back', text: T('Trang chủ') }];
+      { key: 'yellow', text: T('Hôm nay') }, { key: 'blue', text: T('Chủ đề') }, { key: 'back', cap: 'Back', text: T('Trang chủ') }];
   }
   /** paged: "Ngày này năm xưa" has more than one page. */
   function dayKeys(paged) {
     return [{ key: 'arrows', cap: '◀ ▶', text: T('Ngày trước / sau') }].concat(paged ? [{ key: 'pages', cap: '▲ ▼', text: T('Sự kiện khác') }] : [],
-      [{ key: 'back', cap: 'Back', text: T('Quay lại lịch') }]);
+      [{ key: 'blue', text: T('Chủ đề') }, { key: 'back', cap: 'Back', text: T('Quay lại lịch') }]);
   }
 
   function build(host) {
@@ -414,7 +414,7 @@
       else if (k === 'up') turnPage(-1);
       else if (k === 'down') turnPage(1);
       else if (k === 'back' || k === 'ok') closeDetail();
-      return true;   // CH± and the colour keys belong to the month underneath: they rest while a day is open
+      return true;   // CH±, red, green and yellow belong to the month underneath: they rest while a day is open
     }
     if (k === 'ok') openDetail();
     else if (k === 'left') move(-1);

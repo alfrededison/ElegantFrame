@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Vẽ ba ảnh mẫu app/img/sample/1-3.jpg (1920×1080). Tranh phong cảnh tự vẽ bằng mã, không dùng ảnh của ai, không có chữ.
+"""Vẽ ba ảnh mẫu app/img/sample/1-3.jpg (1920×1080), hai dải màu app/img/rainbow.png, rainbow-night.png của hai chủ
+đề Cầu vồng, Cầu vồng đêm và mặt gỗ app/img/wood.jpg của chủ đề Khung gỗ. Tất cả tự vẽ bằng mã, không dùng ảnh của ai, không có chữ.
 
-    python3 tools/sample_photos.py            # cần numpy và Pillow; chạy lại cho ra đúng ba ảnh đó
+    python3 tools/sample_photos.py            # cần numpy và Pillow; chạy lại cho ra đúng các ảnh đó
+    python3 tools/sample_photos.py rainbow    # chỉ hai dải màu
+    python3 tools/sample_photos.py wood       # chỉ mặt gỗ
 """
 import os
+import sys
 
 import numpy as np
 from PIL import Image
@@ -130,8 +134,82 @@ def rice_terraces():
     save(img, "3.jpg", rng)
 
 
+def calm(light):
+    """For Cầu vồng: The Frame shows its colours about twice as strong as a computer does (measured on a photo of the TV).
+    In OKLab: 62% of the colour, the strongest held back most, red and green drawn towards violet, all a little darker."""
+    to_lms = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]])
+    to_lab = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]])
+    lab = np.cbrt(light @ to_lms.T) @ to_lab.T
+    colour = 0.62 * np.hypot(lab[..., 1], lab[..., 2])
+    colour = np.where(colour > 0.049, 0.049 + 0.021 * np.tanh((colour - 0.049) / 0.021), colour)
+    violet = np.radians(300)
+    hue = np.angle(np.exp(1j * (np.arctan2(lab[..., 2], lab[..., 1]) - violet))) * 0.74 + violet
+    lab = np.stack([lab[..., 0] - 0.02, colour * np.cos(hue), colour * np.sin(hue)], axis=-1)
+    return np.clip((lab @ np.linalg.inv(to_lab).T) ** 3 @ np.linalg.inv(to_lms).T, 0, 1)
+
+
+def melt(name, spots, top, grey, tone=None):
+    """The panes of the themes Cầu vồng and Cầu vồng đêm: colours that melt into each other, 240×135 (the TV enlarges it,
+    which keeps it smooth). `grey`: how much of the colour is taken out. No place is lighter than `top` (luminance 0..1),
+    so white text can stand anywhere."""
+    lum = np.array([0.2126, 0.7152, 0.0722])
+    x, y = X[4::8, 4::8], Y[4::8, 4::8]
+    x, y = x + 120 * np.sin(y / 260 + 0.6), y + 120 * np.sin(x / 420)
+    total, weight = 0, 0
+    for cx, cy, r, colour in spots:
+        w = np.exp(-(np.hypot(x - cx, (y - cy) * 1.25) / r) ** 2)[..., None]
+        total, weight = total + w * (rgb(colour) / 255) ** 2.2, weight + w      # mixed as light, not as sRGB numbers
+    light = total / weight
+    level = (light @ lum)[..., None]
+    light = (light + (level - light) * grey) * np.minimum(1, top / level)
+    if tone:
+        light = tone(light)
+    Image.fromarray(np.round(255 * light ** (1 / 2.2)).astype(np.uint8)).save(os.path.join(OUT, "..", name), optimize=True)
+
+
+def rainbows():
+    colours = [
+        (0, 0, 420, "#1E6BFF"), (520, -60, 380, "#5A2BFF"), (1000, 60, 360, "#B41BE8"), (1480, 0, 380, "#FF1F7A"), (1920, 120, 400, "#FF4A1C"),
+        (0, 560, 400, "#0FA5E8"), (480, 480, 340, "#2F46FF"), (940, 560, 360, "#8A25F5"), (1400, 520, 360, "#F8208A"), (1920, 620, 380, "#FF6A10"),
+        (0, 1080, 420, "#08B89A"), (520, 1080, 380, "#0F7CFF"), (1000, 1100, 380, "#6A2DFF"), (1460, 1080, 380, "#E0208A"), (1920, 1080, 380, "#FF3E30")]
+    melt("rainbow.png", colours, 0.055, 0.45, calm)
+    melt("rainbow-night.png", colours, 0.055, 0.45)
+
+
+def noise(rng, w, h, across, down):
+    """Soft random hills between -1 and 1, one about every `across` × `down` pixels."""
+    grid = rng.uniform(-1, 1, (int(h / down) + 3, int(w / across) + 3)).astype(np.float32)
+    return np.asarray(Image.fromarray(grid).resize((w, h), Image.BICUBIC), dtype=np.float64)
+
+
+def wood():
+    """The panes of Khung gỗ: boards of dark walnut, 960×540. The grain is faint, since small text lies on it, and the
+    brown is a greyish one: The Frame shows colours stronger (see calm)."""
+    rng = np.random.default_rng(8)
+    w, h, board = 960, 540, 90
+    x, y = np.meshgrid(np.arange(w, dtype=np.float64), np.arange(h, dtype=np.float64))
+    tone = np.zeros((h, w))
+    for top in range(0, h, board):
+        part = slice(top, top + board)
+        px, py = x[part], y[part] - top
+        # Yearly rings cut lengthwise: long ovals around a heart that lies somewhere beside or in the board.
+        heart, across = rng.uniform(-200, w + 200), rng.uniform(-0.4, 1.4) * board
+        bent = py - across + 9 * noise(rng, w, board, 260, 60) + 2 * noise(rng, w, board, 70, 14)
+        rings = np.sqrt(bent ** 2 + ((px - heart) * 0.055) ** 2)
+        tone[part] = 0.50 * np.sin(rings * 0.62) + 0.35 * noise(rng, w, board, 150, 2.2) + 0.30 * noise(rng, w, board, 46, 1.2) + rng.uniform(-0.55, 0.55)
+        tone[top] -= 2.6                                 # the joint, and the light on the edge below it
+        tone[top + 1] += 0.7
+    light = (rgb("#40342C") / 255) ** 2.2 * (1 + 0.16 * tone[..., None])
+    Image.fromarray(np.round(255 * np.clip(light, 0, 1) ** (1 / 2.2)).astype(np.uint8)).save(os.path.join(OUT, "..", "wood.jpg"), quality=86, optimize=True, progressive=False)
+
+
 if __name__ == "__main__":
-    misty_mountains()
-    moonlit_bay()
-    rice_terraces()
-    print("app/img/sample/1.jpg, 2.jpg, 3.jpg")
+    only = sys.argv[1:]
+    if only != ["wood"]:
+        rainbows()
+    if only != ["rainbow"]:
+        wood()
+    if not only:
+        misty_mountains()
+        moonlit_bay()
+        rice_terraces()

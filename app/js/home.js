@@ -121,9 +121,10 @@
     return s.page + ':' + s.zone;
   }
 
-  /** A key nobody used: yellow over the drawer = arrange the row; 1–7 on Trang chủ = that app of the row. */
+  /** A key nobody used: yellow over the drawer = arrange the row; blue on Lịch and Thời tiết = the themes; 1–7 on Trang chủ = that app of the row. */
   function shortcut(to, action) {
     if (to === 'drawer') return action === 'yellow' ? 'arrange' : null;
+    if (to === 'cal:page' || to === 'wx:page') return action === 'blue' ? 'theme' : null;
     if ((to === 'home:row' || to === 'home:tabs') && /^[1-7]$/.test(action)) return Number(action);
     return null;
   }
@@ -312,9 +313,10 @@
     paint();
   }
 
-  function openSettings() {
+  /** at: the page to open it on ('theme'), or nothing: the groups. */
+  function openSettings(at) {
     veil(true);
-    safe(function () { Settings.open(); });
+    safe(function () { Settings.open(at); });
     if (!safe(function () { return Settings.isOpen(); })) veil(false);
   }
 
@@ -359,6 +361,7 @@
     if (deliver(to, action, phase) || phase !== 'down') return;
     var what = shortcut(to, action);
     if (what === 'arrange') Launcher.arrange(true);   // it closes the drawer; with no app on Trang chủ it only says so
+    else if (what === 'theme') openSettings(what);
     else if (what) Launcher.openDock(what);
   }
 
@@ -376,6 +379,8 @@
   }
 
   // ---- settings changed ----------------------------------------------------------------------
+
+  function applyTheme() { document.documentElement.setAttribute('data-theme', Core.settings.theme || 'classic'); }   // css/themes.css
 
   /** returnHome, closeHidden and frameGuard reach the watch service from settings.js itself. */
   function onSetting(key) {
@@ -446,6 +451,8 @@
     var s = Core.settings, now = new Date();
     I18n.apply(document.body);   // the static text of index.html, when the screen is in English
     document.body.classList.toggle('fadePages', s.pageMotion === 'fade');
+    applyTheme();
+    Core.on('settings', function (key) { if (key === 'theme') applyTheme(); });   // before the modules: they measure in it
 
     // The clock is on screen before any module starts.
     drawClock(now);

@@ -71,7 +71,7 @@
   width: 408px;
   height: 230px;
   border-radius: 28px;
-  background: #2A201A;
+  background: var(--card);
 }
 #glGrid .glImg.focused { transform: scale(1.04); }
 
@@ -92,7 +92,7 @@
   height: 40px;
   padding: 0 16px;
   border-radius: 20px;
-  background: rgba(15, 11, 8, 0.8);
+  background: rgba(var(--ink-rgb), 0.8);
   color: var(--iv);
   font-size: 22px;
   font-weight: 600;
@@ -125,7 +125,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(15, 11, 8, 0.72);
+  background: rgba(var(--ink-rgb), 0.72);
   animation: fadeIn 160ms ease;
   will-change: opacity;
 }
@@ -134,7 +134,7 @@
   flex: none;
   width: 820px;
   padding: 36px 32px 32px;
-  border: 2px solid rgba(247, 240, 228, 0.14);
+  border: 2px solid rgba(var(--iv-rgb), 0.14);
   border-radius: 44px;
   background: var(--ink);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
@@ -159,7 +159,7 @@
   height: 96px;
   padding: 0 28px;
   border-radius: 28px;
-  background: #2A201A;
+  background: var(--card);
   color: var(--iv);
   font-size: 28px;
   font-weight: 600;
@@ -169,5 +169,5 @@
 .glRow + .glRow { margin-top: 16px; }
 .glRowLabel { flex: none; }
 .glRowSub { flex: none; margin-left: auto; padding-left: 40px; color: var(--mute); font-size: 24px; font-weight: 400; }
-.glRow.focused { background: var(--iv); color: var(--ink); }
-.glRow.focused .glRowSub { color: rgba(15, 11, 8, 0.62); }
+.glRow.focused { background: var(--focus); color: var(--focus-ink); }
+.glRow.focused .glRowSub { color: rgba(var(--focus-ink-rgb), 0.62); }

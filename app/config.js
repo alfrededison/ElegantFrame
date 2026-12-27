@@ -35,6 +35,7 @@ window.CONFIG = {
 
   defaults: {
     language: 'auto',          // 'auto' (theo ngôn ngữ menu của TV) | 'vi' | 'en'
+    theme: 'classic',          // chủ đề màu: 'classic' (mặc định) | 'aero' (kính mờ kiểu Windows Vista) | 'tvosCrystal' (kính trong mờ trắng) | 'tvosClear' (kính trong suốt) | 'tvos' (kính mờ kiểu Apple TV) | 'rainbow', 'rainbowNight' (dải màu nhòe kiểu macOS: trầm, gần như màu than) | 'rainbowWood' (khung gỗ); xem css/themes.css
     pageMotion: 'slide',       // chuyển trang Lịch / Trang chủ / Thời tiết: 'slide' (trượt) | 'fade' (mờ dần, cho TV yếu)
     returnHome: true,          // thoát app mở từ đây (YouTube, Netflix…) thì quay về màn hình này
     closeHidden: 5,            // phút: app chạy ẩn lâu hơn thì dịch vụ nền đóng để giải phóng RAM; 0 = không
