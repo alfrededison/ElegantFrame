@@ -58,9 +58,9 @@ Cùng chủ đề đó trên điện thoại, rồi trên TV:
 </tr>
 </table>
 
-Mở *Cài đặt → Điện thoại / máy tính* trên TV, quét mã QR, rồi vào mục *Chủ đề riêng*. Muốn thử ngay thì tải
-[cam-thach.json](docs/themes/cam-thach.json), chủ đề trong ảnh, rồi bấm *Mở file chủ đề…*. TV giữ được tối đa 4 chủ đề
-riêng. [Định dạng file](docs/ky-thuat.md#chủ-đề-riêng)
+Mở *Cài đặt → Điện thoại / máy tính* trên TV, quét mã QR (hoặc gõ địa chỉ hiện trên TV vào máy tính) rồi nhập mã PIN, và
+vào mục *Chủ đề riêng*. Muốn thử ngay thì tải [cam-thach.json](docs/themes/cam-thach.json), chủ đề trong ảnh, rồi bấm
+*Mở file chủ đề…*. TV giữ được tối đa 4 chủ đề riêng. [Định dạng file](docs/ky-thuat.md#chủ-đề-riêng)
 
 ## Dùng nhanh
 

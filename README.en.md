@@ -62,9 +62,10 @@ The same theme on a phone, then on the TV:
 </tr>
 </table>
 
-Open *Settings → Phone or computer* on the TV, scan the QR code and go to *Your own themes*. To try it right away, download
-[cam-thach.json](docs/themes/cam-thach.json), the theme in the pictures, and press *Open a theme file…*. The TV keeps up
-to 4 themes of your own. [File format](docs/ky-thuat.md#chủ-đề-riêng) (in Vietnamese)
+Open *Settings → Phone or computer* on the TV, scan the QR code (or type the address shown on the TV into a computer),
+enter the PIN and go to *Your own themes*. To try it right away, download [cam-thach.json](docs/themes/cam-thach.json),
+the theme in the pictures, and press *Open a theme file…*. The TV keeps up to 4 themes of your own.
+[File format](docs/ky-thuat.md#chủ-đề-riêng) (in Vietnamese)
 
 ## Quick start
 
