@@ -284,7 +284,7 @@
     'Trên TV đã có chủ đề “{0}”. Thay bằng bản này?': 'The TV already has a theme called “{0}”. Replace it with this one?',
     'TV đã có {0} chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.': 'The TV already has {0} themes of your own. Delete one and send again.',
     'Đã gửi “{0}”. TV đổi sang chủ đề này sau vài giây.': 'Sent “{0}”. The TV changes to this theme in a few seconds.',
-    'Chưa gửi được “{0}”. {1}': '“{0}” was not sent. {1}',
+    'TV không trả lời. Xem TV có đang bật và chung mạng với máy này không, rồi thử lại.': 'The TV does not answer. Check that it is on and on the same network as this device, then try again.',
     'Xóa chủ đề “{0}” trên TV?': 'Delete the theme “{0}” on the TV?',
     'Chữ phải sáng hơn nền khung rõ rệt thì mới đọc được. Hãy đổi một trong hai màu.': 'Text must be clearly lighter than the panels to be readable. Change one of the two colours.',
     'Chọn một ảnh cho khung rồi mới gửi được.': 'Choose a picture for the panels before sending.',
@@ -606,7 +606,7 @@
   var kept = '';         // look() of what would not be lost by closing: as opened, sent or downloaded
   var onTv = null;       // look() of the theme as the TV has it; null: it has none of this one
   var said = null;       // {text, kind}: what the last press led to, shown until something is changed
-  var going = null;      // look() of the theme that is on its way to the TV
+  var sending = false;   // the draft is on its way to the TV: until it is known what came of it, the editor stays open
   var reading = false;   // a picture was picked, or came with a file, and is not the draft's yet
   var opener = null;     // what had the focus before the editor
   var stageReady = false, stageLang = '', landscapes = null;
@@ -804,6 +804,7 @@
 
   /** The line under the preview: what stands in the way of sending, what the last press led to, else what is seen here. */
   function status(t, wrong) {
+    if (sending) return { text: L('Đang gửi…'), kind: '' };
     if (reading) return { text: L('Đang đọc ảnh…'), kind: '' };
     if (wrong.indexOf('picture') !== -1) return said && said.kind === 'err' ? said : { text: L('Chọn một ảnh cho khung rồi mới gửi được.'), kind: 'err' };
     if (wrong.indexOf('text') !== -1) return { text: L('Chữ phải sáng hơn nền khung rõ rệt thì mới đọc được. Hãy đổi một trong hai màu.'), kind: 'err' };
@@ -827,7 +828,8 @@
       Object.keys(SCENES).forEach(function (name) { doc.getElementById(SCENES[name][1]).className = 'page' + (scene === name ? ' on' : ''); });
     }
     $('saveTheme').disabled = reading || wrong.some(function (w) { return w !== 'faint'; });
-    $('sendTheme').disabled = going !== null || $('saveTheme').disabled;   // a second press meanwhile would be a second theme
+    $('sendTheme').disabled = sending || $('saveTheme').disabled;
+    $('closeTheme').disabled = sending;
     $('thCount').textContent = $('thName').value.length + '/' + CT.NAME_MAX;
     var line = status(t, wrong);
     $('status').className = line.kind;
@@ -861,6 +863,7 @@
 
   /** Opens the editor on a theme: one that is on the TV (its id is kept, so that sending changes it), a file's, a new one. */
   function edit(theme, whole) {
+    if (sending) return;
     draft = Object.assign({}, theme, { colors: Object.assign({}, theme.colors) });
     if (whole) draft.colors = CT.fill(draft).colors;
     chosen = { colors: whole, tint: whole, corner: whole };
@@ -868,10 +871,9 @@
     reading = false;
     turn++;
     kept = look();
-    var there = draft.id && ownThemes().filter(function (o) { return o.id === draft.id; })[0];
-    onTv = there ? look(there) : null;
+    onTv = draft.id ? kept : null;
     $('themeMsg').textContent = '';
-    $('edTitle').textContent = there ? L('Sửa chủ đề') : L('Chủ đề mới');
+    $('edTitle').textContent = draft.id ? L('Sửa chủ đề') : L('Chủ đề mới');
     if ($('editor').hidden) {
       opener = document.activeElement;
       history.pushState({ editor: true }, '');   // the phone's Back closes this, not the page
@@ -892,8 +894,7 @@
 
   /** False when the changes are to be kept after all. */
   function leave() {
-    var now = look();   // what is on its way is no loss: sendTheme opens it again when it does not arrive
-    if (now !== kept && now !== going && !confirm(L('Bỏ những thay đổi chưa gửi lên TV?'))) return false;
+    if (look() !== kept && !confirm(L('Bỏ những thay đổi chưa gửi lên TV?'))) return false;
     draft = null;
     turn++;
     $('editor').hidden = true;
@@ -903,11 +904,11 @@
     (opener && opener !== document.body && document.contains(opener) ? opener : $('newTheme')).focus({ preventScroll: true });
     return true;
   }
-  function close() { if (draft && leave()) history.back(); }   // and with it the entry of edit()
+  function close() { if (draft && !sending && leave()) history.back(); }   // and with it the entry of edit()
 
   $('newTheme').onclick = function () { edit({ name: L('Chủ đề của tôi'), base: 'tvos' }, false); };
   $('closeTheme').onclick = close;
-  addEventListener('popstate', function () { if (draft && !leave()) history.pushState({ editor: true }, ''); });
+  addEventListener('popstate', function () { if (draft && (sending || !leave())) history.pushState({ editor: true }, ''); });
   addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   if (history.state && history.state.editor) history.back();   // loaded again with the editor open: its entry has nothing to close
 
@@ -1073,43 +1074,43 @@
 
   // ---- to the TV and off it ----
 
+  var SEND_MS = 10000;   // a TV that is off may leave a request without an answer for minutes
+
+  /** The promise, or an error once the TV has had its time. */
+  function inTime(promise) {
+    return new Promise(function (resolve, reject) {
+      setTimeout(function () { reject(new Error('TV không trả lời. Xem TV có đang bật và chung mạng với máy này không, rồi thử lại.')); }, SEND_MS);
+      promise.then(resolve, reject);
+    });
+  }
+
   $('sendTheme').onclick = function () {
-    var t = CT.clean(draft), list = ownThemes(), mine = draft;
-    if (!t || reading || going !== null) return paint();
-    if (!t.id) {
+    var t = CT.clean(draft), list = ownThemes();
+    if (!t || reading || sending) return paint();
+    if (!list.some(function (o) { return o.id === t.id; })) {
       var same = list.filter(function (o) { return o.name === t.name; })[0];
       if (same) {
         if (!confirm(L('Trên TV đã có chủ đề “{0}”. Thay bằng bản này?', t.name))) return;
         t.id = same.id;
       } else if (list.length >= CT.MAX) {
         return tell(L('TV đã có {0} chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.', CT.MAX), 'err');
-      } else t.id = 'own-' + Date.now().toString(36);
+      } else t.id = t.id || 'own-' + Date.now().toString(36);
     }
-    going = look(t);
-    tell(L('Đang gửi…'));
-    api('POST', '/api/theme', t).then(function () {
-      mine.id = t.id;   // sent again after another change, it is still the same theme
-      if (draft === mine) {
-        kept = onTv = look(t);
-        $('edTitle').textContent = L('Sửa chủ đề');
-      }
+    draft.id = t.id;   // sent again, it is still the same theme, also when only the answer was lost
+    sending = true;
+    paint();
+    inTime(api('POST', '/api/theme', t)).then(function () {
+      sending = false;
+      kept = onTv = look(t);
+      $('edTitle').textContent = L('Sửa chủ đề');
       var at = -1;
       list = ownThemes().slice();
       list.forEach(function (o, i) { if (o.id === t.id) at = i; });
       if (at === -1) list.push(t); else list[at] = t;
       state.config = Object.assign({}, state.config, { settings: Object.assign({}, state.config && state.config.settings, { theme: t.id }) });
       setOwnThemes(list);
-      going = null;
-      tell(L('Đã gửi “{0}”. TV đổi sang chủ đề này sau vài giây.', t.name), 'ok');   // by name: another one may be open by now
-    }).catch(function (e) {
-      going = null;
-      if (draft === mine) return tellError(e);
-      if (!draft) {   // closed meanwhile
-        edit(mine, true);
-        kept = '';
-      }
-      tell(L('Chưa gửi được “{0}”. {1}', t.name, L(e.message)), 'err');
-    });
+      tell(L('Đã gửi “{0}”. TV đổi sang chủ đề này sau vài giây.', t.name), 'ok');
+    }).catch(function (e) { sending = false; tellError(e); });
   };
 
   function deleteTheme(t) {

@@ -2021,7 +2021,7 @@ async function setupPhone(state, o = {}) {
     return { style: {}, value: '', focus() { phone.focused = this; }, appendChild() {}, setAttribute() {}, remove() { const i = rows.indexOf(this); if (i !== -1) rows.splice(i, 1); },
       querySelector: (q) => parts[q] || (parts[q] = {}) };
   };
-  const phone = { state, pending: 0, listeners: {}, entries: 0, posts: [], blobs: [], asked: [], downloads: [], el: (id) => els[id] || (els[id] = element()), rows };
+  const phone = { state, pending: 0, listeners: {}, entries: 0, timers: [], posts: [], blobs: [], asked: [], downloads: [], el: (id) => els[id] || (els[id] = element()), rows };
   const bdays = phone.el('bdays');
   bdays.appendChild = (row) => rows.push(row);
   Object.defineProperty(bdays, 'innerHTML', { set() { rows.length = 0; } });
@@ -2046,7 +2046,7 @@ async function setupPhone(state, o = {}) {
     },
     Blob: function (parts) { phone.blobs.push(parts.join('')); }, URL: { createObjectURL: (file) => 'blob:' + (file.name || 1), revokeObjectURL() {} },
     FileReader: function () { this.readAsText = (file) => { this.result = file.text; this.onload(); }; },
-    confirm: (text) => { phone.asked.push(text); return phone.no ? false : o.confirm !== false; }, setTimeout() {}, clearTimeout() {}
+    confirm: (text) => { phone.asked.push(text); return phone.no ? false : o.confirm !== false; }, setTimeout(fn) { phone.timers.push(fn); }, clearTimeout() {}
   });
   await settle();
   phone.press = async (id) => { phone.el(id).onclick(); await settle(); };
@@ -2247,6 +2247,10 @@ test('profile: a backup whose themes do not fit is said so, and those of the TV 
   // One that was lost before the backup came is of no interest after it.
   const q = loadProfile({ items: [{ type: 'theme', data: {} }, { type: 'restore', data: { settings: {}, themes: OWN } }] });
   assert.equal('themeLost' in q.sync().what, false);
+  // Of two backups the last one counts: here one from a version without themes.
+  const two = loadProfile({ items: [{ type: 'restore', data: { settings: {}, themes: OWN } }, { type: 'restore', data: { settings: {} } }] });
+  two.net.full = 'themes';
+  assert.equal('themesLeftOut' in two.sync().what, false);
   // The other way round it is the theme that did not fit, not the backup.
   const f = loadProfile({ items: [{ type: 'restore', data: { settings: {}, themes: OWN } }, { type: 'theme', data: { id: 'own-e', name: 'Năm', base: 'aero' } }] }).sync();
   assert.deepEqual([f.what.restored, f.what.themeLost, f.what.themesLeftOut], [true, true, undefined]);
@@ -2540,49 +2544,54 @@ test('setup.html: while a picture is being read the theme is not sent with the o
   assert.deepEqual([phone.el('editor').hidden, phone.asked], [true, []]);
 });
 
-test('setup.html: a theme closed while it is on its way is still sent, and what comes of it is said by its name', async () => {
+test('setup.html: the editor stays open while a theme is on its way, and keeps it when it does not arrive', async () => {
   const phone = await themePhone([]), said = () => phone.el('status').textContent, isOpen = () => !phone.el('editor').hidden;
   let arrive;
-  const send = async (name) => {
+  const send = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 3));   // a new id would be another one: they are made of the time
     phone.slow = new Promise((resolve) => { arrive = async () => { resolve(); await phone.settle(); }; });
-    await phone.press('newTheme');
-    phone.type('thName', name);
     await phone.press('sendTheme');
   };
-  await send('Một');
-  await phone.press('closeTheme');
-  assert.deepEqual([isOpen(), phone.asked], [false, []], 'nothing is lost, so nothing is asked');
+  const locked = async () => {
+    assert.deepEqual([phone.el('closeTheme').disabled, said()], [true, 'Đang gửi…']);
+    await phone.press('closeTheme');
+    phone.listeners.keydown({ key: 'Escape' });
+    phone.entries--;
+    phone.listeners.popstate({});                      // the phone's Back
+    await phone.press('newTheme');
+    assert.deepEqual([isOpen(), phone.entries, phone.el('thName').value, phone.asked], [true, 1, 'Một', []]);
+  };
   await phone.press('newTheme');
-  phone.type('thName', 'Hai');
+  phone.type('thName', 'Một');
+  phone.down = true;
+  await send();
+  await locked();
   await arrive();
-  assert.equal(said(), 'Đã gửi “Một”. TV đổi sang chủ đề này sau vài giây.');
-  assert.equal(phone.el('edTitle').textContent, 'Chủ đề mới', '"Hai" is not on the TV');
-  phone.type('thCorner', 5);
-  assert.equal(said(), 'Đang xem thử “Hai”, chưa gửi lên TV.', 'the news goes with the next change');
-  await phone.press('closeTheme');
-  assert.equal(phone.asked.length, 1, '"Hai" would be lost');
+  assert.deepEqual([said(), phone.el('status').className, phone.el('closeTheme').disabled, phone.el('sendTheme').disabled], ['Mất mạng', 'err', false, false]);
+  assert.equal(phone.el('edTitle').textContent, 'Chủ đề mới', 'it is not on the TV');
+  phone.type('thBase', 'aero');                        // the draft is as it was: nothing in it was chosen yet
+  assert.equal(phone.el('thInk').value, '#071626');
 
-  await send('Ba');                                    // changed after it was sent: that is not on its way
-  phone.type('thCorner', 5);
-  await phone.press('closeTheme');
-  assert.equal(phone.asked.length, 2);
+  phone.down = false;                                  // no answer at all: given up, and sent again as the same theme
+  await send();
+  await locked();
+  phone.timers.pop()();
+  await phone.settle();
+  assert.match(said(), /^TV không trả lời\./);
+  assert.deepEqual([phone.el('closeTheme').disabled, phone.el('sendTheme').disabled], [false, false]);
   await arrive();
-  assert.equal(phone.el('themeMsg').textContent, 'Đã gửi “Ba”. TV đổi sang chủ đề này sau vài giây.');
-
-  phone.down = true;                                   // it did not arrive: it is there again, to be sent again
-  await send('Bốn');
-  await phone.press('closeTheme');
-  assert.deepEqual([isOpen(), phone.asked.length], [false, 2]);
+  assert.match(said(), /^TV không trả lời\./, 'an answer that comes too late changes nothing');
+  await send();
+  phone.type('thCorner', 5);                           // changed after it was sent: that is not on the TV
+  await locked();
   await arrive();
-  assert.deepEqual([isOpen(), phone.entries, phone.el('thName').value, said()], [true, 1, 'Bốn', 'Chưa gửi được “Bốn”. Mất mạng']);
+  assert.deepEqual([said(), phone.el('edTitle').textContent], ['Đã gửi “Một”. TV đổi sang chủ đề này sau vài giây.', 'Sửa chủ đề']);
+  assert.equal(new Set(phone.posts.map((post) => post[1].id)).size, 1);
+  phone.timers.pop()();                                // its time is up long after the answer
+  await phone.settle();
+  assert.match(said(), /^Đã gửi/);
   await phone.press('closeTheme');
-  assert.equal(phone.asked.length, 3);
-
-  await send('Năm');                                   // the same with another one open by then: that one stays
-  await phone.press('closeTheme');
-  await phone.press('newTheme');
-  await arrive();
-  assert.deepEqual([phone.el('thName').value, said()], ['Chủ đề của tôi', 'Chưa gửi được “Năm”. Mất mạng']);
+  assert.deepEqual([isOpen(), phone.asked.length], [false, 1]);
 });
 
 test('setup.html: closed, the editor gives the focus back; one entry in the history, and none after a reload', async () => {

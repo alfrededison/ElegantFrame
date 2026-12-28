@@ -440,6 +440,7 @@
             what.city = false;   // the place now chosen is the backup's, and so is the theme
             delete what.theme;
             delete what.themeLost;
+            delete what.themesLeftOut;
             if (!kept.themes) what.themesLeftOut = true;
             got.push(T('cấu hình'));
           }
