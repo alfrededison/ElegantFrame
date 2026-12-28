@@ -78,7 +78,7 @@ the theme in the pictures, and press *Open a theme file…*. The TV keeps up to 
 
 The colour keys are shortcuts, labelled on the screen. In *All apps*:
 🔴 choose apps for Home · 🟡 arrange Home · 🟢 change the sorting · 🔵 jump to *Sources*.
-In *Calendar* and *Weather*: 🔵 change the theme.
+In *Calendar* and *Weather*: 🔵 change the theme. In *Choose a wallpaper*: 🔴 delete the selected photo.
 
 **Setting up from a phone.** Open *Settings → Phone or computer*, scan the QR code with a phone on the same
 Wi-Fi, and enter the PIN shown on the TV. You can then set the city and birthdays, send family photos, and

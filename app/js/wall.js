@@ -9,6 +9,8 @@
  * A mode with nothing of its own borrows the other kind's photos (lent) and gives them back as soon as it can. The
  * bundled samples are only the last stand-in of 'family'.
  *
+ * Red in the gallery deletes a photo: one from the phone leaves the TV, one of Bing's is never shown again.
+ *
  * next(), state() and dueNow() are for the developer's console (ElegantFrameDebug.wall).
  * Body classes: blackWall (mode 'black'), photoWall (a photo is on a canvas).
  */
@@ -123,7 +125,7 @@
   var bingWaiting = null, bingAskedAt = 0, gaveUpAt = 0;
   var wallMode = '';        // '' until the first apply(): the app is starting
   var wallUrl = '', wallAt = 0;
-  var loadingAt = 0, ticket = 0, queued = null, lastInput = 0, firstShownMs = 0, thumbsTimer = null;
+  var loadingAt = 0, loadingUrl = '', ticket = 0, queued = null, lastInput = 0, firstShownMs = 0, thumbsTimer = null;
   var own = false;
 
   function isDue() {
@@ -164,10 +166,10 @@
 
   /** cb(list, lent, mode): the rotation's photos for the mode, and whether they are borrowed (not what it asks for). */
   function buildPool(cb) {
-    var mode = settings.wallpaper, all = familyPool(), real = all.filter(notSample);
+    var mode = settings.wallpaper, real = familyPool().filter(notSample);
     if (mode === 'family' && real.length) { noBing = false; return cb(real, false, mode); }
     bingPool(function (bing) {
-      var list = poolFor(mode, bing, familyOf(mode, all, bing));
+      var list = poolFor(mode, bing, familyOf(mode, familyPool(), bing));   // read now: one may have been deleted meanwhile
       noBing = !bing.length;
       // "Ảnh gia đình" got here without a photo of its own: whatever shows is a stand-in. The other modes borrow
       // when Bing has nothing.
@@ -286,7 +288,7 @@
 
   /** The tiny copy for the next start (index.html paints it before any script runs). */
   function saveThumb() {
-    if (!showing()) return;
+    if (!showing() || !wallUrl) return;   // (no wallUrl: the photo on screen has been deleted)
     try {
       var c = document.createElement('canvas');
       c.width = 64;
@@ -323,6 +325,7 @@
     if (busy()) { if (o.must) queued = { url: url, o: o }; return; }
     var mine = ++ticket;
     loadingAt = Date.now();
+    loadingUrl = url;
     queued = null;
 
     /** True when a newer request took this one's place. */
@@ -621,7 +624,20 @@
     return T('{0} ảnh, tự đổi {1}  ·  OK để chọn  ·  Back để đóng', n, everyText());
   }
 
-  function setSub(text) { $('gallery').querySelector('.glSub').textContent = text; }
+  /** The line at the top; with photos in the grid the red key's label follows it. */
+  function setSub(text) {
+    var sub = $('gallery').querySelector('.glSub');
+    sub.textContent = text;
+    if (!gl.list.length) return;
+    var key = el('span', 'lg lgRed');
+    key.appendChild(el('i'));
+    key.appendChild(el('span', '', T('Xóa ảnh')));
+    sub.appendChild(key);
+  }
+
+  function galleryPhotos(bing) {
+    return galleryList(settings.wallpaper, bing, familyOf(settings.wallpaper, familyPool(), bing));
+  }
 
   /** Up at once, so the keys are its own from the first one; the photos follow when Bing's list is there. */
   function openGallery(onClose) {
@@ -639,7 +655,7 @@
 
     function fill(bing) {
       if (!gl.open || mine !== gl.ticket) return;
-      gl.list = galleryList(settings.wallpaper, bing, familyOf(settings.wallpaper, familyPool(), bing));
+      gl.list = galleryPhotos(bing);
       // Focus starts on the photo that is up (in black mode none is).
       var now = settings.wallpaper === 'black' ? '' : wallUrl;
       for (var i = 0; i < gl.list.length; i++) if (gl.list[i].url === now) { gl.focus = i; break; }
@@ -720,11 +736,32 @@
       leaveGallery();
       Core.toast(T('Hình nền sẽ tự đổi lại'));
     } });
+    if (!ofTheApp(p)) rows.push({ label: T('Xóa ảnh này'), sub: goneFor(p), danger: true, run: openDelete });   // not every remote has a red key
+    showMenu(p, rows);
+  }
+
+  /** The samples and the photos listed in config.js are files of the app: they cannot be deleted. */
+  function ofTheApp(p) { return p.date === FAMILY_DATE && !/^idb:/.test(p.url); }
+
+  function goneFor(p) { return p.date === FAMILY_DATE ? T('mất hẳn khỏi TV') : T('không hiện lại nữa'); }
+
+  /** The red key, or the red row of the menu: asks first, a family photo cannot be brought back. */
+  function openDelete() {
+    var p = gl.list[gl.focus];
+    if (!p) return;
+    if (ofTheApp(p)) return Core.toast(T('Ảnh này đi kèm ứng dụng, không xóa được'));
+    showMenu(p, [
+      { label: T('Xóa ảnh này'), sub: goneFor(p), danger: true, run: function () { deletePhoto(p); } },
+      { label: T('Không xóa'), sub: '', run: closeMenu }
+    ]);
+  }
+
+  function showMenu(p, rows) {
     var menu = $('glMenu'), panel = el('div', 'glPanel');
     clear(menu);
     panel.appendChild(el('div', 'glTitle', captionOf(p)));
     rows.forEach(function (r) {
-      var row = el('div', 'glRow');
+      var row = el('div', r.danger ? 'glRow glDanger' : 'glRow');
       row.appendChild(el('span', 'glRowLabel', r.label));
       row.appendChild(el('span', 'glRowSub', r.sub));
       panel.appendChild(row);
@@ -747,6 +784,46 @@
     gl.menu = null;
     $('glMenu').classList.add('hidden');
     clear($('glMenu'));
+  }
+
+  /** The gallery stays open, on the photo that takes its place; the wallpaper changes if this was it. */
+  function deletePhoto(p) {
+    var grid = $('glGrid'), family = p.date === FAMILY_DATE;
+    closeMenu();
+    if (family) Profile.removePhoto(p.url); else Backdrop.hide(p);
+    if (bingSeen) bingSeen = bingSeen.filter(function (b) { return b.url !== p.url; });
+    if (settings.wallpaperPin === p.url) unpin();
+    if (family) thumbsSoon();
+    dropFromRotation(p.url);
+
+    for (var k in gl.els) { grid.removeChild(gl.els[k].item); dropItem(k); }
+    gl.list = galleryPhotos(bingSeen || []);
+    setSub(subText());
+    focusGallery(gl.focus, true);
+    Core.toast(T('Đã xóa ảnh'));
+  }
+
+  /** A deleted photo leaves the rotation, and the screen when it is up: the one after it follows. */
+  function dropFromRotation(url) {
+    // Without a wallUrl the one on screen was deleted just before, and its replacement (this one?) is not up yet.
+    var gone = wallUrl === url || !wallUrl, at = Math.max(0, index), saved = S.get(WALL_KEY, null);
+    pool = pool.filter(function (q) { return q.url !== url; });
+    if (gone) wallUrl = '';
+    if (saved && saved.url === url) {   // at once: the next start must not bring it back, whatever happens until then
+      S.set(WALL_KEY, null);
+      S.set('wallThumb', null);
+    }
+    index = indexOfUrl(wallUrl);
+    // Picked a moment ago and still on its way: it does not come up any more.
+    if (queued && queued.url === url) queued = null;
+    if (busy() && !queued && loadingUrl === url) { ticket++; loadingAt = 0; }
+    if (settings.wallpaper === 'black') return;
+    buildPool(function (list, lent, mode) {
+      setPool(list, lent, mode);
+      if (!gone || wallUrl || busy()) return;   // another photo is up, or coming
+      if (pool.length) return showAt(at);
+      takeDown();   // it was the only one
+    });
   }
 
   function useWallpaper(p, keep) {
@@ -808,6 +885,7 @@
     }
     if (GL_MOVES[action]) focusGallery(move(gl.focus, action, gl.list.length, GL_COLS));
     else if (once && action === 'ok') openMenu();
+    else if (once && action === 'red') openDelete();
     else if (once && action === 'back') leaveGallery();
     return true;
   }

@@ -813,7 +813,8 @@ async function main() {
     await step('arrows move in the grid', () => tap('ArrowRight'), (s) => s.owner === 'gallery' && s.glFocused === 1);
     await step('OK → the menu', () => tap('Enter'), (s) => s.owner === 'menu' && s.glRow === 0 && s.glRows.length === 2);
     await step('Down → second row; Back → the grid again', async () => { await tap('ArrowDown'); await tap('Escape'); }, (s) => s.owner === 'gallery' && !s.glMenu);
-    await step('the colour keys do nothing in the gallery', async () => { await tap('b'); await tap('r'); await tap('y'); await tap('g'); }, (s) => s.owner === 'gallery' && s.settings && !s.pick && !s.arrange && s.toast === '');
+    await step('the other colour keys do nothing in the gallery', async () => { await tap('b'); await tap('y'); await tap('g'); }, (s) => s.owner === 'gallery' && s.settings && !s.pick && !s.arrange && s.toast === '');
+    await step('red: a sample photo cannot be deleted', () => tap('r'), (s) => s.owner === 'gallery' && s.glItems === 3 && s.toast === 'Ảnh này đi kèm ứng dụng, không xóa được');
     await step('Back → the gallery closes, the sheet is still there on its row', () => tap('Escape'), (s) => s.owner === 'settings' && !s.gallery && s.setLabel === 'Chọn hình nền');
     await step('Back twice → the sheet closes, the row has the focus', () => tap('Escape', 2), (s) => !s.settings && s.owner === 'dock' && s.dock === 7);
     await step('picking "Giữ cố định ảnh này" closes the gallery and says so, clear of the sheet', async () => {

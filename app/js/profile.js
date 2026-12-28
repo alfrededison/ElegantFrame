@@ -154,6 +154,16 @@
     if (urls[id]) { URL.revokeObjectURL(urls[id]); delete urls[id]; }
   }
 
+  /** One photo ("idb:<id>") deleted on the TV. The phone's page shows how many are left. */
+  function removePhoto(url) {
+    var at = p.photos.indexOf(url.slice(4));
+    if (at === -1) return;   // the phone has deleted it meanwhile
+    deletePhoto(p.photos.splice(at, 1)[0]);
+    save();
+    apply();
+    refreshState();
+  }
+
   /** Blob URLs are made once per photo and kept: a family has a handful of photos. */
   function photoUrl(url, cb) {
     var m = /^idb:(.+)$/.exec(url || '');
@@ -576,5 +586,5 @@
     })();
   }
 
-  root.Profile = { photoUrl: photoUrl, sync: sync, listen: listen, publish: publish, pin: pin };
+  root.Profile = { photoUrl: photoUrl, removePhoto: removePhoto, sync: sync, listen: listen, publish: publish, pin: pin };
 })(this);

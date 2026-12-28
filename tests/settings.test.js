@@ -2247,6 +2247,22 @@ test('profile: "delete the photos" after a photo that did not fit: that photo is
   assert.equal(p.net.inbox.items.length, 0);
 });
 
+test('profile: a photo deleted on the TV leaves the disk and the list, and the phone hears how many are left', () => {
+  const p = loadProfile({ items: [{ type: 'photo', data: PIC }, { type: 'photo', data: PIC }] });
+  p.sync();
+  const [first, second] = p.profile().photos;
+  assert.equal(p.net.state.photos, 2);
+  p.Profile.removePhoto('idb:' + first);
+  assert.equal(p.net.state.photos, 1);                         // at once, not with the next poll
+  assert.deepEqual(p.profile().photos, [second]);
+  assert.deepEqual(Object.keys(p.disk.photos), [second]);
+  assert.deepEqual(p.plain(p.CONFIG.familyPhotos), ['idb:' + second]);
+  p.Profile.removePhoto('idb:' + first);                       // gone already
+  assert.deepEqual(p.profile().photos, [second]);
+  p.Profile.removePhoto('idb:' + second);
+  assert.deepEqual(p.plain(p.CONFIG.familyPhotos), ['img/sample/1.jpg']);   // config.js's own again
+});
+
 test('profile: when more waits than one answer carries, the next batch is asked for once the first is acknowledged', () => {
   const p = loadProfile({});
   p.net.inbox = { items: [{ type: 'profile', data: { birthdays: BA } }], more: true };
