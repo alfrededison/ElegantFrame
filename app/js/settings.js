@@ -794,7 +794,10 @@
       var text = T('Đã nhận: {0}', parts.join(', '));
       if (what.restored) text = T('Đã khôi phục cấu hình. Đang tải lại…');
       // The phone said "sent": a photo the TV then could not keep must be said here, before anything else that came.
-      if (what.themeLost) text = T('TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.');
+      if (what.themeLost) {
+        text = what.restored ? T('Đã khôi phục cấu hình, trừ chủ đề riêng: TV không đủ chỗ. Đang tải lại…')
+          : T('TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.');
+      }
       if (what.lost) text = T('TV không lưu được {0} ảnh, có thể đã hết chỗ. Hãy gửi lại sau.', what.lost);
       if (setup) {
         serviceSilent = false;   // it has just answered

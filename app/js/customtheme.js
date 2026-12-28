@@ -19,7 +19,7 @@
   'use strict';
 
   var MAX = 4;                    // with the eight built-in ones: three full lines of tiles
-  var NAME_MAX = 24;              // what fits under a tile
+  var NAME_MAX = 15;              // what fits under a tile (198px, sheets.css), as the longest built-in name does
   var PICTURE_MAX = 140000;       // characters of the data URL: a JPEG of about 100 KB
   var PICTURE_W = 960, PICTURE_H = 540;   // what the phone makes of any picture; the TV enlarges it
   var TINT_MAX = 0.95, CORNER_MAX = 44, FRAME_MAX = 12;
@@ -84,20 +84,24 @@
 
   // ---- the picture -------------------------------------------------------------------------------
 
-  /** {w, h} out of the header of a JPEG, or null. A small file can hold a picture that fills the TV's memory. */
+  /**
+   * {w, h} out of the header of a JPEG, or null. A small file can hold a picture that fills the TV's memory. Only the
+   * segments a plain JPEG begins with are walked over: past anything else the TV's decoder might find another size.
+   */
   function jpegSize(url) {
-    var bin, i = 2, mark;
+    var bin, i = 2, mark, size;
     try { bin = atob(url.slice(url.indexOf(',') + 1)); } catch (e) { return null; }
     function at(k) { return bin.charCodeAt(k); }
     if (at(0) !== 0xFF || at(1) !== 0xD8) return null;
     while (i + 9 < bin.length) {
       if (at(i) !== 0xFF) return null;
       mark = at(i + 1);
-      if (mark === 0xFF) i++;                                                  // padding
-      else if (mark === 0x01 || (mark >= 0xD0 && mark <= 0xD8)) i += 2;        // a mark without a length
-      else if (mark >= 0xC0 && mark <= 0xCF && mark !== 0xC4 && mark !== 0xC8 && mark !== 0xCC) {
-        return { w: at(i + 7) * 256 + at(i + 8), h: at(i + 5) * 256 + at(i + 6) };
-      } else i += 2 + Math.max(2, at(i + 2) * 256 + at(i + 3));
+      if (mark >= 0xC0 && mark <= 0xC2) return { w: at(i + 7) * 256 + at(i + 8), h: at(i + 5) * 256 + at(i + 6) };
+      // APP0 to APP15, a comment; the tables: quantisation, Huffman, restart interval
+      if (!((mark >= 0xE0 && mark <= 0xEF) || mark === 0xFE || mark === 0xDB || mark === 0xC4 || mark === 0xDD)) return null;
+      size = at(i + 2) * 256 + at(i + 3);
+      if (size < 2) return null;
+      i += 2 + size;
     }
     return null;
   }
@@ -114,6 +118,11 @@
     return typeof v === 'number' && isFinite(v) ? Math.max(low, Math.min(high, v)) : otherwise;
   }
 
+  /** One line of NAME_MAX characters at most: a letter with its marks is one, and no emoji is cut in half. */
+  function shortName(s) {
+    return s.normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).replace(/[\uD800-\uDBFF]$/, '').trim();
+  }
+
   function isBase(v) { return typeof v === 'string' && BASES.hasOwnProperty(v); }
 
   /** Any object as a whole theme: what is missing or cannot be used is as in its base. Not yet one to keep: see clean(). */
@@ -122,7 +131,7 @@
     var base = isBase(raw.base) ? raw.base : 'tvos', of = BASES[base], out = { base: base, colors: {} };
     var colors = raw.colors && typeof raw.colors === 'object' ? raw.colors : {}, frame = raw.frame;
     if (typeof raw.id === 'string' && /^own-[a-z0-9]{1,20}$/.test(raw.id)) out.id = raw.id;
-    out.name = typeof raw.name === 'string' ? raw.name.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim() : '';
+    out.name = typeof raw.name === 'string' ? shortName(raw.name) : '';
     ['ink', 'iv', 'gold'].forEach(function (k) { out.colors[k] = hex(colors[k]) || of.colors[k]; });
     // Without a colour of its own the focus goes with the text, unless nothing at all was chosen.
     out.colors.focus = hex(colors.focus) || (hex(colors.iv) ? out.colors.iv : of.colors.focus);

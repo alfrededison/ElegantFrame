@@ -71,7 +71,19 @@ test('customtheme: nothing but values reaches a style, whatever the file says', 
       assert.match(v.replace('url(' + PICTURE + ')', ''), /^(?!.*url)[\w#%.,() -]*$/, k + ': ' + v);
     }
   }
-  assert.doesNotMatch(decodeURIComponent(CT.tile(CT.fill({ base: 'aero', name: '"><script>' }))), /script/);
+  const svg = decodeURIComponent(CT.tile(CT.fill({ base: 'aero', colors: { ink: '"/><script>', gold: evil }, frame: { color: '"/><script>', width: 5 } })));
+  assert.doesNotMatch(svg, /script|example\.com/);
+});
+
+test('customtheme: a name is one line, short enough for the space under a tile', () => {
+  const name = (s) => CT.fill({ base: 'aero', name: s }).name;
+  assert.equal(CT.NAME_MAX, 15);
+  assert.equal(name('Kính trong suốt'), 'Kính trong suốt');       // the longest built-in name
+  assert.equal(name('Phòng khách mùa hè năm nay'), 'Phòng khách mùa');
+  assert.equal(name('Hoàng hôn Đà   Lạt mưa'), 'Hoàng hôn Đà Lạ');
+  // As a Mac writes it, a letter and its marks apart: still fifteen letters.
+  assert.equal(name('Kính trong suốt'.normalize('NFD')), 'Kính trong suốt');
+  assert.equal(name('Sinh nhật cả 🎂🎂🎂'), 'Sinh nhật cả 🎂', 'no emoji cut in half');
 });
 
 test('customtheme: a picture is a JPEG in the theme itself, small in bytes and in pixels', () => {
@@ -85,6 +97,14 @@ test('customtheme: a picture is a JPEG in the theme itself, small in bytes and i
     PICTURE.replace('image/jpeg', 'image/svg+xml'), PICTURE.replace('image/jpeg', 'image/png'), 'https://example.com/a.jpg', 'img/wood.jpg']) {
     assert.equal(CT.isPicture(v), false, String(v).slice(0, 60));
   }
+  // A marker a plain JPEG does not begin with: a decoder skips it, and reads its size further on.
+  const bytes = Buffer.from(PICTURE.slice(head.length), 'base64'), sof = bytes.indexOf(Buffer.from([0xFF, 0xC0]));
+  const hidden = (...junk) => head + Buffer.concat([bytes.slice(0, sof), Buffer.from(junk), bytes.slice(sof)]).toString('base64');
+  assert.equal(CT.isPicture(hidden(0xFF, 0xDB, 0, 4, 0, 0)), true, 'a table before the size is as it should be');
+  for (const mark of [0x00, 0x01, 0x02, 0xBF, 0xC3, 0xC5, 0xC8, 0xCC, 0xCF, 0xD0, 0xD8, 0xD9, 0xDA, 0xDC, 0xF0, 0xFF]) {
+    assert.equal(CT.isPicture(hidden(0xFF, mark, 0, 4, 0, 0)), false, mark.toString(16));
+  }
+  assert.equal(CT.isPicture(hidden(0xFF, 0xE1, 0, 1)), false, 'a length that is none');
   assert.equal(CT.clean({ base: 'aero', name: 'Biển', picture: PICTURE }).picture, undefined, 'only the base that shows one keeps it');
 });
 

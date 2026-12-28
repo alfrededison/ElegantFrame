@@ -327,6 +327,7 @@ window.I18N_EN = {
   'xóa ảnh gia đình': 'family photos deleted',
   'chủ đề': 'theme',
   'xóa chủ đề': 'theme deleted',
+  'Đã khôi phục cấu hình, trừ chủ đề riêng: TV không đủ chỗ. Đang tải lại…': 'Configuration restored, but not your own themes: the TV has no room for them. Reloading…',
   'TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.': 'The TV could not store the theme just sent. Delete one of your own themes and send it again.',
 
   // ---- calendar ----

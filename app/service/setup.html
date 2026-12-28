@@ -48,15 +48,37 @@
   .own b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .own small { margin: 0; }
   .own button { margin: 8px 6px 0 0; padding: 7px 12px; font-size: 14px; }
-  #editor { margin-top: 18px; }
-  /* Stays in sight while the colours under it are changed. */
-  .stage { position: sticky; top: 0; z-index: 2; margin: 0 -10px; padding: 8px 10px; background: var(--card); }
+  /* The editor: a page over the page. The bar with "Gửi lên TV" and the preview stay, the fields scroll under them. */
+  body.editing { overflow: hidden; }
+  #editor { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 10; display: flex; flex-direction: column; background: var(--bg); outline: none; }
+  #editor[hidden] { display: none; }
+  .bar { flex: none; display: flex; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--card); }
+  .bar h2 { flex: 1; min-width: 0; margin: 0; padding: 0 8px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+  .bar button, .bar button.primary { flex: none; width: auto; padding: 9px 14px; font-size: 15px; }
+  @media (max-width: 359px) { .bar { padding: 8px; } .bar h2 { padding: 0 4px; } .bar button, .bar button.primary { padding: 9px 10px; } }
+  .panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .stage { flex: none; padding: 10px 12px 0; }
+  /* Always two lines high: a warning that comes while a slider is moved must not push the slider from under the finger. */
+  #status { display: flex; align-items: center; justify-content: center; height: 42px; margin: 4px 0; font-size: 14px; line-height: 20px; text-align: center; }
+  .fields { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 16px 32px; border-top: 1px solid var(--line); }
+  @media (max-height: 520px) {   /* a phone on its side, or with its keyboard up: all of it scrolls */
+    .panes { display: block; overflow-y: auto; }
+    .fields { overflow: visible; }
+  }
+  @media (min-width: 640px) {    /* beside each other: the preview as large as it gets */
+    .panes { display: flex; flex-direction: row; overflow: hidden; }
+    .stage { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 12px 16px; }
+    .stage .screenBox { width: 100%; max-width: calc((100vh - 190px) * 16 / 9); margin: 0 auto; }
+    .fields { flex: none; width: 300px; overflow-y: auto; border-top: 0; border-left: 1px solid var(--line); }
+  }
+  @media (min-width: 1000px) { .fields { width: 400px; padding: 8px 24px 32px; } }
   .screen { position: relative; overflow: hidden; height: 0; padding-top: 56.25%; border-radius: 12px; background: #000; }
   .screen iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
   .scenes { justify-content: center; margin-top: 8px; }
   .scenes button { padding: 6px 14px; font-size: 14px; }
   .scenes button.on { border-color: var(--accent); color: var(--accent); }
   .field { display: block; margin-top: 14px; color: var(--dim); font-size: 14px; }
+  .field em { float: right; font-style: normal; }
   .field input, .field select { display: block; width: 100%; margin-top: 6px; }
   .field input[type=range] { height: 32px; accent-color: var(--accent); }
   select { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: #0f1218; color: var(--text); font-size: 16px; }
@@ -71,7 +93,7 @@
 </style>
 </head>
 <body>
-<main>
+<main id="page">
   <a href="#" class="lang" id="lang"></a>
   <h1 data-t>Màn hình chính TV</h1>
   <p id="intro" data-t>Cài đặt thành phố, ảnh gia đình và sinh nhật cho TV.</p>
@@ -120,44 +142,6 @@
       <div class="row"><button id="newTheme" data-t>+ Tạo chủ đề</button><button id="openTheme" data-t>Mở file chủ đề…</button></div>
       <input type="file" id="themeFile" accept=".json,application/json" hidden>
       <p id="themeMsg"></p>
-
-      <div id="editor" hidden>
-        <div class="stage">
-          <div class="screen" id="screen"><iframe id="stage" sandbox="allow-same-origin" tabindex="-1" title="TV"></iframe></div>
-          <div class="row scenes"><button id="sceneHome" data-t>Trang chủ</button><button id="sceneWx" data-t>Thời tiết</button></div>
-        </div>
-        <small id="draftNote"></small>
-        <label class="field"><span data-t>Tên chủ đề</span><input id="thName" maxlength="24"></label>
-        <label class="field"><span data-t>Kiểu nền</span>
-          <select id="thBase">
-            <option value="tvos" data-t>Kính mờ (Apple TV)</option>
-            <option value="tvosCrystal" data-t>Kính trắng (Crystal Glass)</option>
-            <option value="tvosClear" data-t>Kính trong suốt</option>
-            <option value="aero" data-t>Kính bóng (Aero Vista)</option>
-            <option value="picture" data-t>Ảnh của bạn (như Khung gỗ)</option>
-            <option value="classic" data-t>Màu trơn (Mặc định)</option>
-          </select></label>
-        <div id="pictureBox">
-          <div class="row"><button id="pickPicture" data-t>Chọn ảnh cho khung…</button></div>
-          <input type="file" id="pictureFile" accept="image/*" hidden>
-          <small data-t>Cả màn hình dùng chung một ảnh, mỗi khung hiện phần nằm sau nó: vân gỗ, đá, vải hay dải màu là hợp nhất.
-            Chỗ quá sáng được làm tối bớt để chữ dễ đọc.</small>
-        </div>
-        <div class="colours">
-          <label><input type="color" id="thInk"><span data-t>Nền khung</span></label>
-          <label><input type="color" id="thIv"><span data-t>Chữ</span></label>
-          <label><input type="color" id="thGold"><span data-t>Nhấn</span></label>
-          <label><input type="color" id="thFocus"><span data-t>Đang chọn</span></label>
-        </div>
-        <label class="field"><span data-t>Nền khung đậm nhạt</span><input type="range" id="thTint" step="0.01"></label>
-        <label class="field"><span data-t>Bo góc</span><input type="range" id="thCorner" min="0" step="1"></label>
-        <label class="field" for="thFrame"><span data-t>Viền khung (kéo hết sang trái: không có)</span></label>
-        <div class="row"><input type="range" id="thFrame" min="0" step="1"><input type="color" id="thFrameColor"></div>
-        <p id="thWarn"></p>
-        <button class="primary" id="sendTheme" data-t>Gửi lên TV</button>
-        <p id="editMsg"></p>
-        <div class="row"><button id="saveTheme" data-t>Tải file chủ đề</button><button id="closeTheme" data-t>Đóng</button></div>
-      </div>
     </section>
 
     <section>
@@ -170,6 +154,50 @@
     </section>
   </div>
 </main>
+
+<div id="editor" role="dialog" aria-modal="true" aria-labelledby="edTitle" tabindex="-1" hidden>
+  <div class="bar">
+    <button id="closeTheme" data-t>Đóng</button>
+    <h2 id="edTitle"></h2>
+    <button class="primary" id="sendTheme" data-t>Gửi lên TV</button>
+  </div>
+  <div class="panes">
+    <div class="stage">
+      <div class="screenBox"><div class="screen" id="screen"><iframe id="stage" sandbox="allow-same-origin" tabindex="-1" title="TV"></iframe></div></div>
+      <div class="row scenes"><button id="sceneHome" data-t>Trang chủ</button><button id="sceneWx" data-t>Thời tiết</button></div>
+      <p id="status" role="status"></p>
+    </div>
+    <div class="fields" id="fields">
+      <label class="field"><em id="thCount"></em><span data-t>Tên chủ đề</span><input id="thName" autocomplete="off"></label>
+      <label class="field"><span data-t>Kiểu nền</span>
+        <select id="thBase">
+          <option value="tvos" data-t>Kính mờ (Apple TV)</option>
+          <option value="tvosCrystal" data-t>Kính trắng (Crystal Glass)</option>
+          <option value="tvosClear" data-t>Kính trong suốt</option>
+          <option value="aero" data-t>Kính bóng (Aero Vista)</option>
+          <option value="picture" data-t>Ảnh của bạn (như Khung gỗ)</option>
+          <option value="classic" data-t>Màu trơn (Mặc định)</option>
+        </select></label>
+      <div id="pictureBox">
+        <div class="row"><button id="pickPicture" data-t>Chọn ảnh cho khung…</button></div>
+        <input type="file" id="pictureFile" accept="image/*" hidden>
+        <small data-t>Cả màn hình dùng chung một ảnh, mỗi khung hiện phần nằm sau nó: vân gỗ, đá, vải hay dải màu là hợp nhất.
+          Chỗ quá sáng được làm tối bớt để chữ dễ đọc.</small>
+      </div>
+      <div class="colours">
+        <label><input type="color" id="thInk"><span data-t>Nền khung</span></label>
+        <label><input type="color" id="thIv"><span data-t>Chữ</span></label>
+        <label><input type="color" id="thGold"><span data-t>Nhấn</span></label>
+        <label><input type="color" id="thFocus"><span data-t>Đang chọn</span></label>
+      </div>
+      <label class="field"><span data-t>Nền khung đậm nhạt</span><input type="range" id="thTint" step="0.01"></label>
+      <label class="field"><span data-t>Bo góc</span><input type="range" id="thCorner" min="0" step="1"></label>
+      <label class="field" for="thFrame"><span data-t>Viền khung (kéo hết sang trái: không có)</span></label>
+      <div class="row"><input type="range" id="thFrame" min="0" step="1"><input type="color" id="thFrameColor"></div>
+      <div class="row"><button id="saveTheme" data-t>Tải file chủ đề</button></div>
+    </div>
+  </div>
+</div>
 
 <script>
 (function () {
@@ -241,7 +269,11 @@
     'Xóa': 'Delete',
     'Đang dùng trên TV': 'On the TV now',
     'Chủ đề của tôi': 'My theme',
-    'Đây là bản xem thử, TV chưa thay đổi gì.': 'This is a preview; nothing has changed on the TV.',
+    'Chủ đề mới': 'New theme',
+    'Sửa chủ đề': 'Edit theme',
+    'Đây là bản đang có trên TV. Bạn đổi gì cũng xem thử ở đây trước.': 'This is the one on the TV. Whatever you change shows here first.',
+    'Đang xem thử thay đổi, chưa gửi lên TV.': 'Previewing your changes, not sent to the TV yet.',
+    'Bỏ những thay đổi chưa gửi lên TV?': 'Discard the changes not sent to the TV?',
     'Đang xem thử “{0}”, chưa gửi lên TV.': 'Previewing “{0}”, not sent to the TV yet.',
     'File này không phải file chủ đề của ElegantFrame.': 'This is not an ElegantFrame theme file.',
     'Kiểu nền “{0}” không có trong phiên bản này.': 'This version has no base called “{0}”.',
@@ -542,8 +574,15 @@
 
   var CT = typeof CustomTheme === 'undefined' ? null : CustomTheme;   // null: the TV could not put it into this page
   var THEME_FILE_MAX = 6000000;   // bytes: a file made elsewhere may have a large picture, made small here
-  var draft = null, chosen = false, original = null;   // chosen: its colours are no longer just those of its base
-  var stageReady = false, landscapes = null;
+  var draft = null;
+  var chosen = {};       // colors, tint, corner: those somebody chose; the others are as the base has them
+  var original = null;   // {img, top, data}: what draft.picture is made of; see remake()
+  var turn = 0;          // counts what was opened, closed and picked: a picture that is read too late belongs to nothing
+  var kept = '';         // look() of what would not be lost by closing: as opened, sent or downloaded
+  var onTv = null;       // look() of the theme as the TV has it; null: it has none of this one
+  var said = null;       // {text, kind}: what the last press led to, shown until something is changed
+  var sending = false;
+  var stageReady = false, stageLang = '', landscapes = null;
 
   if (!CT) $('themes').hidden = true;
 
@@ -552,15 +591,14 @@
     state.config = Object.assign({}, state.config, { themes: list });
     showThemes();
   }
-  /** Beside the list of themes, or with `edit` under the button of the editor, which is a screen further down. */
-  function tell(text, kind, edit) {
-    $('themeMsg').textContent = $('editMsg').textContent = '';
-    var el = $(edit ? 'editMsg' : 'themeMsg');
-    el.className = kind || '';
-    el.textContent = text;
+  /** Under the preview while the editor is open, else under the list of themes. */
+  function tell(text, kind) {
+    said = draft && text ? { text: text, kind: kind || '' } : null;
+    $('themeMsg').className = kind || '';
+    $('themeMsg').textContent = draft ? '' : text;
+    paint();
   }
   function tellError(e) { tell(L(e.message), 'err'); }
-  function editError(e) { tell(L(e.message), 'err', true); }
 
   function showThemes() {
     if (!CT) return;
@@ -581,7 +619,7 @@
       }
       row.appendChild(img);
       row.appendChild(text);
-      [[L('Sửa'), function () { tell(''); edit(t, true); }], [L('Tải về'), function () { saveTheme(t, false); }],
+      [[L('Sửa'), function () { edit(t, true); }], [L('Tải về'), function () { saveTheme(t); }],
         [L('Xóa'), function () { deleteTheme(t); }, 'danger']].forEach(function (b) {
         var button = document.createElement('button');
         button.textContent = b[0];
@@ -591,7 +629,6 @@
       });
       $('own').appendChild(row);
     });
-    if (draft) { buildStage(); paint(); }   // in another language, maybe
   }
 
   // ---- the preview ----
@@ -690,6 +727,7 @@
         : '<style>' + el.textContent.replace(/@font-face\s*\{[^}]*\}/g, '') + '</style>';
     }).join('');
     stageReady = false;
+    stageLang = lang;
     $('stage').onload = function () { stageReady = true; paint(); };
     $('stage').srcdoc = '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8">' + css + '</head><body class="dkUp photoWall">' +
       '<div id="wallPre" style="background-image:url(' + landscape().wall + ')"></div>' + scenes() + '</body></html>';
@@ -701,10 +739,29 @@
   $('sceneWx').onclick = function () { showScene('wx'); };
 
   function fit() { $('stage').style.transform = 'scale(' + ($('screen').clientWidth || 0) / 1920 + ')'; }
-  if (typeof addEventListener === 'function') addEventListener('resize', fit);
+  addEventListener('resize', fit);
 
-  /** The draft on the screen above the fields, and what stands in the way of sending it. */
+  /** A theme, else the draft, as text: to see whether it was changed. */
+  function look(theme) {
+    var t = CT.fill(theme || draft);
+    delete t.id;
+    return JSON.stringify(t);
+  }
+
+  /** The line under the preview: what stands in the way of sending, what the last press led to, else what is seen here. */
+  function status(t, wrong) {
+    if (wrong.indexOf('picture') !== -1) return said && said.kind === 'err' ? said : { text: L('Chọn một ảnh cho khung rồi mới gửi được.'), kind: 'err' };
+    if (wrong.indexOf('text') !== -1) return { text: L('Chữ phải sáng hơn nền khung rõ rệt thì mới đọc được. Hãy đổi một trong hai màu.'), kind: 'err' };
+    if (wrong.indexOf('name') !== -1) return { text: L('Đặt tên cho chủ đề rồi mới gửi được.'), kind: 'err' };
+    if (said) return said;
+    if (wrong.length) return { text: L('Chữ hoặc màu nhấn hơi chìm vào nền khung, đọc từ xa có thể khó.'), kind: '' };
+    return { kind: '', text: onTv === null ? L('Đang xem thử “{0}”, chưa gửi lên TV.', t.name)
+      : look() === onTv ? L('Đây là bản đang có trên TV. Bạn đổi gì cũng xem thử ở đây trước.') : L('Đang xem thử thay đổi, chưa gửi lên TV.') };
+  }
+
+  /** The draft on the screen beside the fields, and what there is to say about it. */
   function paint() {
+    fit();
     if (!draft) return;
     var t = CT.fill(draft), wrong = CT.faults(t), doc = stageReady && $('stage').contentDocument;
     $('sceneHome').className = scene === 'home' ? 'on' : '';
@@ -716,14 +773,16 @@
       doc.getElementById('pageHome').className = 'page' + (scene === 'home' ? ' on' : '');
       doc.getElementById('pageWx').className = 'page' + (scene === 'wx' ? ' on' : '');
     }
-    fit();
-    $('sendTheme').disabled = wrong.some(function (w) { return w !== 'faint'; });
-    $('thWarn').className = $('sendTheme').disabled ? 'err' : '';
-    $('thWarn').textContent = wrong.indexOf('picture') !== -1 ? L('Chọn một ảnh cho khung rồi mới gửi được.')
-      : wrong.indexOf('text') !== -1 ? L('Chữ phải sáng hơn nền khung rõ rệt thì mới đọc được. Hãy đổi một trong hai màu.')
-      : wrong.indexOf('name') !== -1 ? L('Đặt tên cho chủ đề rồi mới gửi được.')
-      : wrong.length ? L('Chữ hoặc màu nhấn hơi chìm vào nền khung, đọc từ xa có thể khó.') : '';
+    $('saveTheme').disabled = wrong.some(function (w) { return w !== 'faint'; });
+    $('sendTheme').disabled = sending || $('saveTheme').disabled;   // a second press meanwhile would be a second theme
+    $('thCount').textContent = $('thName').value.length + '/' + CT.NAME_MAX;
+    var line = status(t, wrong);
+    $('status').className = line.kind;
+    $('status').textContent = line.text;
   }
+
+  /** Something was changed: what the last press led to is no longer about this. */
+  function changed() { said = null; paint(); }
 
   // ---- the fields ----
 
@@ -732,6 +791,7 @@
   /** The fields as the draft is. */
   function setFields() {
     var t = CT.fill(draft);
+    $('thName').maxLength = CT.NAME_MAX;
     $('thName').value = t.name;
     $('thBase').value = t.base;
     Object.keys(COLOURS).forEach(function (id) { $(id).value = t.colors[COLOURS[id]].toLowerCase(); });
@@ -747,43 +807,72 @@
   }
 
   /** Opens the editor on a theme: one that is on the TV (its id is kept, so that sending changes it), a file's, a new one. */
-  function edit(theme, whole, note) {
+  function edit(theme, whole) {
     draft = Object.assign({}, theme, { colors: Object.assign({}, theme.colors) });
-    chosen = !!whole;
-    original = null;
+    if (whole) draft.colors = CT.fill(draft).colors;
+    chosen = { colors: whole, tint: whole, corner: whole };
+    original = said = null;
+    turn++;
+    kept = look();
+    onTv = draft.id ? kept : null;
+    $('themeMsg').textContent = '';
+    $('edTitle').textContent = draft.id ? L('Sửa chủ đề') : L('Chủ đề mới');
+    if ($('editor').hidden) history.pushState({ editor: true }, '');   // the phone's Back closes this, not the page
     $('editor').hidden = false;
-    $('draftNote').textContent = note || L('Đây là bản xem thử, TV chưa thay đổi gì.');
+    $('page').inert = true;   // for the Tab key and screen readers; a browser that does not know it only leaves them there
+    document.body.className = 'editing';
     setFields();
-    if (!stageReady) buildStage();
+    $('fields').scrollTop = 0;
+    if (!stageReady || stageLang !== lang) buildStage();
     paint();
-    if ($('editor').scrollIntoView) $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('editor').focus();
+    // Its picture was made for the text it has: from here it can be made again for a darker one.
+    if (draft.picture) {
+      usePicture(loadPicture(draft.picture), { top: CT.pictureTop(draft.colors.iv), data: draft.picture }).catch(function () { /* it stays as it is */ });
+    }
   }
 
-  $('newTheme').onclick = function () { tell(''); edit({ name: L('Chủ đề của tôi'), base: 'tvos' }); };
-  $('closeTheme').onclick = function () { draft = null; $('editor').hidden = true; tell(''); };
+  /** False when the changes are to be kept after all. */
+  function leave() {
+    if (look() !== kept && !confirm(L('Bỏ những thay đổi chưa gửi lên TV?'))) return false;
+    draft = null;
+    turn++;
+    $('editor').hidden = true;
+    $('page').inert = false;
+    document.body.className = '';
+    return true;
+  }
+  function close() { if (draft && leave()) history.back(); }   // and with it the entry of edit()
 
-  $('thName').oninput = function () { draft.name = this.value; paint(); };
+  $('newTheme').onclick = function () { edit({ name: L('Chủ đề của tôi'), base: 'tvos' }, false); };
+  $('closeTheme').onclick = close;
+  addEventListener('popstate', function () { if (draft && !leave()) history.pushState({ editor: true }, ''); });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+  $('thName').oninput = function () { draft.name = this.value; changed(); };
   $('thBase').onchange = function () {
     draft.base = this.value;
-    if (!chosen) { draft.colors = {}; delete draft.tint; delete draft.corner; }   // nothing chosen yet: how that base comes
+    if (!chosen.colors) draft.colors = {};   // how that base comes
+    if (!chosen.tint) delete draft.tint;
+    if (!chosen.corner) delete draft.corner;
     setFields();
-    paint();
+    changed();
   };
   Object.keys(COLOURS).forEach(function (id) {
     $(id).oninput = function () {
-      if (!chosen) draft = Object.assign({ picture: draft.picture }, CT.fill(draft));   // from here on all of them stay as they are
-      chosen = true;
+      if (!chosen.colors) draft.colors = CT.fill(draft).colors;   // one chosen: the other three stay as they are now
+      chosen.colors = true;
       draft.colors[COLOURS[id]] = this.value;
-      paint();
+      changed();
     };
   });
-  // How light the picture may be depends on the text: made again from the picture as it was chosen.
-  $('thIv').onchange = function () { if (original) { draft.picture = pictureOf(original); paint(); } };
-  $('thTint').oninput = function () { draft.tint = +this.value; paint(); };
-  $('thCorner').oninput = function () { draft.corner = +this.value; paint(); };
+  // How light the picture may be depends on the text.
+  $('thIv').onchange = function () { remake(); changed(); };
+  $('thTint').oninput = function () { draft.tint = +this.value; chosen.tint = true; changed(); };
+  $('thCorner').oninput = function () { draft.corner = +this.value; chosen.corner = true; changed(); };
   $('thFrame').oninput = $('thFrameColor').oninput = function () {
     draft.frame = { width: +$('thFrame').value, color: $('thFrameColor').value };
-    paint();
+    changed();
   };
 
   // ---- the picture ----
@@ -820,17 +909,39 @@
     return data;
   }
 
+  /**
+   * draft.picture for the text the draft has now. One that came from the TV is made already: it stays as it is until the
+   * text is darker than the one it was made for.
+   */
+  function remake() {
+    if (!original) return;
+    var made = original.data && CT.pictureTop(CT.fill(draft).colors.iv) >= original.top;
+    draft.picture = made ? original.data : pictureOf(original.img);
+  }
+
+  /**
+   * The picture is the draft's once it is read, unless something else was opened or picked by then. own: it came with the
+   * theme that was opened, {top, data} when that is one of the TV's (see original), and is no change to it.
+   */
+  function usePicture(reading, own) {
+    var mine = ++turn;
+    return reading.then(function (img) {
+      if (turn !== mine) return;
+      var untouched = own && look() === kept;
+      original = { img: img, top: own && own.top, data: own && own.data };
+      remake();
+      if (untouched) kept = look();
+      paint();
+    }, function (e) { if (turn === mine) throw e; });
+  }
+
   $('pickPicture').onclick = function () { $('pictureFile').click(); };
   $('pictureFile').onchange = function () {
     var file = this.files[0];
     this.value = '';
     if (!file) return;
-    loadImage(file).then(function (img) {
-      original = img;
-      draft.picture = pictureOf(img);
-      tell('');
-      paint();
-    }).catch(editError);
+    said = null;
+    usePicture(loadImage(file)).catch(tellError);
   };
 
   // ---- a file ----
@@ -839,14 +950,15 @@
     return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'theme';
   }
 
-  function saveTheme(theme, edit) {
+  function saveTheme(theme) {
     var t = CT.fill(theme), name = 'elegantframe-theme-' + plainName(t.name) + '.json';
     var file = { app: 'ElegantFrame', type: 'theme', v: 1, name: t.name, base: t.base, colors: t.colors, tint: t.tint, corner: t.corner, frame: t.frame };
     if (t.picture) file.picture = t.picture;
     download(name, file);
-    tell(L('Đã tạo file {0}.', name), 'ok', edit);
+    if (draft) kept = look();
+    tell(L('Đã tạo file {0}.', name), 'ok');
   }
-  $('saveTheme').onclick = function () { saveTheme(draft, true); };
+  $('saveTheme').onclick = function () { saveTheme(draft); };
 
   /** The theme in the text of a file, or null when it is no theme file. */
   function themeIn(text) {
@@ -872,17 +984,11 @@
       delete f.picture;
       f.name = name;
       if (!f.colors || typeof f.colors !== 'object') f.colors = {};
-      tell('');
-      edit(f, true, L('Đang xem thử “{0}”, chưa gửi lên TV.', CT.fill(f).name));
+      edit(f, true);
       if (!picture) return;
-      var opened = draft;
       // Only a picture that is in the file itself: never an address.
-      loadPicture(/^data:image\/(jpeg|png|webp);base64,/.test(picture) ? picture : '').then(function (img) {
-        if (draft !== opened) return;   // another one was opened meanwhile
-        original = img;
-        draft.picture = pictureOf(img);
-        paint();
-      }).catch(function () { tell(L('Không đọc được ảnh trong file. Hãy chọn ảnh khác cho khung.'), 'err', true); });
+      usePicture(loadPicture(/^data:image\/(jpeg|png|webp);base64,/.test(picture) ? picture : ''), {})
+        .catch(function () { tell(L('Không đọc được ảnh trong file. Hãy chọn ảnh khác cho khung.'), 'err'); });
     };
     reader.readAsText(file);
   };
@@ -899,36 +1005,39 @@
   // ---- to the TV and off it ----
 
   $('sendTheme').onclick = function () {
-    var t = CT.clean(draft), list = ownThemes(), sending = draft;
-    if (!t) return paint();
+    var t = CT.clean(draft), list = ownThemes(), mine = draft;
+    if (!t || sending) return paint();
     if (!t.id) {
       var same = list.filter(function (o) { return o.name === t.name; })[0];
       if (same) {
         if (!confirm(L('Trên TV đã có chủ đề “{0}”. Thay bằng bản này?', t.name))) return;
         t.id = same.id;
       } else if (list.length >= CT.MAX) {
-        return tell(L('TV đã có {0} chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.', CT.MAX), 'err', true);
+        return tell(L('TV đã có {0} chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.', CT.MAX), 'err');
       } else t.id = 'own-' + Date.now().toString(36);
     }
-    tell(L('Đang gửi…'), '', true);
-    $('sendTheme').disabled = true;   // a second press would be a second theme
+    sending = true;
+    tell(L('Đang gửi…'));
     api('POST', '/api/theme', t).then(function () {
-      sending.id = t.id;   // sent again after another change, it is still the same theme
+      mine.id = t.id;   // sent again after another change, it is still the same theme
+      if (draft === mine) {
+        kept = onTv = look(t);
+        $('edTitle').textContent = L('Sửa chủ đề');
+      }
       var at = -1;
       list = ownThemes().slice();
       list.forEach(function (o, i) { if (o.id === t.id) at = i; });
       if (at === -1) list.push(t); else list[at] = t;
       state.config = Object.assign({}, state.config, { settings: Object.assign({}, state.config && state.config.settings, { theme: t.id }) });
       setOwnThemes(list);
-      tell(L('Đã gửi. TV đổi sang chủ đề này sau vài giây.'), 'ok', true);
-      $('draftNote').textContent = '';
-    }).catch(editError).then(paint);
+      sending = false;
+      tell(L('Đã gửi. TV đổi sang chủ đề này sau vài giây.'), 'ok');
+    }).catch(function (e) { sending = false; tellError(e); });
   };
 
   function deleteTheme(t) {
     if (!confirm(L('Xóa chủ đề “{0}” trên TV?', t.name))) return;
     api('POST', '/api/drop-theme', { id: t.id }).then(function () {
-      if (draft && draft.id === t.id) delete draft.id;
       setOwnThemes(ownThemes().filter(function (o) { return o.id !== t.id; }));
       tell(L('Đã gửi lệnh xóa.'), 'ok');
     }).catch(tellError);

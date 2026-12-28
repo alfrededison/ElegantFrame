@@ -225,10 +225,11 @@
 
   /**
    * Puts a backup in the place of what is stored; what the file leaves out is at its default again. The photos stay,
-   * and so do the family's own themes when the file is from a version that had none. False when it is not a backup.
+   * and so do the family's own themes when the file is from a version that had none. Null when it is not a backup, else
+   * {themes: false when there was no room for its themes: those of the TV are still there}.
    */
   function restore(config) {
-    if (!config || typeof config !== 'object' || !config.settings || typeof config.settings !== 'object') return false;
+    if (!config || typeof config !== 'object' || !config.settings || typeof config.settings !== 'object') return null;
     var s = cleanSettings(config.settings), from = cleanProfile(config);
     // A family photo kept as wallpaper is not in the file: it may be gone from this TV.
     if (/^idb:/.test(s.wallpaperPin || '') && p.photos.indexOf(s.wallpaperPin.slice(4)) === -1) s.wallpaperPin = '';
@@ -236,10 +237,10 @@
     // The live settings at once: a Core.save() while a photo behind this is being stored must not undo it.
     if (root.Core) Object.assign(Core.settings, C.defaults, s);
     store.set('home', cleanHome(config.home));
-    if (Array.isArray(config.themes)) keepThemes(config.themes);
+    var kept = { themes: !Array.isArray(config.themes) || keepThemes(config.themes) };
     if (from.location) p.location = from.location; else delete p.location;
     if (from.birthdays) p.birthdays = from.birthdays; else delete p.birthdays;
-    return true;
+    return kept;
   }
 
   function state() {
@@ -276,15 +277,22 @@
   // What setup.html takes from the app: customtheme.js, and the stylesheets its preview of a theme is drawn with.
   var PART = /<script src="\.\.\/([\w\/.-]+)"><\/script>|<link class="tv" rel="stylesheet" media="not all" href="\.\.\/([\w\/.-]+)">/;
 
-  /** The service has one page to give, so those files are written into it. One that cannot be read leaves its tag. */
+  /**
+   * The service has one page to give, so those files are written into it. One that cannot be read leaves its tag: the
+   * page goes out without it (setup.html does without), and is read again the next time.
+   */
   function readSetupPage(cb) {
     if (setupPage) return cb(setupPage);
     readFile('service/setup.html', function (html) {
-      var done = '';
+      var done = '', whole = true;
       (function next(rest) {
         var m = PART.exec(rest);
-        if (!m) { setupPage = done + rest; return cb(setupPage); }
+        if (!m) {
+          if (whole) setupPage = done + rest;
+          return cb(done + rest);
+        }
         readFile(m[1] || m[2], function (text) {
+          if (!text) whole = false;
           done += rest.slice(0, m.index) + (!text ? m[0] : m[1] ? '<script>' + text + '</script>'
             : '<style class="tv" media="not all">' + text + '</style>');
           next(rest.slice(m.index + m[0].length));
@@ -425,10 +433,14 @@
           return next();
         }
         if (it.type === 'restore') {
-          if (restore(it.data)) {
+          var kept = restore(it.data);
+          if (kept) {
             restored = { run: box.run, seq: it.seq };
             what.restored = true;
-            what.city = false;   // the place now chosen is the backup's
+            what.city = false;   // the place now chosen is the backup's, and so is the theme
+            delete what.theme;
+            delete what.themeLost;
+            if (!kept.themes) what.themeLost = true;
             got.push(T('cấu hình'));
           }
           return next();
