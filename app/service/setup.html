@@ -9,6 +9,7 @@
 <script src="../js/customtheme.js"></script>
 <link class="tv" rel="stylesheet" media="not all" href="../css/base.css">
 <link class="tv" rel="stylesheet" media="not all" href="../css/home.css">
+<link class="tv" rel="stylesheet" media="not all" href="../css/calendar.css">
 <link class="tv" rel="stylesheet" media="not all" href="../css/weather.css">
 <link class="tv" rel="stylesheet" media="not all" href="../css/drawer.css">
 <link class="tv" rel="stylesheet" media="not all" href="../css/themes.css">
@@ -58,8 +59,9 @@
   @media (max-width: 359px) { .bar { padding: 8px; } .bar h2 { padding: 0 4px; } .bar button, .bar button.primary { padding: 9px 10px; } }
   .panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .stage { flex: none; padding: 10px 12px 0; }
-  /* Always two lines high: a warning that comes while a slider is moved must not push the slider from under the finger. */
-  #status { display: flex; align-items: center; justify-content: center; height: 42px; margin: 4px 0; font-size: 14px; line-height: 20px; text-align: center; }
+  /* Two lines high also when empty: a warning that comes while a slider is moved must not push the slider from under the
+     finger. Only what went wrong with sending may be longer. */
+  #status { display: flex; align-items: center; justify-content: center; min-height: 42px; margin: 4px 0; font-size: 14px; line-height: 20px; text-align: center; }
   .fields { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 16px 32px; border-top: 1px solid var(--line); }
   @media (max-height: 520px) {   /* a phone on its side, or with its keyboard up: all of it scrolls */
     .panes { display: block; overflow-y: auto; }
@@ -164,7 +166,7 @@
   <div class="panes">
     <div class="stage">
       <div class="screenBox"><div class="screen" id="screen"><iframe id="stage" sandbox="allow-same-origin" tabindex="-1" title="TV"></iframe></div></div>
-      <div class="row scenes"><button id="sceneHome" data-t>Trang chủ</button><button id="sceneWx" data-t>Thời tiết</button></div>
+      <div class="row scenes"><button id="sceneCal" data-t>Lịch</button><button id="sceneHome" data-t>Trang chủ</button><button id="sceneWx" data-t>Thời tiết</button></div>
       <p id="status" role="status"></p>
     </div>
     <div class="fields" id="fields">
@@ -272,6 +274,7 @@
     'Chủ đề mới': 'New theme',
     'Sửa chủ đề': 'Edit theme',
     'Đây là bản đang có trên TV. Bạn đổi gì cũng xem thử ở đây trước.': 'This is the one on the TV. Whatever you change shows here first.',
+    'Đang đọc ảnh…': 'Reading the picture…',
     'Đang xem thử thay đổi, chưa gửi lên TV.': 'Previewing your changes, not sent to the TV yet.',
     'Bỏ những thay đổi chưa gửi lên TV?': 'Discard the changes not sent to the TV?',
     'Đang xem thử “{0}”, chưa gửi lên TV.': 'Previewing “{0}”, not sent to the TV yet.',
@@ -280,7 +283,8 @@
     'Không đọc được ảnh trong file. Hãy chọn ảnh khác cho khung.': 'The picture in the file could not be read. Choose another one for the panels.',
     'Trên TV đã có chủ đề “{0}”. Thay bằng bản này?': 'The TV already has a theme called “{0}”. Replace it with this one?',
     'TV đã có {0} chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.': 'The TV already has {0} themes of your own. Delete one and send again.',
-    'Đã gửi. TV đổi sang chủ đề này sau vài giây.': 'Sent. The TV changes to this theme in a few seconds.',
+    'Đã gửi “{0}”. TV đổi sang chủ đề này sau vài giây.': 'Sent “{0}”. The TV changes to this theme in a few seconds.',
+    'Chưa gửi được “{0}”. {1}': '“{0}” was not sent. {1}',
     'Xóa chủ đề “{0}” trên TV?': 'Delete the theme “{0}” on the TV?',
     'Chữ phải sáng hơn nền khung rõ rệt thì mới đọc được. Hãy đổi một trong hai màu.': 'Text must be clearly lighter than the panels to be readable. Change one of the two colours.',
     'Chọn một ảnh cho khung rồi mới gửi được.': 'Choose a picture for the panels before sending.',
@@ -293,6 +297,27 @@
     '17 tháng 11 âm lịch': 'lunar 17/11',
     'Hôm nay': 'Today',
     'Giáng sinh': 'Christmas',
+    'T2 T3 T4 T5 T6 T7 CN': 'Mon Tue Wed Thu Fri Sat Sun',
+    'Rằm': '15',
+    'Thứ Sáu<br>Tháng 12, 2026': 'Friday<br>December 2026',
+    'Tháng Một (đủ)<br>Năm Bính Ngọ': 'Lunar month 11, 30 days<br>Year of the Horse (Bính Ngọ)',
+    'Ngày <b>Quý Dậu</b> · Tháng <b>Canh Tý</b> · Năm <b>Bính Ngọ</b>': 'Day <b>Quý Dậu</b> · Month <b>Canh Tý</b> · Year <b>Bính Ngọ</b>',
+    'Ngày hoàng đạo': 'Auspicious day',
+    'Tiết <b>Đông chí</b>': 'Solar term <b>Winter Solstice (Đông chí)</b>',
+    'OK  ·  xem đầy đủ ngày này': 'OK  ·  more about this day',
+    'Giờ hoàng đạo': 'Lucky hours',
+    'Ngày này năm xưa': 'On this day',
+    'Kính viễn vọng James Webb được phóng': 'The James Webb Space Telescope is launched',
+    'Sao chổi Halley trở lại, đúng như Halley đã đoán': 'Halley’s Comet is seen again, as Halley had predicted',
+    'Sinh: Isaac Newton': 'Born: Isaac Newton',
+    'Tháng 12, 2026': 'December 2026',
+    'Mùng 1 tháng Một': 'New moon (lunar 11)',
+    'Quân đội Nhân dân': 'People’s Army Day',
+    'Rằm tháng Một': 'Full moon (lunar 11)',
+    'Đêm Giáng sinh': 'Christmas Eve',
+    'Xem ngày': 'View day',
+    'Đổi tháng': 'Change month',
+    'Chủ đề': 'Theme',
     '7 ngày': '7 days',
     'Tết Dương lịch': 'New Year',
     'Nhiều mây': 'Cloudy',
@@ -581,7 +606,9 @@
   var kept = '';         // look() of what would not be lost by closing: as opened, sent or downloaded
   var onTv = null;       // look() of the theme as the TV has it; null: it has none of this one
   var said = null;       // {text, kind}: what the last press led to, shown until something is changed
-  var sending = false;
+  var going = null;      // look() of the theme that is on its way to the TV
+  var reading = false;   // a picture was picked, or came with a file, and is not the draft's yet
+  var opener = null;     // what had the focus before the editor
   var stageReady = false, stageLang = '', landscapes = null;
 
   if (!CT) $('themes').hidden = true;
@@ -680,7 +707,35 @@
     return landscapes;
   }
 
-  /** The TV's Trang chủ and Thời tiết at some moment, in the elements their stylesheets know. */
+  /** The TV's Lịch on the evening the two others show, in the elements calendar.css knows. */
+  function calendarScene() {
+    var kinds = { 9: 'moon', 22: 'solar', 23: 'moon', 24: 'solar', 25: 'solar' };   // by day of December
+    var names = { 9: L('Mùng 1 tháng Một'), 22: L('Quân đội Nhân dân'), 23: L('Rằm tháng Một'), 24: L('Đêm Giáng sinh'), 25: L('Giáng sinh') };
+    var cells = '', key = function (cap, text) { return '<span class="lg"><b class="lgCap">' + cap + '</b>' + text + '</span>'; };
+    for (var i = 0; i < 42; i++) {   // from Monday 30 November; the lunar months begin on 9 December and 8 January
+      var day = i ? i > 31 ? i - 31 : i : 30, lunar = i < 9 ? i + 22 : i < 39 ? i - 8 : i - 38, kind = kinds[i];
+      cells += '<div class="cell' + (i && i < 32 ? '' : ' out') + (i % 7 > 4 ? ' we' : '') + (i === 25 ? ' today sel' : '') + (kind ? ' ev ' + kind : '') +
+        '"><b>' + day + '</b><i>' + (lunar === 1 ? i < 39 ? '1/11' : '1/12' : lunar === 15 ? L('Rằm') : lunar) + '</i>' + (kind ? '<u></u>' : '') + '</div>';
+    }
+    return '<div id="calendar"><div id="calDay"><div class="cdRel">' + L('Hôm nay') + '</div><div class="cdSolar"><span class="cdNum">25</span><span class="cdWhen">' +
+      L('Thứ Sáu<br>Tháng 12, 2026') + '</span></div><div class="cdLunar"><span class="cdNum">17</span><span class="cdWhen">' + L('Tháng Một (đủ)<br>Năm Bính Ngọ') +
+      '</span></div><div class="cdCanChi">' + L('Ngày <b>Quý Dậu</b> · Tháng <b>Canh Tý</b> · Năm <b>Bính Ngọ</b>') + '</div><div class="cdStar good">' +
+      L('Ngày hoàng đạo') + ' · Minh Đường</div><div class="cdTerm">' + L('Tiết <b>Đông chí</b>') + '</div>' +
+      (lang === 'en' ? '' : '<div class="cdAlm">Trực <b class="x">Thu</b> · Sao <b class="g">Lâu</b> · Kiếm Phong Kim</div>') +
+      '<div class="cdOk">' + L('OK  ·  xem đầy đủ ngày này') + '</div><div class="cdHead">' + L('Giờ hoàng đạo') + '</div><div class="cdHours">' +
+      ['Tý</b> 23–1', 'Dần</b> 3–5', 'Mão</b> 5–7', 'Ngọ</b> 11–13', 'Mùi</b> 13–15', 'Dậu</b> 17–19'].map(function (h) { return '<span><b>' + h + '</span>'; }).join('') +
+      '</div><div class="cdEvent"><span>' + L('Giáng sinh') + '</span></div><div class="cdHead">' + L('Ngày này năm xưa') + '</div><div id="cdHistory">' +
+      [[2021, L('Kính viễn vọng James Webb được phóng')], [1758, L('Sao chổi Halley trở lại, đúng như Halley đã đoán')],
+        [1642, L('Sinh: Isaac Newton')]].map(function (h) { return '<div class="hItem"><b>' + h[0] + '</b><span>' + h[1] + '</span></div>'; }).join('') +
+      '</div></div><div id="calMonth"><div id="calHead"><span id="calTitle">' + L('Tháng 12, 2026') + '</span></div><div id="calDow">' +
+      L('T2 T3 T4 T5 T6 T7 CN').split(' ').map(function (name, i) { return '<span' + (i > 4 ? ' class="we"' : '') + '>' + name + '</span>'; }).join('') +
+      '</div><div id="calGrid">' + cells + '</div><div id="calEvents">' + Object.keys(kinds).map(function (day) {
+        return '<span class="' + kinds[day] + (day === '25' ? ' on' : '') + '"><b>' + day + '/12</b> ' + names[day] + '</span>';
+      }).join('') + '</div></div><div id="calKeys"><div class="legend">' + key('OK', L('Xem ngày')) + key('CH±', L('Đổi tháng')) +
+      '<span class="lg lgYellow"><i></i>' + L('Hôm nay') + '</span><span class="lg lgBlue"><i></i>' + L('Chủ đề') + '</span>' + key('Back', L('Trang chủ')) + '</div></div></div>';
+  }
+
+  /** The TV's three pages at some moment, in the elements their stylesheets know. */
   function scenes() {
     var cloud = function (px) {
       return '<svg viewBox="0 0 96 96" width="' + px + '" height="' + px + '"><path d="M44 58h32a12 12 0 0 0 1-24 18 18 0 0 0-34.5-2A13 13 0 0 0 44 58Z" fill="#A9B2C0"/>' +
@@ -700,7 +755,7 @@
         '</div><div class="wpHi">' + (22 - i) + '°</div><div class="wpTrack"><i style="top:' + (10 + i * 8) + 'px;height:50px"></i></div><div class="wpLo">' +
         (16 - i) + '°</div><div class="wpDrop">' + (10 + i * 5) + '%</div></div>';
     }).join('');
-    return '<div id="track" data-page="home"><section id="pageCal" class="page"></section><section id="pageHome" class="page on"><div id="hmLeft"><div id="clock">20:15</div><div id="dateLine">' +
+    return '<div id="track" data-page="home"><section id="pageCal" class="page">' + calendarScene() + '</section><section id="pageHome" class="page on"><div id="hmLeft"><div id="clock">20:15</div><div id="dateLine">' +
       L('Thứ Sáu, 25 tháng 12') + '</div><div id="lunarLine">' + L('17 tháng 11 âm lịch') + '</div><ol id="timeline">' +
       event(L('Hôm nay'), L('Giáng sinh')) + event(L('7 ngày'), L('Tết Dương lịch')) + '</ol></div><div id="hmRight"><div id="wxNow">' + cloud(76) +
       '<span class="hmWxTemp">19°</span><span class="hmWxText"><span>' + L('Nhiều mây') + '</span><span>' + L('Hà Nội') + '</span></span></div><div id="aqiCard">' + face(64) +
@@ -718,7 +773,7 @@
       '<nav id="tabs"><div class="tab">' + L('Lịch') + '</div><div class="tab on">' + L('Trang chủ') + '</div><div class="tab">' + L('Thời tiết') + '</div></nav>';
   }
 
-  /** The frame's page: the TV's stylesheets, the wallpaper, the two scenes. The theme goes on in paint(). */
+  /** The frame's page: the TV's stylesheets, the wallpaper, the three scenes. The theme goes on in paint(). */
   function buildStage() {
     var css = Array.prototype.map.call(document.querySelectorAll('.tv'), function (el) {
       // A link when this file is opened as it is (python3 tools/preview.py), a style when the TV has put it in.
@@ -733,10 +788,9 @@
       '<div id="wallPre" style="background-image:url(' + landscape().wall + ')"></div>' + scenes() + '</body></html>';
   }
 
-  var scene = 'home';
-  function showScene(name) { scene = name; paint(); }
-  $('sceneHome').onclick = function () { showScene('home'); };
-  $('sceneWx').onclick = function () { showScene('wx'); };
+  // data-page of #track (base.css): its button here, its page there
+  var SCENES = { cal: ['sceneCal', 'pageCal'], home: ['sceneHome', 'pageHome'], wx: ['sceneWx', 'pageWx'] }, scene = 'home';
+  Object.keys(SCENES).forEach(function (name) { $(SCENES[name][0]).onclick = function () { scene = name; paint(); }; });
 
   function fit() { $('stage').style.transform = 'scale(' + ($('screen').clientWidth || 0) / 1920 + ')'; }
   addEventListener('resize', fit);
@@ -750,6 +804,7 @@
 
   /** The line under the preview: what stands in the way of sending, what the last press led to, else what is seen here. */
   function status(t, wrong) {
+    if (reading) return { text: L('Đang đọc ảnh…'), kind: '' };
     if (wrong.indexOf('picture') !== -1) return said && said.kind === 'err' ? said : { text: L('Chọn một ảnh cho khung rồi mới gửi được.'), kind: 'err' };
     if (wrong.indexOf('text') !== -1) return { text: L('Chữ phải sáng hơn nền khung rõ rệt thì mới đọc được. Hãy đổi một trong hai màu.'), kind: 'err' };
     if (wrong.indexOf('name') !== -1) return { text: L('Đặt tên cho chủ đề rồi mới gửi được.'), kind: 'err' };
@@ -764,17 +819,15 @@
     fit();
     if (!draft) return;
     var t = CT.fill(draft), wrong = CT.faults(t), doc = stageReady && $('stage').contentDocument;
-    $('sceneHome').className = scene === 'home' ? 'on' : '';
-    $('sceneWx').className = scene === 'wx' ? 'on' : '';
+    Object.keys(SCENES).forEach(function (name) { $(SCENES[name][0]).className = scene === name ? 'on' : ''; });
     if (doc && doc.documentElement) {
       CT.dress(doc.documentElement, t);
       doc.documentElement.style.setProperty('--wallGlass', 'url(' + (t.base === 'tvosCrystal' ? landscape().calm : landscape().glass) + ')');
       doc.getElementById('track').setAttribute('data-page', scene);
-      doc.getElementById('pageHome').className = 'page' + (scene === 'home' ? ' on' : '');
-      doc.getElementById('pageWx').className = 'page' + (scene === 'wx' ? ' on' : '');
+      Object.keys(SCENES).forEach(function (name) { doc.getElementById(SCENES[name][1]).className = 'page' + (scene === name ? ' on' : ''); });
     }
-    $('saveTheme').disabled = wrong.some(function (w) { return w !== 'faint'; });
-    $('sendTheme').disabled = sending || $('saveTheme').disabled;   // a second press meanwhile would be a second theme
+    $('saveTheme').disabled = reading || wrong.some(function (w) { return w !== 'faint'; });
+    $('sendTheme').disabled = going !== null || $('saveTheme').disabled;   // a second press meanwhile would be a second theme
     $('thCount').textContent = $('thName').value.length + '/' + CT.NAME_MAX;
     var line = status(t, wrong);
     $('status').className = line.kind;
@@ -812,12 +865,17 @@
     if (whole) draft.colors = CT.fill(draft).colors;
     chosen = { colors: whole, tint: whole, corner: whole };
     original = said = null;
+    reading = false;
     turn++;
     kept = look();
-    onTv = draft.id ? kept : null;
+    var there = draft.id && ownThemes().filter(function (o) { return o.id === draft.id; })[0];
+    onTv = there ? look(there) : null;
     $('themeMsg').textContent = '';
-    $('edTitle').textContent = draft.id ? L('Sửa chủ đề') : L('Chủ đề mới');
-    if ($('editor').hidden) history.pushState({ editor: true }, '');   // the phone's Back closes this, not the page
+    $('edTitle').textContent = there ? L('Sửa chủ đề') : L('Chủ đề mới');
+    if ($('editor').hidden) {
+      opener = document.activeElement;
+      history.pushState({ editor: true }, '');   // the phone's Back closes this, not the page
+    }
     $('editor').hidden = false;
     $('page').inert = true;   // for the Tab key and screen readers; a browser that does not know it only leaves them there
     document.body.className = 'editing';
@@ -834,12 +892,15 @@
 
   /** False when the changes are to be kept after all. */
   function leave() {
-    if (look() !== kept && !confirm(L('Bỏ những thay đổi chưa gửi lên TV?'))) return false;
+    var now = look();   // what is on its way is no loss: sendTheme opens it again when it does not arrive
+    if (now !== kept && now !== going && !confirm(L('Bỏ những thay đổi chưa gửi lên TV?'))) return false;
     draft = null;
     turn++;
     $('editor').hidden = true;
     $('page').inert = false;
     document.body.className = '';
+    // Back to the button that opened it. "Sửa" is a new one once the list was drawn again, and Safari focuses none.
+    (opener && opener !== document.body && document.contains(opener) ? opener : $('newTheme')).focus({ preventScroll: true });
     return true;
   }
   function close() { if (draft && leave()) history.back(); }   // and with it the entry of edit()
@@ -848,6 +909,7 @@
   $('closeTheme').onclick = close;
   addEventListener('popstate', function () { if (draft && !leave()) history.pushState({ editor: true }, ''); });
   addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+  if (history.state && history.state.editor) history.back();   // loaded again with the editor open: its entry has nothing to close
 
   $('thName').oninput = function () { draft.name = this.value; changed(); };
   $('thBase').onchange = function () {
@@ -923,16 +985,23 @@
    * The picture is the draft's once it is read, unless something else was opened or picked by then. own: it came with the
    * theme that was opened, {top, data} when that is one of the TV's (see original), and is no change to it.
    */
-  function usePicture(reading, own) {
+  function usePicture(picture, own) {
     var mine = ++turn;
-    return reading.then(function (img) {
+    reading = !(own && own.data);   // the draft has one of the TV's already
+    paint();
+    return picture.then(function (img) {
       if (turn !== mine) return;
       var untouched = own && look() === kept;
+      reading = false;
       original = { img: img, top: own && own.top, data: own && own.data };
       remake();
       if (untouched) kept = look();
       paint();
-    }, function (e) { if (turn === mine) throw e; });
+    }, function (e) {
+      if (turn !== mine) return;
+      reading = false;
+      throw e;
+    });
   }
 
   $('pickPicture').onclick = function () { $('pictureFile').click(); };
@@ -1006,7 +1075,7 @@
 
   $('sendTheme').onclick = function () {
     var t = CT.clean(draft), list = ownThemes(), mine = draft;
-    if (!t || sending) return paint();
+    if (!t || reading || going !== null) return paint();
     if (!t.id) {
       var same = list.filter(function (o) { return o.name === t.name; })[0];
       if (same) {
@@ -1016,7 +1085,7 @@
         return tell(L('TV đã có {0} chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.', CT.MAX), 'err');
       } else t.id = 'own-' + Date.now().toString(36);
     }
-    sending = true;
+    going = look(t);
     tell(L('Đang gửi…'));
     api('POST', '/api/theme', t).then(function () {
       mine.id = t.id;   // sent again after another change, it is still the same theme
@@ -1030,9 +1099,17 @@
       if (at === -1) list.push(t); else list[at] = t;
       state.config = Object.assign({}, state.config, { settings: Object.assign({}, state.config && state.config.settings, { theme: t.id }) });
       setOwnThemes(list);
-      sending = false;
-      tell(L('Đã gửi. TV đổi sang chủ đề này sau vài giây.'), 'ok');
-    }).catch(function (e) { sending = false; tellError(e); });
+      going = null;
+      tell(L('Đã gửi “{0}”. TV đổi sang chủ đề này sau vài giây.', t.name), 'ok');   // by name: another one may be open by now
+    }).catch(function (e) {
+      going = null;
+      if (draft === mine) return tellError(e);
+      if (!draft) {   // closed meanwhile
+        edit(mine, true);
+        kept = '';
+      }
+      tell(L('Chưa gửi được “{0}”. {1}', t.name, L(e.message)), 'err');
+    });
   };
 
   function deleteTheme(t) {

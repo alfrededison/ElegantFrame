@@ -112,10 +112,10 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 
 ### Chủ đề riêng
 
-Mục *Chủ đề riêng* mở trình sửa thành một trang phủ kín màn hình, có bản xem thử: một khung chứa Trang chủ và Thời tiết,
-vẽ bằng chính các file CSS của TV. Mở một file chủ đề cũng chỉ là xem thử; TV chỉ đổi khi bấm *Gửi lên TV*. TV giữ nhiều
-nhất 4 chủ đề riêng, hiện sau 8 chủ đề có sẵn trong *Cài đặt → Giao diện → Chủ đề*. File chủ đề là JSON, chỉ có giá trị,
-không có CSS:
+Mục *Chủ đề riêng* mở trình sửa thành một trang phủ kín màn hình, có bản xem thử: một khung chứa Lịch, Trang chủ và Thời
+tiết, vẽ bằng chính các file CSS của TV. Mở một file chủ đề cũng chỉ là xem thử; TV chỉ đổi khi bấm *Gửi lên TV*. TV giữ
+nhiều nhất 4 chủ đề riêng, hiện sau 8 chủ đề có sẵn trong *Cài đặt → Giao diện → Chủ đề*. File chủ đề là JSON, chỉ có giá
+trị, không có CSS:
 
 ```json
 { "app": "ElegantFrame", "type": "theme", "v": 1,
