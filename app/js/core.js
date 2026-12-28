@@ -36,14 +36,30 @@
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
   }
 
-  var toastTimer;
+  var toastTimer = null, busyText = '';
   function toast(text) {
     var t = $('toast');
     if (!t) return;
     t.textContent = text;
+    t.classList.remove('busy');
     t.classList.add('shown');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove('shown'); }, 2400);
+    toastTimer = setTimeout(function () { toastTimer = null; afterToast(); }, 2400);
+  }
+
+  function afterToast() {
+    var t = $('toast');
+    if (!t) return;
+    if (!busyText) return t.classList.remove('shown');
+    t.textContent = busyText;
+    t.classList.add('busy');
+    t.classList.add('shown');
+  }
+
+  /** Something is under way: said in the toast's place, with a turning ring, until busy(''). A toast goes first. */
+  function busy(text) {
+    busyText = text || '';
+    if (!toastTimer) afterToast();
   }
 
   /** Always with a time limit: a page that is not painted (Art Mode) may get no idle time for a long while. */
@@ -111,6 +127,6 @@
     return '<div class="legend">' + html + '</div>';
   }
 
-  root.Core = { C: C, S: S, settings: settings, save: save, $: $, esc: esc, plain: plain, toast: toast, idle: idle,
+  root.Core = { C: C, S: S, settings: settings, save: save, $: $, esc: esc, plain: plain, toast: toast, busy: busy, idle: idle,
     on: on, emit: emit, face: face, legend: legend };
 })(this);

@@ -309,10 +309,12 @@ window.I18N_EN = {
   'Mã nguồn: github.com/{0}': 'Source: github.com/{0}',
   'Tải lại màn hình chính': 'Reload the home screen',
   'TV chưa nối mạng': 'The TV is not connected',
+  'Đang nhận và xử lý dữ liệu…': 'Receiving data…',
   'Đã nhận: {0}': 'Received: {0}',
   'cấu hình': 'configuration',
   'Đã khôi phục cấu hình. Đang tải lại…': 'Configuration restored. Reloading…',
-  'TV không lưu được {0} ảnh, có thể đã hết chỗ. Hãy gửi lại sau.': 'The TV could not store {0} photo(s), it may be full. Please send them again later.',
+  'TV không lưu được {0} ảnh': 'The TV could not store {0} photo(s)',
+  'TV không lưu được {0} ảnh và chủ đề vừa gửi': 'The TV could not store {0} photo(s) and the theme',
   'Dịch vụ nền của TV chưa trả lời nên điện thoại chưa mở được địa chỉ trên. TV đang thử lại…':
     'The TV\'s background service is not answering yet, so a phone cannot open the address above. The TV is trying again…',
 
@@ -327,8 +329,8 @@ window.I18N_EN = {
   'xóa ảnh gia đình': 'family photos deleted',
   'chủ đề': 'theme',
   'xóa chủ đề': 'theme deleted',
-  'Đã khôi phục cấu hình, trừ chủ đề riêng: TV không đủ chỗ. Đang tải lại…': 'Configuration restored, but not your own themes: the TV has no room for them. Reloading…',
-  'TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.': 'The TV could not store the theme just sent. Delete one of your own themes and send it again.',
+  'Đã khôi phục cấu hình, trừ chủ đề riêng. Đang tải lại…': 'Restored, except your own themes. Reloading…',
+  'TV không lưu được chủ đề vừa gửi': 'The TV could not store the theme just sent',
 
   // ---- calendar ----
   'Xem ngày': 'View day',

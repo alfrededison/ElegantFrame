@@ -81,6 +81,7 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 | Thoát ứng dụng mà không về màn hình chính | `returnHome` có `true` không, `watching` có phải `null` ngay sau khi mở ứng dụng không, `dropped` có ghi ứng dụng đó không. |
 | Rút điện, bật lại mà không tự lên | `since` và `tvUptimeS` cho biết TV có chạy dịch vụ lúc khởi động không. |
 | TV lag | `load`: CPU và RAM lúc này, phút nặng nhất trong 1 giờ qua. Cũng có ở *Cài đặt → Thông tin → CPU và RAM*. |
+| TV báo không lưu được ảnh hay chủ đề | `received.lost`: cái gì, lúc nào, vì sao. *TV hết chỗ*: gỡ bớt ứng dụng, hoặc bấm *Xóa hết ảnh gia đình trên TV* ở trang cài đặt (không xóa lẻ từng ảnh được), rồi gửi lại. *đã đủ 4 chủ đề riêng* hay *hết chỗ lưu cài đặt*: xóa bớt một chủ đề riêng rồi gửi lại. |
 | Điện thoại không mở được trang cài đặt | `setupReady` là `false`: mở màn hình chính trên TV một lần rồi tải lại. |
 
 | Trường | Nghĩa |
@@ -95,6 +96,7 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 | `load` | của cả TV, đo 5 giây một lần: `cpu` là % CPU bận, `ram.percent` là % RAM ứng dụng không còn dùng được. `cpuPeak`, `ramPeak`: phút có trung bình cao nhất trong 1 giờ qua, cách đây bao nhiêu phút (`agoMin`), ứng dụng nào mở lâu nhất trong phút đó (`app`; `null`: phần lớn phút đó dịch vụ không biết ứng dụng nào đang mở). `null`: chưa đủ số liệu, hoặc TV không cho đọc (có ghi trong `log`) |
 | `knownApps` | số mã ứng dụng dịch vụ biết. Một ứng dụng có thể có nhiều mã |
 | `inbox`, `setupReady`, `paired` | số mục điện thoại đã gửi đang chờ; trang cài đặt và mã PIN đã sẵn sàng chưa; đã nhận mã riêng của màn hình chính chưa |
+| `received` | `last`: lần gần nhất TV lưu được thứ điện thoại gửi, gồm những gì. `lost`: 10 lần không lưu được gần nhất, kèm lý do (`why`); mỗi lần cũng có một dòng trong `log`. TV thử lại hơn một phút rồi mới bỏ một ảnh, trong lúc đó ảnh còn nằm ở `inbox`. Chỉ có loại và số lượng, không có tên. Dịch vụ khởi động lại thì mất |
 | `full`, `log` | địa chỉ có kèm mã PIN đúng không; 40 việc gần nhất |
 
 ## Cài đặt bằng điện thoại: cổng 8702 và mã PIN
@@ -103,6 +105,12 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
   internet.**
 - Mã PIN 6 số tạo một lần cho mỗi TV. Nhập sai 5 lần từ một máy (hoặc 20 lần tính chung) thì khóa 30 giây; mỗi lần sau
   lâu gấp đôi, nhiều nhất 1 giờ. Mã này chỉ ngăn người cùng mạng sửa bừa, không phải lớp bảo mật mạnh.
+- Khi điện thoại đang gửi, màn hình chính hiện *Đang nhận và xử lý dữ liệu…* với vòng xoay (ở những màn hình không có
+  chỗ trống phía trên thì chỉ có vòng xoay, trong lề phải), tới khi lưu xong thì báo *Đã nhận: …*. Trang giữ sẵn một câu
+  hỏi `GET /api/local/arrivals` ở dịch vụ nền, có gì mới thì dịch vụ trả lời ngay. Điện thoại ngừng gửi 2 giây thì trang
+  lấy về, mỗi lần khoảng 4 MB; lượt hỏi 20 giây một lần vẫn chạy, nên gửi nhiều ảnh thì TV có thể báo *Đã nhận* vài lần.
+  Đang mở ứng dụng khác thì không hiện gì, về màn hình chính mới lấy. Không lưu được thì TV chỉ báo ngắn gọn, lý do nằm
+  trong [`/status`](#gỡ-lỗi-bằng-trang-status).
 - Ảnh được thu nhỏ còn 1920×1080 trên điện thoại trước khi gửi. TV giữ nhiều nhất 60 ảnh, ảnh cũ nhất nhường chỗ.
 - File sao lưu (JSON) tải từ trang này giữ cài đặt, hàng ứng dụng ở Trang chủ, thành phố, sinh nhật và chủ đề riêng (kèm
   ảnh của chúng); không có ảnh gia đình và mã PIN. Khôi phục thì thay toàn bộ những mục đó, ảnh trên TV giữ nguyên, rồi

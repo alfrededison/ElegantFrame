@@ -124,18 +124,25 @@
     } catch (e) { flush(null); }
   }
 
-  /** cb(true) once the photo is on the disk, cb(false) when it is not. A full disk may show only as 'abort', at commit. */
+  /** Why something was not stored, for /status (always in Vietnamese there). */
+  function reason(error) {
+    var name = error && error.name;
+    return name === 'QuotaExceededError' ? 'TV hết chỗ (' + name + ')' : name ? String(name) : 'TV không nói lý do';
+  }
+
+  /** cb('') once the photo is on the disk, else cb(why not). A full disk may show only as 'abort', at commit. */
   function putPhoto(id, blob, done) {
     var told = false;
-    function cb(ok) { if (!told) { told = true; done(ok); } }
+    function cb(why) { if (!told) { told = true; done(why); } }
     open(function (d) {
-      if (!d) return cb(false);
+      if (!d) return cb('không mở được kho ảnh');
       try {
         var tx = d.transaction('photos', 'readwrite');
         tx.objectStore('photos').put(blob, id);
-        tx.oncomplete = function () { cb(true); };
-        tx.onerror = tx.onabort = function () { cb(false); };
-      } catch (e) { cb(false); }
+        tx.oncomplete = function () { cb(''); };
+        // 'error' is the request's, and the transaction does not have it yet.
+        tx.onerror = tx.onabort = function (e) { cb(reason((e && e.target && e.target.error) || tx.error)); };
+      } catch (e) { cb(reason(e)); }
     });
   }
 
@@ -165,13 +172,14 @@
 
   // ---- talking to the background service --------------------------------------------------------
 
-  function request(method, path, body, cb) {
+  function request(method, path, body, cb, timeoutMs) {
     if (!root.Platform || !Platform.isTV) return cb && cb(null);   // the preview has no service
     var xhr = new XMLHttpRequest();
     // The service answers /api/local/… only to the token this page sent it with its app-control messages.
-    var key = path.indexOf('/api/local/') === 0 && Platform.serviceKey ? '?k=' + encodeURIComponent(Platform.serviceKey()) : '';
+    var key = path.indexOf('/api/local/') === 0 && Platform.serviceKey
+      ? (path.indexOf('?') === -1 ? '?' : '&') + 'k=' + encodeURIComponent(Platform.serviceKey()) : '';
     xhr.open(method, SERVICE + path + key);
-    xhr.timeout = 8000;
+    xhr.timeout = timeoutMs || 8000;
     if (body !== undefined) xhr.setRequestHeader('Content-Type', typeof body === 'string' ? 'text/plain' : 'application/json');
     xhr.onload = function () { cb && cb(xhr.status === 200 ? xhr.responseText : null); };
     xhr.onerror = xhr.ontimeout = function () { cb && cb(null); };
@@ -203,14 +211,16 @@
     return false;
   }
 
-  /** A new one, or another version of the one with this id; false when it cannot be kept. */
+  var THEMES_FULL = 'hết chỗ lưu cài đặt';
+
+  /** A new one, or another version of the one with this id: '' when it is kept, else why not. */
   function putTheme(raw) {
     var theme = CustomTheme.clean(raw), list = CustomTheme.all().slice(), i;
-    if (!theme || !theme.id) return false;
+    if (!theme || !theme.id) return 'chủ đề không hợp lệ';
     for (i = 0; i < list.length && list[i].id !== theme.id; i++) { /* where it is */ }
-    if (i >= CustomTheme.MAX) return false;
+    if (i >= CustomTheme.MAX) return 'đã đủ ' + CustomTheme.MAX + ' chủ đề riêng';
     list[i] = theme;
-    return keepThemes(list);
+    return keepThemes(list) ? '' : THEMES_FULL;
   }
 
   function dropTheme(id) {
@@ -330,12 +340,37 @@
 
   function save() { p.updated = Date.now(); store.set(KEY, p); }
 
+  /**
+   * How it went, for /status: numbers and kinds only, as that page is open to everybody on the Wi-Fi. The screen says
+   * no more than that something was not stored. why: {photos, theme}.
+   */
+  function report(what, lost, why) {
+    var stored = [], not = [];
+    if (what.restored) stored.push('cấu hình');
+    if (what.city) stored.push('thành phố');
+    if (what.birthdays) stored.push('sinh nhật');
+    if (what.photos) stored.push(what.photos + ' ảnh');
+    if (what.cleared) stored.push('xóa ảnh gia đình');
+    if (what.theme) stored.push('chủ đề');
+    if (what.themeGone) stored.push('xóa chủ đề');
+    if (lost) not.push({ what: lost + ' ảnh', why: why.photos });
+    if (what.themeLost) not.push({ what: 'chủ đề', why: why.theme });
+    if (what.themesLeftOut) not.push({ what: 'chủ đề riêng trong file sao lưu', why: THEMES_FULL });
+    return { stored: stored.join(', '), lost: not };
+  }
+
   var syncing = false;                 // one batch at a time: storing photos takes a while, the poll comes every 20 s
   // What is stored already of what the service still holds: from which start of the service (run), everything up to
   // number upto, and later ones in done.
   var taken = { run: null, upto: 0, done: {} };
-  var stuck = { run: null, seq: 0, tries: 0 };   // the photo the TV would not store, and how often it was tried
-  var PHOTO_TRIES = 5;                 // with a poll every 20 s: a good minute
+  // The photo the TV would not store, how often it was tried, and when that was last counted.
+  var stuck = { run: null, seq: 0, tries: 0, at: 0 };
+  // At least a minute, with a poll every 20 s. While a phone goes on sending there are more tries: those that follow
+  // the last one sooner than PHOTO_TRY_MS do not count.
+  var PHOTO_TRIES = 5, PHOTO_TRY_MS = 15000;
+
+  function isStuck(run, seq) { return stuck.run === run && stuck.seq === seq; }
+  function tryCounts() { return Math.abs(Date.now() - stuck.at) >= PHOTO_TRY_MS; }   // (abs: a clock that was set back)
   var restored = null;                 // {run, seq} of a backup taken from the inbox: the page loads again for it
 
   /**
@@ -345,10 +380,11 @@
    * themeLost: one could not be kept.
    * After a backup (restored) the page is loaded again once the service has dropped it; before that it would be
    * restored a second time.
-   * A photo the TV cannot store stays with the service and is given up after PHOTO_TRIES polls (lost).
+   * A photo the TV cannot store stays with the service and is given up after PHOTO_TRIES tries (lost).
+   * Returns false when it did nothing, because an earlier call is still storing.
    */
   function sync(cb) {
-    if (syncing) return;
+    if (syncing) return false;
     syncing = true;
     request('GET', '/api/local/inbox', undefined, function (answer) {
       var box = null;
@@ -364,10 +400,13 @@
         restored = null;
         setTimeout(function () { root.location.reload(); }, RELOAD_MS);
       }
-      /** "Stored up to here"; run, because the numbers mean nothing to a service that was started again since. */
-      function ack(upto, more) {
+      /**
+       * "Stored up to here"; run, because the numbers mean nothing to a service that was started again since. how: the
+       * report, when something was stored or lost just now.
+       */
+      function ack(upto, more, how) {
         if (typeof upto !== 'number') return;   // an answer without numbers: nothing to acknowledge
-        request('POST', '/api/local/ack', { upto: upto, run: box.run }, function (ok) {
+        request('POST', '/api/local/ack', { upto: upto, run: box.run, report: how }, function (ok) {
           if (ok === null) return;
           if (restored && (box.run !== restored.run || upto >= restored.seq)) reload();
           else if (more) sync(cb);
@@ -385,7 +424,7 @@
         return;
       }
       var got = [], what = { city: false, birthdays: false, photos: 0, cleared: false }, i = 0;
-      var held = [], givingUp = false, lost = 0;
+      var held = [], givingUp = false, lost = 0, why = { photos: '', theme: '' };
 
       function finish() {
         var upto = box.upto, done = {};
@@ -395,9 +434,10 @@
           all.forEach(function (it) {
             if (it && typeof it.seq === 'number' && it.seq > upto && waiting.indexOf(it.seq) === -1) done[it.seq] = true;
           });
-          stuck = { run: box.run, seq: held[0].seq, tries: stuck.run === box.run && stuck.seq === held[0].seq ? stuck.tries + 1 : 1 };
+          if (!isStuck(box.run, held[0].seq)) stuck = { run: box.run, seq: held[0].seq, tries: 1, at: Date.now() };
+          else if (tryCounts()) { stuck.tries++; stuck.at = Date.now(); }
         } else {
-          stuck = { run: null, seq: 0, tries: 0 };
+          stuck = { run: null, seq: 0, tries: 0, at: 0 };
         }
         if (typeof upto === 'number') taken = { run: box.run, upto: upto, done: done };
         syncing = false;
@@ -411,7 +451,7 @@
         publish();
         if (lost) what.lost = lost;
         // The screens hear of it first, in the order things arrived; a listener that throws does not cost the ack.
-        try { if (cb) cb(got, what); } finally { ack(upto, !held.length && box.more); }
+        try { if (cb) cb(got, what); } finally { ack(upto, !held.length && box.more, report(what, lost, why)); }
       }
 
       (function next() {
@@ -447,13 +487,17 @@
           return next();
         }
         if (it.type === 'theme') {
-          if (putTheme(it.data)) {
+          var refused = putTheme(it.data);
+          if (!refused) {
             what.theme = it.data.id;
             var worn = store.get('settings', {}) || {};
             worn.theme = what.theme;
             store.set('settings', worn);
             got.push(T('chủ đề'));
-          } else what.themeLost = true;
+          } else {
+            what.themeLost = true;
+            why.theme = refused;
+          }
           return next();
         }
         if (it.type === 'dropTheme') {
@@ -469,14 +513,15 @@
           var blob = dataUrlToBlob(it.data);
           if (!blob) return next();
           var id = 'p-' + Date.now() + '-' + i;
-          return putPhoto(id, blob, function (ok) {
-            if (ok) {
+          return putPhoto(id, blob, function (whyNot) {
+            if (!whyNot) {
               p.photos.push(id);
               what.photos++;
               got.push(T('ảnh gia đình'));
               return next();
             }
-            if (stuck.run === box.run && stuck.seq === it.seq && stuck.tries + 1 >= PHOTO_TRIES) givingUp = true;
+            why.photos = whyNot;
+            if (isStuck(box.run, it.seq) && stuck.tries + 1 >= PHOTO_TRIES && tryCounts()) givingUp = true;
             if (givingUp || typeof it.seq !== 'number') lost++; else held.push(it);
             next();
           });
@@ -491,7 +536,41 @@
         next();
       })();
     });
+    return true;
   }
 
-  root.Profile = { photoUrl: photoUrl, sync: sync, publish: publish, pin: pin };
+  // ---- what is on its way ------------------------------------------------------------------------
+
+  var LISTEN_MS = 40000;         // the service answers within 25 s, with or without news
+  var LISTEN_GAP_MS = 200, LISTEN_RETRY_MS = 5000;
+  var listening = 0;             // which call of listen() is the current one
+
+  /**
+   * cb(news) whenever something changes in what phones are sending: {receiving: how many requests are still coming in,
+   * waiting: how many items the service holds for sync(), last: the number of the newest one}. cb(null): not known, as
+   * the service does not answer or nobody sees this page. Goes on for good; another call starts afresh, which gives
+   * the state of things at once.
+   */
+  function listen(cb) {
+    if (!root.Platform || !Platform.isTV) return;
+    var mine = ++listening, seen = '';
+    (function ask() {
+      if (mine !== listening) return;
+      if (root.document && document.hidden) return heard(null);
+      request('GET', '/api/local/arrivals?seen=' + seen, undefined, function (answer) {
+        if (mine !== listening) return;   // the page asked anew meanwhile
+        var news = null;
+        try { news = JSON.parse(answer || 'null'); } catch (e) { /* no news */ }
+        heard(news && typeof news.n === 'number' ? news : null);
+      }, LISTEN_MS);
+      function heard(news) {
+        var same = news && news.n === seen;   // nothing happened for as long as the service waits
+        seen = news ? news.n : '';
+        setTimeout(ask, news ? LISTEN_GAP_MS : LISTEN_RETRY_MS);
+        if (!same) cb(news);
+      }
+    })();
+  }
+
+  root.Profile = { photoUrl: photoUrl, sync: sync, listen: listen, publish: publish, pin: pin };
 })(this);

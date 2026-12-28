@@ -209,20 +209,20 @@ body.hmSheet .page.on, body.hmSheet #tabs { visibility: hidden; transition: none
 
 /* ---- toast ----------------------------------------------------------------------------------- */
 
-/* Over the tab bar, clear of the clock and the weather (x 490–1430). The ivory edge is a border, not padding: a
-   third line would show its top in a padding. */
+/* Over the tab bar (y 56–124), whose frame must not show around it, and clear of the clock and the weather (x 490–1430).
+   No border in the colour of the background: the box is as wide as its text, seldom a whole number of pixels, and the TV
+   then draws a thin upright line where the two meet. */
 #toast {
   position: absolute;
   left: 50%;
-  top: 44px;
+  top: 52px;
   z-index: 30;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   min-width: 560px;
   max-width: 940px;
-  border: solid var(--iv);
-  border-width: 20px 40px;
+  padding: 20px 40px;
   border-radius: 40px;
   background: var(--iv);
   color: var(--ink);
@@ -239,7 +239,44 @@ body.hmSheet .page.on, body.hmSheet #tabs { visibility: hidden; transition: none
   will-change: opacity;
 }
 
+/* Over the padding at the bottom, where a line that is one too many would show its top. */
+#toast:after { content: ''; position: absolute; left: 40px; right: 40px; bottom: 0; height: 20px; background: var(--iv); }
+
 #toast.shown { opacity: 1; }
+
+/* Something is under way (Core.busy): one line behind a turning ring. It stays for as long as that takes, so it must not
+   cover anything: on Trang chủ it is below the tabs, and only as wide as its text (the air quality's card begins at
+   x 1150 when it is widest). */
+#toast.busy { top: 140px; min-width: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+#toast.busy:after { content: none; }
+#toast.busy:before, .spGot.busy:before {
+  content: '';
+  display: inline-block;
+  box-sizing: border-box;   /* the * above does not reach a :before */
+  flex: none;
+  width: 28px; height: 28px;
+  margin-right: 18px;
+  border: 4px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 14px;
+}
+#toast.busy.shown:before, .spGot.busy:before { animation: turn 900ms linear infinite; }   /* faded out: it stands still */
+@keyframes turn { to { transform: rotate(360deg); } }
+
+/* The other screens have a heading or their keys up there: the ring alone, in the margin that all of them leave free
+   (x 1824–1920). */
+#track[data-page="cal"] ~ #toast.busy, #track[data-page="wx"] ~ #toast.busy, body.drOpen #toast.busy,
+#gallery:not(.hidden) ~ #toast.busy {
+  left: auto; right: 20px; top: 52px;
+  width: 56px; height: 56px;
+  padding: 14px;
+  border-radius: 28px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  font-size: 0;
+  transform: none;
+}
+#track[data-page="cal"] ~ #toast.busy:before, #track[data-page="wx"] ~ #toast.busy:before, body.drOpen #toast.busy:before,
+#gallery:not(.hidden) ~ #toast.busy:before { margin-right: 0; }
 
 /* Under the settings sheet (it ends at y 974): one line, so wide enough for the longest message. */
 body.hmSheet #toast { top: 986px; max-width: 1200px; -webkit-line-clamp: 1; }

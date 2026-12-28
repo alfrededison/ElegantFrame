@@ -269,6 +269,8 @@ body.blackWall #settings { box-shadow: 0 0 0 2px rgba(var(--iv-rgb), 0.26); }
 }
 
 .spText p.spGot { margin-bottom: 0; font-size: 26px; line-height: 36px; }
+.spText p.spGot.busy { color: var(--iv); font-weight: 600; }   /* something is coming; its ring is the toast's (base.css) */
+.spText p.spGot.busy:before { vertical-align: -4px; }
 .spText p.spGot.got { color: var(--good); font-weight: 600; }   /* something has just arrived */
 .spText p.spGot.bad { color: var(--bad); font-weight: 600; }    /* the service that serves the page is silent */
 
