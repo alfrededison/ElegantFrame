@@ -509,7 +509,7 @@ test('home weather: the block and the air card from a forecast', (t) => {
   const wx = h.$('wxNow').innerHTML, card = h.$('aqiCard').innerHTML;
   assert.ok(/^<svg[^>]* width="76" height="76"/.test(wx), 'Weather.art at its size');
   assert.ok(wx.indexOf('<span class="hmWxTemp">19°</span>') !== -1);
-  assert.ok(wx.indexOf('<span class="hmWxText"><span>Nhiều mây</span><span>Hà Nội</span></span>') !== -1);
+  assert.ok(wx.indexOf('<span class="hmWxText"><span>Hà Nội</span><span>Nhiều mây</span></span>') !== -1);
   assert.ok(/^<svg class="face"[^>]* width="64" height="64"/.test(card), 'Core.face at its size');
   assert.ok(card.indexOf('#FF9A3C') !== -1, 'the face of band 2');
   assert.ok(card.indexOf('<div class="hmAqiHead"><span class="hmBand2">142</span> Kém</div>') !== -1);

@@ -224,8 +224,8 @@
     if (cur) {
       var text = Weather.describe(cur.code)[0];
       var html = Weather.art(cur.code, cur.isDay, 76) + '<span class="hmWxTemp">' + Core.esc(cur.temp) + '°</span>' +
-        '<span class="hmWxText"><span>' + Core.esc(text === '—' ? '' : text) + '</span><span>' +
-        Core.esc(shortCity(currentLocation().name)) + '</span></span>';
+        '<span class="hmWxText"><span>' + Core.esc(shortCity(currentLocation().name)) + '</span><span>' +
+        Core.esc(text === '—' ? '' : text) + '</span></span>';
       if (html !== wxHtml) { wxHtml = html; box.innerHTML = html; }
     }
     if (band) {
