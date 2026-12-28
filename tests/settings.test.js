@@ -74,7 +74,7 @@ function boot(t, o) {
   const data = {};
   if (o.stored) data.settings = JSON.stringify(o.stored);
   if (o.update) data.update = JSON.stringify(o.update);
-  const calls = { events: [], option: [], json: [], gallery: [], close: 0, next: [], reload: 0, publish: 0, sync: 0, tvSettings: 0, toast: [],
+  const calls = { events: [], option: [], json: [], gallery: [], close: 0, next: [], reload: 0, publish: 0, sync: 0, listen: 0, tvSettings: 0, toast: [],
     hello: 0, launcher: [], load: 0 };
   // service: what Profile.publish tells its callback (true = the service took page and PIN, false = no answer);
   // undefined = no callback at all, as in the preview. A function is called with the callback, to answer later.
@@ -108,7 +108,8 @@ function boot(t, o) {
       else if (cb && state.service !== undefined) cb(state.service);
     },
     // As profile.js: nothing waiting, no callback.
-    sync: (cb) => { calls.sync++; if (state.inbox) { const got = state.inbox; state.inbox = null; got(cb); } }
+    sync: (cb) => { calls.sync++; if (state.syncing) return false; if (state.inbox) { const got = state.inbox; state.inbox = null; got(cb); } return true; },
+    listen: (cb) => { calls.listen++; state.news = cb; }
   };
   global.Wall = { openGallery: (cb) => calls.gallery.push(cb) };
   // The modes are the launcher's and home.js starts them: the sheet must call none of these itself.
@@ -1075,7 +1076,7 @@ test('settings: photos the TV could not store are named on the screen, also when
   const s = boot(t);
   s.state.inbox = (cb) => cb([], { city: false, birthdays: false, photos: 0, cleared: false, lost: 2 });
   s.Settings.syncProfile();
-  assert.deepEqual(s.calls.toast, ['TV không lưu được 2 ảnh, có thể đã hết chỗ. Hãy gửi lại sau.']);
+  assert.deepEqual(s.calls.toast, ['TV không lưu được 2 ảnh']);
 });
 
 test('settings: a profile from the phone is announced as "profile", with a toast that names what came', (t) => {
@@ -1110,6 +1111,228 @@ test('settings: a profile that arrives while the sheet is open redraws it', (t) 
   arrives(s, { city: true }, () => { global.CONFIG.locations = [phone].concat(PLACES); });
   s.Settings.syncProfile();
   assert.equal(s.row('Vị trí').value, 'Huế');
+});
+
+// ---- something is on its way from the phone --------------------------------------------------------------
+
+const ARRIVING = 'Đang nhận và xử lý dữ liệu…';
+/** What the ring says where the toasts are, or '' when it is not there. */
+const ring = (s) => (s.$('toast').classList.contains('shown') && s.$('toast').classList.contains('busy') ? s.$('toast').textContent : '');
+
+/** Booted, and listening: news(receiving, waiting, last) is what profile.js hears from the service. */
+function listening(t) {
+  const s = boot(t);
+  s.Settings.boot();
+  s.tick(4000);
+  s.tick(1);                                           // Core.idle
+  assert.equal(s.calls.listen, 1);
+  s.news = (receiving, waiting, last) => s.state.news({ n: 1, receiving, waiting, last });
+  return s;
+}
+
+test('settings: a phone that sends is on the screen at once, until all of it is stored', (t) => {
+  const s = listening(t);
+  const synced = s.calls.sync;
+  s.news(0, 0, 0);
+  assert.equal(ring(s), '');
+  s.news(1, 0, 0);
+  assert.equal(ring(s), ARRIVING);
+  // Photos come one by one: nothing is taken in before the phone has paused.
+  for (let i = 1; i <= 4; i++) {
+    s.news(0, i, i);
+    s.tick(1500);
+    s.news(1, i, i);
+    s.tick(1500);
+    assert.equal(ring(s), ARRIVING);
+  }
+  assert.equal(s.calls.sync, synced);
+  s.news(0, 5, 5);
+  arrives(s, { photos: 5 });
+  s.tick(2000);
+  assert.equal(s.calls.sync, synced + 1);
+  assert.equal(s.$('toast').textContent, 'Đã nhận: ảnh gia đình');
+  assert.equal(ring(s), '');
+  s.news(0, 0, 5);                                     // the ack
+  assert.equal(s.$('toast').classList.contains('shown'), true, 'the toast has its time');
+  s.tick(2400);
+  assert.equal(s.$('toast').classList.contains('shown'), false);
+  s.tick(10000);
+  assert.equal(s.calls.sync, synced + 1);
+});
+
+test('settings: what the TV could not store is left to the polls, and the ring stays while it waits', (t) => {
+  const s = listening(t);
+  const synced = s.calls.sync;
+  s.news(0, 1, 1);
+  s.tick(2000);
+  assert.equal(s.calls.sync, synced + 1);
+  s.news(1, 1, 1);                                     // the next photo is refused (503): no new item
+  s.news(0, 1, 1);
+  s.tick(10000);
+  assert.equal(s.calls.sync, synced + 1, 'no further try of its own');
+  assert.equal(ring(s), ARRIVING);
+  s.news(0, 2, 2);
+  s.tick(2000);
+  assert.equal(s.calls.sync, synced + 2);
+  // The service is gone: nothing is known to be on its way, and its next run counts from 1 again.
+  s.state.news(null);
+  assert.equal(ring(s), '');
+  s.news(0, 1, 2);
+  s.tick(2000);
+  assert.equal(s.calls.sync, synced + 3);
+});
+
+test('settings: an earlier batch is still being stored: the next one is taken in after it', (t) => {
+  const s = listening(t);
+  const synced = s.calls.sync;
+  s.state.syncing = true;
+  s.news(0, 1, 1);
+  s.tick(2000);
+  s.tick(2000);
+  assert.equal(s.calls.sync, synced + 2);
+  s.state.syncing = false;
+  arrives(s, { birthdays: true });
+  s.tick(2000);
+  assert.deepEqual(s.calls.toast, ['Đã nhận: sinh nhật']);
+  s.tick(10000);
+  assert.equal(s.calls.sync, synced + 3);
+});
+
+test('settings: nothing is taken in while nobody sees the page; coming back listens afresh', (t) => {
+  const s = listening(t);
+  const synced = s.calls.sync;
+  s.news(0, 1, 1);
+  global.document.hidden = true;
+  s.tick(10000);
+  assert.equal(s.calls.sync, synced);
+  global.document.hidden = false;
+  s.Core.emit('resume');
+  assert.equal(s.calls.listen, 2);
+});
+
+test('settings: on the setup panel the ring is on its line, not over it; it goes along when the panel closes', (t) => {
+  const s = listening(t);
+  const line = () => ['busy', 'got', 'bad'].filter((c) => s.$('spGot').classList.contains(c)).concat(s.$('spGot').textContent);
+  s.Settings.open();
+  s.goTo(SETUP);
+  s.press('ok');
+  s.news(1, 0, 0);
+  assert.deepEqual(line(), ['busy', ARRIVING]);
+  assert.equal(ring(s), '');
+  s.press('back');
+  assert.equal(ring(s), ARRIVING);
+  s.press('ok');
+  assert.deepEqual([ring(s)].concat(line()), ['', 'busy', ARRIVING]);
+  s.news(0, 1, 1);
+  arrives(s, { birthdays: true });
+  s.tick(2000);
+  assert.deepEqual(line(), ['got', 'Đã nhận: sinh nhật']);
+  s.news(0, 0, 1);
+  assert.deepEqual(line(), ['got', 'Đã nhận: sinh nhật']);
+  // The next one begins: what came is read first. Refused, or broken off, nothing came of it: the line is what it was.
+  s.news(1, 0, 1);
+  assert.deepEqual(line(), ['got', 'Đã nhận: sinh nhật']);
+  s.tick(2400);
+  assert.deepEqual(line(), ['busy', ARRIVING]);
+  s.news(0, 0, 1);
+  assert.deepEqual(line(), ['got', 'Đã nhận: sinh nhật']);
+  s.press('back');
+  s.press('ok');                                       // opened anew: nothing has come yet
+  s.news(1, 0, 1);
+  assert.deepEqual(line(), ['busy', ARRIVING]);
+  s.news(0, 0, 1);
+  assert.deepEqual(line(), ['Đặt được thành phố, sinh nhật và ảnh gia đình.']);
+  s.news(1, 0, 1);
+  s.Settings.reset();                                  // the app is shown again: the sheet and its panel are gone
+  assert.equal(ring(s), ARRIVING);
+});
+
+const LOST = (n) => 'TV không lưu được ' + n + ' ảnh';
+
+test('settings: photos given up a few at a time: the panel gives time to read it, and counts all of them', (t) => {
+  const s = listening(t);
+  const line = () => ['busy', 'got', 'bad'].filter((c) => s.$('spGot').classList.contains(c)).concat(s.$('spGot').textContent);
+  s.Settings.open();
+  s.goTo(SETUP);
+  s.press('ok');
+  s.news(0, 12, 12);
+  const giveUp = (lost, left) => {
+    s.state.inbox = (cb) => cb([], { city: false, birthdays: false, photos: 0, cleared: false, lost });
+    s.Settings.syncProfile();
+    s.news(0, left, 12);                               // the ack: the service tells it a moment later
+  };
+  giveUp(5, 7);
+  assert.deepEqual(line(), ['bad', LOST(5)]);
+  s.tick(7900);
+  assert.deepEqual(line(), ['bad', LOST(5)]);
+  s.tick(100);
+  assert.deepEqual(line(), ['busy', ARRIVING], 'the others are still waited for');
+  giveUp(5, 2);
+  assert.deepEqual(line(), ['bad', LOST(10)]);
+  s.tick(8000);
+  giveUp(2, 0);
+  s.tick(60000);
+  assert.deepEqual(line(), ['bad', LOST(12)], 'and it stays, as nothing else comes');
+  // Sent again later: a count of its own.
+  s.news(0, 1, 13);
+  giveUp(1, 0);
+  assert.deepEqual(line(), ['bad', LOST(1)]);
+});
+
+test('settings: something that did arrive does not hide that photos before it were lost', (t) => {
+  const s = listening(t);
+  s.news(0, 6, 6);
+  arrives(s, { photos: 0, lost: 5 });
+  s.Settings.syncProfile();
+  s.news(0, 1, 6);
+  arrives(s, { birthdays: true });
+  s.Settings.syncProfile();
+  assert.deepEqual(s.calls.toast, [LOST(5), LOST(5)]);
+  s.news(0, 0, 6);
+  s.news(0, 1, 7);
+  arrives(s, { birthdays: true });
+  s.Settings.syncProfile();
+  assert.equal(s.calls.toast.pop(), 'Đã nhận: sinh nhật');
+});
+
+test('settings: a theme that found no room is said along with the photos lost before it, or at the same time', (t) => {
+  const BOTH = 'TV không lưu được 5 ảnh và chủ đề vừa gửi';
+  for (const batches of [[{ photos: 0, lost: 5 }, { themeLost: true }], [{ photos: 0, lost: 5, themeLost: true }]]) {
+    const s = listening(t);
+    s.news(0, 6, 6);
+    batches.forEach((what) => { arrives(s, what); s.Settings.syncProfile(); });
+    assert.equal(s.calls.toast.pop(), BOTH);
+  }
+});
+
+test('settings: photos lost earlier do not hide that a backup is in and the page is loaded again', (t) => {
+  const s = listening(t);
+  const line = () => ['busy', 'got', 'bad'].filter((c) => s.$('spGot').classList.contains(c)).concat(s.$('spGot').textContent);
+  s.Settings.open();
+  s.goTo(SETUP);
+  s.press('ok');
+  s.news(0, 6, 6);
+  const comes = (what) => { arrives(s, what); s.Settings.syncProfile(); return line(); };
+  assert.deepEqual(comes({ photos: 0, lost: 5 }), ['bad', LOST(5)]);
+  assert.deepEqual(comes({ restored: true }), ['got', 'Đã khôi phục cấu hình. Đang tải lại…']);
+  assert.deepEqual(comes({ restored: true, themesLeftOut: true }),
+    ['bad', 'Đã khôi phục cấu hình, trừ chủ đề riêng. Đang tải lại…']);
+  assert.deepEqual(comes({ restored: true, lost: 1 }), ['bad', LOST(6)], 'one more is lost: that has not been told');
+});
+
+test('settings: a service that falls silent is said on the line once what came has been read', (t) => {
+  const s = panel(t, { service: true });
+  arrives(s, { birthdays: true });
+  s.tick(20000);
+  assert.equal(s.$('spGot').textContent, 'Đã nhận: sinh nhật');
+  s.state.service = false;
+  s.tick(20000);
+  s.tick(3000);
+  assert.match(s.$('spGot').textContent, SILENT);
+  s.state.service = true;
+  s.tick(17000);
+  assert.equal(s.$('spGot').textContent, 'Đã nhận: sinh nhật');   // it answers again: the line is what it was
+  assert.equal(s.$('spGot').classList.contains('got'), true);
 });
 
 // ---- the setup panel -----------------------------------------------------------------------------------
@@ -1492,7 +1715,7 @@ function loadProfile(o) {
   // The service as watch.js is: /api/local/… only with the page's token, an inbox that numbers its items and keeps
   // them until the page says "stored" (ack). net.loseAck: the ack gets no answer and nothing is dropped.
   const net = { inbox: { items: o.items || [] }, down: !!o.down, page: o.page === undefined ? '<html>setup</html>' : o.page,
-    seq: 0, run: 1700000000000, ready: true, acks: [], loseAck: false, refused: 0 };
+    seq: 0, run: 1700000000000, ready: true, acks: [], reports: [], loseAck: false, refused: 0, open: [] };
   const sent = [];
   function XMLHttpRequest() {}
   XMLHttpRequest.prototype = {
@@ -1507,6 +1730,11 @@ function loadProfile(o) {
       if (!local && /\/api\/local\//.test(url) && key !== 'tok-1') { net.refused++; this.status = 403; this.responseText = '{}'; if (this.onload) this.onload(); return; }
       this.status = 200;
       this.responseText = '{"ok":true}';
+      if (/arrivals\?/.test(url)) {                      // net.arrivals: the answer, null: none, undefined: not yet
+        const answer = (a) => { if (!a) return this.onerror(); this.responseText = JSON.stringify(a); this.onload(); };
+        const now = net.arrivals();
+        return now === undefined ? net.open.push(answer) : answer(now);
+      }
       if (/inbox$/.test(url)) {
         const box = net.inbox;
         if (box && Array.isArray(box.items)) {
@@ -1518,8 +1746,9 @@ function loadProfile(o) {
       else if (local) this.responseText = (net.files || {})[url] || '';
       else if (/local\/ack$/.test(url)) {
         if (net.loseAck) { if (this.onerror) this.onerror(); return; }
-        const { upto, run } = JSON.parse(body);
+        const { upto, run, report } = JSON.parse(body);
         net.acks.push(upto);
+        if (report) net.reports.push(report);
         const lost = net.loseAnswer;                     // the ack arrives, its answer does not
         assert.equal(run, net.run, 'the ack names the start of the service it is for');
         if (net.inbox && Array.isArray(net.inbox.items)) net.inbox.items = net.inbox.items.filter((it) => !(it && it.seq <= upto));
@@ -1532,7 +1761,7 @@ function loadProfile(o) {
     }
   };
   // The photo database. disk.mode: 'ok', 'abort' (a full disk: only 'abort' is fired, at commit), 'error', or 'closed'
-  // (it does not open). Its events come after the caller has set its handlers: jobs, run by sync() below.
+  // (it does not open). disk.error: what the browser says of it. Its events come after the caller has set its handlers: jobs, run by sync() below.
   const disk = { mode: 'ok', photos: {}, opened: 0, tries: 0 }, jobs = [];
   const indexedDB = { open() {
     const req = {};
@@ -1545,8 +1774,9 @@ function loadProfile(o) {
           put(blob, id) {
             disk.tries++;
             jobs.push(() => {
-              if (disk.mode === 'abort') return tx.onabort && tx.onabort();
-              if (disk.mode === 'error') { if (tx.onerror) tx.onerror(); return tx.onabort && tx.onabort(); }
+              const abort = () => { tx.error = disk.error || null; if (tx.onabort) tx.onabort({ target: tx }); };
+              if (disk.mode === 'abort') return abort();
+              if (disk.mode === 'error') { if (tx.onerror) tx.onerror({ target: { error: disk.error } }); return abort(); }   // the request's own, first
               disk.photos[id] = kept[id] = blob;
               tx.oncomplete();
             });
@@ -1559,7 +1789,7 @@ function loadProfile(o) {
     });
     return req;
   } };
-  const timers = [];
+  const timers = [], clock = { ahead: 0 };
   const sandbox = {
     location: { reload() { net.reloads = (net.reloads || 0) + 1; } }, setTimeout: (fn) => { timers.push(fn); },
     indexedDB, Blob, URL: { revokeObjectURL() {} },
@@ -1569,14 +1799,16 @@ function loadProfile(o) {
       get: (key, fallback) => (key in data ? JSON.parse(data[key]) : fallback),
       set: (key, value) => { if (net.full && key === net.full) return false; data[key] = JSON.stringify(value); return true; }
     } },
-    CustomTheme, I18n: { lang: 'vi' }, T: (text) => text, XMLHttpRequest, Date, JSON, Math, String, Array,
+    CustomTheme, I18n: { lang: 'vi' }, T: (text) => text, XMLHttpRequest, Date: { now: () => Date.now() + clock.ahead }, JSON, Math, String, Array,
     atob: (text) => { if (/[^A-Za-z0-9+/=]/.test(text)) throw new Error('InvalidCharacterError'); return Buffer.from(text, 'base64').toString('binary'); }
   };
   const Core = sandbox.Core = { settings: Object.assign({}, sandbox.CONFIG.defaults, o.settings),
     save: () => { data.settings = JSON.stringify(Core.settings); } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'js', 'profile.js'), 'utf8'), sandbox);
   const plain = (v) => JSON.parse(JSON.stringify(v));
-  return { Profile: sandbox.Profile, CONFIG: sandbox.CONFIG, Core, CustomTheme, data, sent, net, plain, disk,
+  return { Profile: sandbox.Profile, CONFIG: sandbox.CONFIG, Core, CustomTheme, data, sent, net, plain, disk, sandbox,
+    wait: (ms) => { clock.ahead += ms; },
+    asked: () => sent.filter((s) => /arrivals/.test(s)).map((s) => s.replace(/^.*arrivals|&k=tok-1$/g, '')),
     profile: () => JSON.parse(data.profile),
     /** One sync; what the callback was given, or null when it was not called. */
     sync() {
@@ -1587,6 +1819,45 @@ function loadProfile(o) {
       return result;
     } };
 }
+
+test('profile: listen keeps one question open at the service, and passes on what changes', () => {
+  const p = loadProfile({}), heard = [], later = [];
+  const answers = [{ n: 7, receiving: 0, waiting: 0, last: 3 }, { n: 7, receiving: 0, waiting: 0, last: 3 }, { n: 8, receiving: 1, waiting: 0, last: 3 }, null, { n: 0 }];
+  p.net.arrivals = () => (answers.length ? answers.shift() : undefined);      // undefined: still waiting
+  p.sandbox.setTimeout = (fn, ms) => later.push([fn, ms]);
+  const step = () => { const [fn, ms] = later.shift(); fn(); return ms; };
+  p.Profile.listen((news) => heard.push(p.plain(news)));
+  assert.deepEqual(p.asked(), ['?seen=']);
+  assert.equal(step(), 200);                           // nothing new for as long as the service waits: nobody is told
+  assert.equal(step(), 200);
+  assert.deepEqual(heard.map((x) => x && x.n), [7, 8]);
+  step();                                              // no answer: asked again, less often, and from the start
+  assert.equal(heard.pop(), null);
+  assert.equal(step(), 5000);
+  assert.deepEqual(p.asked(), ['?seen=', '?seen=7', '?seen=7', '?seen=8', '?seen=']);
+  step();
+  assert.equal(p.asked().length, 6, 'a question that has no answer yet: not asked a second time');
+  assert.equal(later.length, 0);
+
+  // Called again (the page is back on screen): the answer to the old question is nobody's.
+  const old = p.net.open.pop(), again = [];
+  answers.push({ n: 9, receiving: 0, waiting: 2, last: 5 });
+  p.Profile.listen((news) => again.push(p.plain(news)));
+  old({ n: 10, receiving: 0, waiting: 0, last: 5 });
+  assert.deepEqual([heard.length, again.map((x) => x.waiting), later.length], [3, [2], 1]);
+
+  // Out of sight: nothing is asked, and nothing is known.
+  p.sandbox.document = { hidden: true };
+  const count = p.asked().length;
+  step();
+  assert.equal(again.pop(), null);
+  assert.equal(p.asked().length, count);
+  assert.equal(later[0][1], 5000);
+
+  const preview = loadProfile({ tv: false });
+  preview.Profile.listen(() => assert.fail('the preview has no service'));
+  assert.deepEqual(preview.sent, []);
+});
 
 // Two lists of birthdays a phone may send.
 const BA = [{ name: 'Bà', day: 10, month: 11, lunar: false }], ME = [{ name: 'Mẹ', day: 4, month: 1, lunar: true }];
@@ -1828,13 +2099,71 @@ test('profile: photos stored before the one that failed are kept once and acknow
 test('profile: a TV that never has room gives the photos up after five tries, says how many, and the inbox moves on', () => {
   const p = loadProfile({ items: [{ type: 'photo', data: PIC }, { type: 'photo', data: PIC }] });
   p.disk.mode = 'abort';
-  for (let i = 1; i <= 4; i++) assert.equal(p.sync(), null, 'try ' + i);
+  for (let i = 1; i <= 4; i++) { assert.equal(p.sync(), null, 'try ' + i); p.wait(20000); }
   assert.equal(p.net.inbox.items.length, 2);
   const last = p.sync();
   assert.deepEqual(last, { got: [], what: Object.assign(SAVED(0), { lost: 2 }) });
   assert.equal(p.net.inbox.items.length, 0);
   p.net.inbox = { items: [{ type: 'profile', data: { birthdays: BA } }] };
   assert.equal(p.sync().what.birthdays, true);
+});
+
+test('profile: the service hears what was stored and what was not, and why: numbers and kinds, no names', () => {
+  const why = (mode, error) => {
+    const p = loadProfile({ items: [{ type: 'photo', data: PIC }, { type: 'profile', data: { birthdays: BA, location: PLACES[1] } }, { type: 'photo', data: PIC }] });
+    Object.assign(p.disk, { mode, error });
+    for (let i = 0; i < 5; i++) { p.sync(); p.wait(20000); }
+    assert.deepEqual(p.net.reports[0], { stored: 'thành phố, sinh nhật', lost: [] }, 'the photos are still waited for');
+    assert.equal(p.net.reports.length, 2);
+    assert.equal(p.net.reports[1].stored, '');
+    assert.deepEqual(p.net.reports[1].lost.map((l) => l.what), ['2 ảnh']);
+    return p.net.reports[1].lost[0].why;
+  };
+  assert.equal(why('abort', { name: 'QuotaExceededError' }), 'TV hết chỗ (QuotaExceededError)');
+  assert.equal(why('error', { name: 'UnknownError' }), 'UnknownError');
+  assert.equal(why('abort'), 'TV không nói lý do');
+  assert.equal(why('closed'), 'không mở được kho ảnh');
+
+  const ok = loadProfile({ items: [{ type: 'photo', data: PIC }, { type: 'clearPhotos' }, { type: 'photo', data: PIC }, { type: 'theme', data: OWN[0] }] });
+  ok.sync();
+  assert.deepEqual(ok.net.reports, [{ stored: '2 ảnh, xóa ảnh gia đình, chủ đề', lost: [] }]);
+
+  // Themes: too many, no room, not one; and one that is kept after it does not take the reason away.
+  const theme = (o, items, full) => { const p = loadProfile(Object.assign({ items: items.map((data) => ({ type: 'theme', data })) }, o)); p.net.full = full; p.sync(); return p.net.reports; };
+  const fifth = { id: 'own-e', name: 'Năm', base: 'aero' };
+  assert.deepEqual(theme({ themes: OWN }, [fifth, OWN[0]]), [{ stored: 'chủ đề', lost: [{ what: 'chủ đề', why: 'đã đủ 4 chủ đề riêng' }] }]);
+  assert.deepEqual(theme({}, [OWN[1]], 'themes')[0].lost, [{ what: 'chủ đề', why: 'hết chỗ lưu cài đặt' }]);
+  assert.deepEqual(theme({}, [{}])[0].lost, [{ what: 'chủ đề', why: 'chủ đề không hợp lệ' }]);
+  const backup = loadProfile({ items: [{ type: 'restore', data: { settings: {}, themes: OWN.slice(1, 2) } }] });
+  backup.CONFIG.defaults.theme = 'classic';
+  backup.net.full = 'themes';
+  backup.sync();
+  assert.deepEqual(backup.net.reports, [{ stored: 'cấu hình', lost: [{ what: 'chủ đề riêng trong file sao lưu', why: 'hết chỗ lưu cài đặt' }] }]);
+});
+
+test('profile: a phone that goes on sending does not use up the tries: a photo has its minute, however often it is tried', () => {
+  const p = loadProfile({ items: [{ type: 'photo', data: PIC }] });
+  p.disk.mode = 'abort';
+  // Something new every three seconds, and a try each time.
+  let passed = 0, result = p.sync();
+  while (!result && passed < 300000) { p.wait(3000); passed += 3000; result = p.sync(); }
+  assert.deepEqual(result, { got: [], what: Object.assign(SAVED(0), { lost: 1 }) });
+  assert.ok(passed >= 60000 && passed <= 90000, 'given up after ' + passed / 1000 + ' s');
+
+  // Room again within that minute: the photo is there, however many tries went before.
+  const q = loadProfile({ items: [{ type: 'photo', data: PIC }] });
+  q.disk.mode = 'abort';
+  for (let i = 0; i < 10; i++) { assert.equal(q.sync(), null); q.wait(3000); }
+  q.disk.mode = 'ok';
+  assert.deepEqual(q.sync().what, SAVED(1));
+
+  // A clock that is set back does not keep it for ever.
+  const back = loadProfile({ items: [{ type: 'photo', data: PIC }] });
+  back.disk.mode = 'abort';
+  back.sync();
+  back.wait(-86400000);
+  for (let i = 0; i < 3; i++) { assert.equal(back.sync(), null); back.wait(20000); }
+  assert.equal(back.sync().what.lost, 1);
 });
 
 test('profile: "delete the photos" after a photo that did not fit: that photo is no longer waited for', () => {
@@ -1920,7 +2249,7 @@ test('profile: the page is not loaded again before the service has dropped the b
   q.disk.mode = 'abort';
   assert.equal(q.sync().what.restored, true);
   assert.equal(q.net.reloads, undefined);
-  for (let i = 0; i < 4; i++) q.sync();
+  for (let i = 0; i < 4; i++) { q.wait(20000); q.sync(); }
   assert.equal(q.net.reloads, 1);
 });
 
@@ -2171,12 +2500,12 @@ test('settings: a theme from the phone is put on at once; without the one that w
 
   got([], { themeLost: true });
   assert.deepEqual(s.calls.toast, ['Đã nhận: chủ đề', 'Đã nhận: xóa chủ đề', 'Đã nhận: xóa chủ đề',
-    'TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.']);
+    'TV không lưu được chủ đề vừa gửi']);
   assert.equal(s.saved().theme, 'classic');
   got(['cấu hình'], { restored: true, themeLost: true });   // the backup is whole; the theme sent after it did not fit
-  assert.equal(s.calls.toast.pop(), 'TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.');
+  assert.equal(s.calls.toast.pop(), 'TV không lưu được chủ đề vừa gửi');
   got(['cấu hình'], { restored: true, themesLeftOut: true });
-  assert.equal(s.calls.toast.pop(), 'Đã khôi phục cấu hình, trừ chủ đề riêng: TV không đủ chỗ. Đang tải lại…');
+  assert.equal(s.calls.toast.pop(), 'Đã khôi phục cấu hình, trừ chủ đề riêng. Đang tải lại…');
 });
 
 test('profile: a theme from the phone is kept and worn; sent again it is changed, not doubled', () => {

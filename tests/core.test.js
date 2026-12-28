@@ -213,6 +213,35 @@ test('core: toast shows the text for 2.4 s; a second toast restarts the clock', 
   assert.doesNotThrow(() => Core.toast('x'));
 });
 
+test('core: busy stays until it is called off; a toast goes first and gives the place back', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const classes = new Set();
+  const el = { textContent: '', classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
+  global.document = { getElementById: (id) => (id === 'toast' ? el : null) };
+  t.after(() => { delete global.document; });
+  const { Core } = boot();
+  const now = () => [classes.has('shown'), classes.has('busy'), el.textContent];
+  Core.busy('Đang nhận…');
+  t.mock.timers.tick(60000);
+  assert.deepEqual(now(), [true, true, 'Đang nhận…']);
+  Core.toast('Đã nhận');
+  assert.deepEqual(now(), [true, false, 'Đã nhận']);
+  t.mock.timers.tick(2400);
+  assert.deepEqual(now(), [true, true, 'Đang nhận…'], 'still under way');
+  // Called off while a toast is up: the toast has its time, and nothing comes after it.
+  Core.toast('Xong');
+  Core.busy('');
+  assert.deepEqual(now(), [true, false, 'Xong']);
+  t.mock.timers.tick(2400);
+  assert.equal(classes.has('shown'), false);
+  Core.busy('Lần nữa');
+  Core.busy('');
+  assert.equal(classes.has('shown'), false);
+
+  global.document = { getElementById: () => null };
+  assert.doesNotThrow(() => { Core.busy('x'); Core.busy(''); });
+});
+
 test('core: idle runs the work once, with no argument, even where there is no requestIdleCallback', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { Core } = boot();

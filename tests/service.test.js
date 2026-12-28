@@ -474,6 +474,119 @@ test('the inbox is bounded in bytes as well, and is handed over a few megabytes 
   assert.equal((await send(5.9 * MB, 'Z')).code, 200);
 });
 
+test('arrivals: the home screen hears at once that a phone sends, that it is through, and that the inbox is empty again', async (t) => {
+  const run = await start(t);
+  await run.publish();
+  likeNode4(run);
+  const began = Date.now();
+  const listen = (seen) => run.call('GET', '/api/local/arrivals?seen=' + seen + '&k=' + TOKEN);
+  assert.equal((await run.call('GET', '/api/local/arrivals?seen=')).code, 403);
+  const calm = (await listen('')).json();                                      // the first question: how things are
+  assert.deepEqual([calm.receiving, calm.waiting, calm.last], [0, 0, 0]);
+
+  // Nothing new: the question stays open until a phone begins, long before its photo is there.
+  let heard = null;
+  const waiting = listen(calm.n).then((r) => (heard = r.json()));
+  await sleep(60);
+  assert.equal(heard, null);
+  const body = JSON.stringify(photo());
+  const upload = http.request({ host: '127.0.0.1', port: run.port, path: '/api/photo?pin=' + PIN, method: 'POST', agent: false,
+    headers: { 'Content-Type': 'application/json', 'Content-Length': body.length } });
+  const sent = new Promise((resolve) => upload.on('response', (res) => { res.resume(); resolve(res.statusCode); }));
+  upload.write(body.slice(0, 9));
+  await waiting;
+  assert.deepEqual([heard.receiving, heard.waiting, heard.last], [1, 0, 0]);
+  const next = listen(heard.n);
+  upload.end(body.slice(9));
+  assert.equal(await sent, 200);
+  const through = (await next).json();
+  assert.deepEqual([through.receiving, through.waiting, through.last], [0, 1, 1], 'one change: never "nothing on its way" in between');
+
+  const empty = listen(through.n);
+  await run.local('POST', 'ack', { upto: 1 });
+  assert.deepEqual([(await empty).json().waiting, (await listen('')).json().last], [0, 1]);
+  // At once: a phone that is through is not waited for as a silent one (10 s), nor is the news kept until the question
+  // is answered anyhow (25 s).
+  assert.ok(Date.now() - began < 5000, 'after ' + (Date.now() - began) + ' ms');
+
+  // A wrong PIN is nobody's sending; a second question ends the first one.
+  const first = listen((await listen('')).json().n);
+  assert.equal((await run.call('POST', '/api/profile?pin=000000', {})).code, 401);
+  await sleep(30);
+  const second = await listen('');
+  assert.deepEqual((await first).json(), second.json());
+});
+
+/**
+ * The TV's Node 4 gives a request only 'end' when it is complete, and only 'aborted' and 'close' when its phone is gone.
+ * Later ones give it 'close' and 'error' as well, which would hide that the service misses the one it should act on.
+ */
+function likeNode4(run) {
+  run.service._server.prependListener('request', (req) => {
+    const emit = req.emit;
+    req.emit = function (name) { return name === 'error' || (name === 'close' && req.complete) ? true : emit.apply(this, arguments); };
+  });
+}
+
+/** A profile of 100 bytes whose phone has sent the first one, and the home screen's question about it. */
+function halfway(run) {
+  const listen = async (seen) => (await run.call('GET', '/api/local/arrivals?seen=' + seen + '&k=' + TOKEN)).json();
+  const begin = () => {
+    const req = http.request({ host: '127.0.0.1', port: run.port, path: '/api/profile?pin=' + PIN, method: 'POST', agent: false,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': 100 } });
+    req.on('error', () => {});
+    req.write('{');
+    return req;
+  };
+  return { listen, begin };
+}
+
+test('arrivals: a phone that goes away halfway is off the screen at once, not after the ten seconds of a silent one', async (t) => {
+  const run = await start(t);
+  await run.publish();
+  likeNode4(run);
+  const { listen, begin } = halfway(run);
+  const before = (await listen('')).n, req = begin();
+  const on = await listen(before);
+  assert.equal(on.receiving, 1);
+  const left = Date.now();
+  req.destroy();
+  const off = await listen(on.n);
+  assert.deepEqual([off.receiving, off.waiting], [0, 0]);
+  assert.ok(Date.now() - left < 5000, 'told by the connection, after ' + (Date.now() - left) + ' ms');
+});
+
+test('arrivals: a slow phone is on its way for as long as it sends, however long that is', async (t) => {
+  const run = await start(t, { speed: 20 });                                   // silent for 500 ms; answered after 1250
+  await run.publish();
+  const { listen, begin } = halfway(run);
+  const before = (await listen('')).n, req = begin();
+  const on = await listen(before);
+  for (let i = 0; i < 9; i++) { await sleep(100); req.write(' '); }            // 900 ms, never silent for more than 100
+  assert.deepEqual(await listen(''), on, 'still coming in, and nothing else happened');
+  req.end('"birthdays":[]' + ' '.repeat(75) + '}');
+  assert.deepEqual([(await listen(on.n)).receiving, (await listen('')).waiting], [0, 1]);
+});
+
+test('arrivals: a phone that falls silent is not waited for, but is heard of again when the rest does come', async (t) => {
+  const run = await start(t, { speed: 100 });                                  // silent for 100 ms, answered after 250
+  await run.publish();
+  const { listen, begin } = halfway(run);
+  const before = (await listen('')).n, req = begin();
+  const on = await listen(before);
+  assert.equal(on.receiving, 1);
+  const off = await listen(on.n);
+  assert.deepEqual([off.receiving, off.waiting], [0, 0]);
+  const answered = new Promise((resolve) => req.on('response', (res) => { res.resume(); resolve(res.statusCode); }));
+  req.end('"birthdays":[]' + ' '.repeat(84) + '}');
+  assert.equal(await answered, 200);
+  const late = await listen(off.n);
+  assert.deepEqual([late.receiving, late.waiting, late.last], [0, 1, 1]);
+  assert.notEqual(late.n, off.n, 'news: with the same number the home screen would take it for "nothing happened"');
+  // Without news there is an answer all the same.
+  assert.equal((await listen(late.n)).n, late.n);
+});
+
 test('an ack for an earlier start of the service drops nothing', async (t) => {
   const run = await start(t);
   await run.publish();
@@ -549,4 +662,40 @@ test('/status names no app without the PIN: what the family watches is not for e
   assert.doesNotMatch(JSON.stringify(full), new RegExp(TOKEN + '|' + PIN));
   assert.equal((await run.call('GET', '/status?pin=000000')).code, 401);
   assert.equal((await run.call('GET', '/status?pin=')).code, 401);
+});
+
+test('/status says what became of what phones sent: the last that was stored, and what was not, with the reason', async (t) => {
+  const run = await start(t);
+  await run.publish();
+  const received = async () => (await run.call('GET', '/status')).json().received;    // no PIN needed: no names in it
+  const ack = (report) => run.local('POST', 'ack', { upto: 0, report });
+  assert.deepEqual(await received(), { last: null, lost: [] });
+
+  await ack({ stored: 'sinh nhật, 3 ảnh', lost: [] });
+  const first = await received();
+  assert.equal(first.last.stored, 'sinh nhật, 3 ảnh');
+  assert.ok(Math.abs(Date.parse(first.last.at) - Date.now()) < 5000, first.last.at);
+  assert.deepEqual(first.lost, []);
+
+  // Nothing stored: the last that was stays. Every loss is a line in the log too.
+  await ack({ stored: '', lost: [{ what: '5 ảnh', why: 'TV hết chỗ (QuotaExceededError)' }, { what: 'chủ đề', why: 'đã đủ 4 chủ đề riêng' }] });
+  const second = await received();
+  assert.deepEqual(second.last, first.last);
+  assert.deepEqual(second.lost.map((l) => [l.what, l.why]), [['5 ảnh', 'TV hết chỗ (QuotaExceededError)'], ['chủ đề', 'đã đủ 4 chủ đề riêng']]);
+  assert.ok(Math.abs(Date.parse(second.lost[0].at) - Date.now()) < 5000);
+  const log = (await run.call('GET', '/status')).json().log;
+  assert.match(log[log.length - 2], /^\d\d:\d\d:\d\d điện thoại gửi: TV không lưu được 5 ảnh \(TV hết chỗ \(QuotaExceededError\)\)$/);
+
+  // The ten newest are kept; an ack without a report, or with something else, changes nothing.
+  for (let i = 1; i <= 9; i++) await ack({ stored: '', lost: [{ what: i + ' ảnh', why: 'x' }] });
+  const many = await received();
+  assert.deepEqual([many.lost.length, many.lost[0].what, many.lost[9].what], [10, 'chủ đề', '9 ảnh']);
+  for (const odd of [undefined, null, 7, 'x', [], {}, { stored: 7, lost: 'x' }, { stored: {}, lost: [null, 7, {}, { what: 7 }] }]) {
+    assert.equal((await ack(odd)).code, 200, JSON.stringify(odd));
+  }
+  assert.deepEqual(await received(), many);
+  await ack({ stored: 'x'.repeat(5000), lost: [] });
+  assert.equal((await received()).last.stored.length, 120);
+  // Another device cannot write here.
+  assert.equal((await run.call('POST', '/api/local/ack', { upto: 0, report: { stored: 'y' } })).code, 403);
 });

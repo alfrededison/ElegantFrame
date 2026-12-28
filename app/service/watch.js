@@ -910,6 +910,7 @@ function loadOf(full) {
 //     POST state                {pin, state}
 //     GET  inbox                {items, upto, more, run, ready}; reading removes nothing. ready false: the service
 //                               started anew and needs page and state again
+//     GET  arrivals?seen=n      {n, receiving, waiting, last}: what phones are sending; answered when n changes (listenFor)
 //     GET  load                 how busy the TV is (loadOf)
 //     POST ack                  {upto, run}: everything up to that number is stored, and only now dropped
 //
@@ -1106,6 +1107,7 @@ function queue(item) {
   item.size = size;
   inbox.push(item);
   inboxBytes += size;
+  arrived();   // also for one whose phone was silent too long and had been given up (receive)
   return true;
 }
 
@@ -1122,7 +1124,87 @@ function inboxBatch() {
 }
 
 function inboxAck(upto) {
+  var before = inbox.length;
   while (inbox.length && inbox[0].seq <= upto) inboxBytes -= inbox.shift().size;
+  if (inbox.length !== before) arrived();
+}
+
+// What became of it, as the home screen says with its ack ({stored, lost: [{what, why}]}; report in app/js/profile.js):
+// the TV's screen has room for a few words only, the rest is read in /status. Kinds and numbers, no names.
+var LOST_KEPT = 10;
+var received = { last: null, lost: [] };
+
+function reported(r) {
+  function words(v) { return typeof v === 'string' ? v.slice(0, 120) : ''; }
+  if (!r || typeof r !== 'object') return;
+  var at = new Date().toString();
+  if (words(r.stored)) received.last = { at: at, stored: words(r.stored) };
+  (Array.isArray(r.lost) ? r.lost : []).slice(0, LOST_KEPT).forEach(function (l) {
+    if (!l || !words(l.what)) return;
+    received.lost.push({ at: at, what: words(l.what), why: words(l.why) });
+    if (received.lost.length > LOST_KEPT) received.lost.shift();
+    note('điện thoại gửi: TV không lưu được ' + words(l.what) + ' (' + words(l.why) + ')');
+  });
+}
+
+// ---- what is on its way: the home screen shows it while it lasts ------------------------------------------------
+//
+// The home screen looks into the inbox every 20 s only. So that it can say at once that something is coming, it also
+// leaves a question open here (GET arrivals), which is answered when something changes, or after LISTEN_MS.
+
+var LISTEN_MS = t(25000), STALL_MS = t(10000);
+var arrivals = 0;       // counts the changes: what the home screen has seen last
+var receiving = 0;      // bodies from phones that are still coming in
+var listener = null;    // {res, timer}: the open question, one at most
+var telling = null;
+
+function answerListener() {
+  clearTimeout(telling);
+  telling = null;
+  if (!listener) return;
+  var asked = listener;
+  listener = null;
+  clearTimeout(asked.timer);
+  try {
+    json(asked.res, 200, { n: arrivals, receiving: receiving, waiting: inbox.length, last: inboxSeq });
+  } catch (e) { /* closed */ }
+}
+
+/** Something changed. Told a moment later: a body that ends and the item made of it are one change. */
+function arrived() {
+  arrivals++;
+  if (!telling) telling = setTimeout(answerListener, 0);
+}
+
+function listenFor(res, seen) {
+  answerListener();   // an earlier question: its page has been loaded again since
+  listener = { res: res, timer: setTimeout(answerListener, LISTEN_MS) };
+  if (seen !== String(arrivals)) answerListener();
+}
+
+/**
+ * A phone has begun to send. It counts until the function this returns is called, or the phone is gone, or has sent
+ * nothing for STALL_MS (out of the Wi-Fi's reach: nothing else tells).
+ */
+function receive(req) {
+  var over = false, timer = setTimeout(done, STALL_MS);
+  function done() {
+    if (over) return;
+    over = true;
+    clearTimeout(timer);
+    receiving--;
+    arrived();
+  }
+  receiving++;
+  arrived();
+  req.on('data', function () {
+    if (over) return;
+    clearTimeout(timer);
+    timer = setTimeout(done, STALL_MS);
+  });
+  req.on('aborted', done);
+  req.on('close', done);
+  return done;
 }
 
 // The fields are explained in docs/ky-thuat.md. full === false (no PIN given): no app is named.
@@ -1134,7 +1216,7 @@ function statusOf(full) {
     returnHome: returnHome, art: artMode, artAgeS: artAt ? Math.round((Date.now() - artAt) / 1000) : null, artWhy: artWhy,
     watching: watched ? (full ? watched.ids : NEEDS_PIN) : null, watchingSeen: watched ? !!watched.seenRunning : null,
     dropped: dropped && !full ? { ids: NEEDS_PIN, at: dropped.at } : dropped, load: loadOf(full),
-    knownApps: known.length, tvUptimeS: tvUptimeS(), closeAfterMin: closeAfter / MINUTE, inbox: inbox.length,
+    knownApps: known.length, tvUptimeS: tvUptimeS(), closeAfterMin: closeAfter / MINUTE, inbox: inbox.length, received: received,
     setupReady: !!(page && pin), paired: !!token, full: full, log: full ? log : openLog
   };
 }
@@ -1167,6 +1249,7 @@ function handle(req, res) {
       box.ready = !!(page && pin);   // false: this service was started anew and has yet to be given page and PIN
       return json(res, 200, box);
     }
+    if (path === '/api/local/arrivals' && method === 'GET') return listenFor(res, query(url, 'seen'));
     if (path === '/api/local/load' && method === 'GET') return json(res, 200, loadOf(true));
     if (method !== 'POST') return json(res, 405, {});
     return readBody(req, res, function (body) {
@@ -1189,6 +1272,7 @@ function handle(req, res) {
       if (path === '/api/local/ack') {
         // run: which start of the service handed the items out. After another one the numbers name other items.
         if (typeof d.upto === 'number' && (d.run === undefined || d.run === started)) inboxAck(d.upto);
+        reported(d.report);
         return json(res, 200, { ok: true, pending: inbox.length });
       }
       json(res, 404, {});
@@ -1201,7 +1285,9 @@ function handle(req, res) {
     if (method === 'GET' && path === '/api/state') return json(res, 200, { state: tvState, pending: inbox.length });
     if (method !== 'POST') return json(res, 405, { error: 'Không hiểu yêu cầu' });
     if (!isJson(req)) return json(res, 415, { error: 'Dữ liệu không hợp lệ' });
+    var bodyDone = receive(req);
     return readBody(req, res, function (body) {
+      bodyDone();   // (the home screen is told once this function is through, of the new item too: arrived)
       if (body === null) return json(res, 413, { error: path === '/api/photo' || path === '/api/theme' ? 'Ảnh quá lớn' : 'Dữ liệu không hợp lệ' });
       var d = null, item = null;
       try { d = body ? JSON.parse(body) : {}; } catch (e) { /* answered below */ }
@@ -1384,4 +1470,5 @@ module.exports.onExit = function () {
   wakeTimers.forEach(function (x) { clearTimeout(x); });
   wakeTimers = [];
   artStop('dịch vụ dừng');
+  answerListener();
 };

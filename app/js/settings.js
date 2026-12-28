@@ -18,6 +18,9 @@
   var VISIBLE = 8, ROW_PITCH = 76, LIST_HEIGHT = VISIBLE * ROW_PITCH - 4;
   var SETUP_POLL_MS = 20000;   // how often the open setup panel asks the service for what the phone sent
   var SETUP_RETRY_MS = 3000;   // a service that was just started is asked once more before the panel says it is silent
+  var QUIET_MS = 2000;         // a phone sends photos one by one: what came is taken in once it has paused this long
+  // What came has the panel's line to itself this long, and trouble longer, before the ring may have it back.
+  var CAME_MS = 2400, TROUBLE_MS = 8000;
   var LOAD_POLL_MS = 5000;     // as often as the service measures
   var SERVICE_PORT = 8702;
   var HOME_MAX = 7;            // apps on the Home row at most
@@ -48,6 +51,9 @@
   var load, loadTimer = null;       // how busy the TV is: undefined = not asked yet, null = the service is silent
   var setupTimer = null, setupUrl = null, started = false;
   var setupRun = 0, retryTimer = null, serviceMisses = 0, serviceSilent = false;
+  var arriving = false, quietTimer = null, takenUpTo = 0;   // what a phone is sending: see onArrivals
+  var lostSoFar = 0;                // photos the TV could not keep since the ring came up
+  var result = null, resultTimer = null;   // {text, state}: what came last, on the panel that is open
 
   // ---- the row model ---------------------------------------------------------------------------
   // A page is {title, rows() -> [row]}; rows() runs again at every draw. The first page of the stack is the column of
@@ -615,6 +621,7 @@
     var sheet = $('settings'), panel = $('setupPanel');
     if (sheet) { sheet.classList.add('hidden'); sheet.classList.remove('under'); }
     if (panel) panel.classList.add('hidden');
+    showArriving(arriving);
   }
 
   /** next: what home.js is to do now that the sheet is gone: 'pick', 'arrange', or nothing (Back). */
@@ -686,21 +693,41 @@
     }
   }
 
-  /** The line under the PIN. state: '' (what can be set) | 'got' (what came) | 'bad' (the service is silent). */
+  /**
+   * The line under the PIN. state: '' (what can be set) | 'busy' (something is coming) | 'got' (what came) | 'bad' (it
+   * could not be kept, or the service is silent).
+   */
   function setGot(text, state) {
     var el = $('spGot');
     if (!el) return;
     el.textContent = text;
+    setClass(el, 'busy', state === 'busy');
     setClass(el, 'got', state === 'got');
     setClass(el, 'bad', state === 'bad');
   }
 
-  function setGotIdle() { setGot(T('Đặt được thành phố, sinh nhật và ảnh gia đình.'), ''); }
+  /** What the line says now: a result until it has been read, then what is going on, else the last result again. */
+  function drawLine() {
+    if (!setup) return;
+    if (resultTimer) setGot(result.text, result.state);
+    else if (arriving) setGot(T('Đang nhận và xử lý dữ liệu…'), 'busy');
+    else if (serviceSilent) setGot(T('Dịch vụ nền của TV chưa trả lời nên điện thoại chưa mở được địa chỉ trên. TV đang thử lại…'), 'bad');
+    else if (result) setGot(result.text, result.state);
+    else setGot(T('Đặt được thành phố, sinh nhật và ảnh gia đình.'), '');
+  }
+
+  function setResult(text, bad) {
+    result = { text: text, state: bad ? 'bad' : 'got' };
+    clearTimeout(resultTimer);
+    resultTimer = setTimeout(function () { resultTimer = null; drawLine(); }, bad ? TROUBLE_MS : CAME_MS);
+    drawLine();
+  }
 
   function stopSetupTimers() {
     clearInterval(setupTimer);
     clearTimeout(retryTimer);
-    setupTimer = retryTimer = null;
+    clearTimeout(resultTimer);
+    setupTimer = retryTimer = resultTimer = null;
     setupRun++;   // an answer that is still on its way belongs to a panel that is gone
   }
 
@@ -709,10 +736,11 @@
     stopSetupTimers();
     serviceMisses = 0;
     serviceSilent = false;
+    result = null;
     $('spPin').textContent = Profile.pin().replace(/(\d{3})(\d{3})/, '$1 $2');
-    setGotIdle();
     $('settings').classList.add('under');   // out of sight, not .hidden: coming back must not replay its entrance
     $('setupPanel').classList.remove('hidden');
+    showArriving(arriving);
     offerSetup();
     setupUrl = null;
     showAddress();
@@ -734,15 +762,13 @@
         if (!setup || run !== setupRun) return;
         if (ok) {
           serviceMisses = 0;
-          if (serviceSilent) { serviceSilent = false; setGotIdle(); }
+          if (serviceSilent) { serviceSilent = false; drawLine(); }
           return;
         }
         serviceMisses++;
         if (serviceMisses === 1) { retryTimer = setTimeout(offerSetup, SETUP_RETRY_MS); return; }
-        if (!serviceSilent) {
-          serviceSilent = true;
-          setGot(T('Dịch vụ nền của TV chưa trả lời nên điện thoại chưa mở được địa chỉ trên. TV đang thử lại…'), 'bad');
-        }
+        serviceSilent = true;
+        drawLine();
       });
     });
   }
@@ -767,12 +793,38 @@
     setup = false;
     $('setupPanel').classList.add('hidden');
     $('settings').classList.remove('under');
+    showArriving(arriving);
     draw();   // the city may have changed meanwhile
   }
 
-  /** What the phone sent since the last time. Nothing arrived: nothing happens. */
+  /** A phone is sending, or what it sent is not stored yet: said on the setup panel, or else where the toasts are. */
+  function showArriving(on) {
+    arriving = on;
+    Core.busy(on && !setup ? T('Đang nhận và xử lý dữ liệu…') : '');
+    if (on) serviceSilent = false;   // it has just answered
+    drawLine();
+  }
+
+  /**
+   * What Profile.listen hears. New items are taken in as soon as the phone has paused, not with the next poll. Those the
+   * TV could not store wait for the polls: they are given up after so many tries (profile.js).
+   */
+  function onArrivals(news) {
+    clearTimeout(quietTimer);
+    if (!news) takenUpTo = 0;   // a service that was started again counts from 1
+    if (!arriving) lostSoFar = 0;
+    showArriving(!!news && (news.receiving > 0 || news.waiting > 0));
+    if (!arriving || news.receiving > 0 || news.last === takenUpTo) return;
+    quietTimer = setTimeout(function take() {
+      if (document.hidden) return;   // taken in on the way back (home.js), when somebody sees what the TV says about it
+      if (syncProfile() === false) quietTimer = setTimeout(take, QUIET_MS);
+      else takenUpTo = news.last;
+    }, QUIET_MS);
+  }
+
+  /** What the phone sent since the last time. Nothing arrived: nothing happens. False: still busy with the last time. */
   function syncProfile() {
-    Profile.sync(function (got, what) {
+    return Profile.sync(function (got, what) {
       what = what || {};
       if ((!got || !got.length) && !what.lost && !what.themeLost) return;
       // profile.js wrote these into the stored settings; without them here the next Core.save() would undo that.
@@ -784,6 +836,9 @@
         Core.emit('settings', 'theme');
       }
       Core.emit('settings', 'profile');
+      // Photos that find no room are given up a few megabytes at a time: the number is that of all of them.
+      var lost = what.lost || 0;
+      if (arriving) lost = lostSoFar += lost;
       var parts = [];
       if (what.city) parts.push(T('thành phố'));
       if (what.birthdays) parts.push(T('sinh nhật'));
@@ -793,13 +848,18 @@
       if (what.themeGone) parts.push(T('xóa chủ đề'));
       var text = T('Đã nhận: {0}', parts.join(', '));
       if (what.restored) text = T('Đã khôi phục cấu hình. Đang tải lại…');
-      // The phone said "sent": a photo the TV then could not keep must be said here, before anything else that came.
-      if (what.themeLost) text = T('TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.');
-      if (what.themesLeftOut) text = T('Đã khôi phục cấu hình, trừ chủ đề riêng: TV không đủ chỗ. Đang tải lại…');
-      if (what.lost) text = T('TV không lưu được {0} ảnh, có thể đã hết chỗ. Hãy gửi lại sau.', what.lost);
+      // The phone said "sent": a photo the TV then could not keep must be said here, before anything else that came. In
+      // a few words, which fit on one line anywhere: why is in /status (report in profile.js).
+      if (what.themeLost) text = T('TV không lưu được chủ đề vừa gửi');
+      if (what.themesLeftOut) text = T('Đã khôi phục cấu hình, trừ chủ đề riêng. Đang tải lại…');
+      // Those lost earlier have been told once: they do not hide that the page is about to be loaded again.
+      var tellLost = what.lost || (lost && !what.restored);
+      if (tellLost) {
+        text = what.themeLost ? T('TV không lưu được {0} ảnh và chủ đề vừa gửi', lost) : T('TV không lưu được {0} ảnh', lost);
+      }
       if (setup) {
         serviceSilent = false;   // it has just answered
-        setGot(text, what.lost || what.themeLost || what.themesLeftOut ? 'bad' : 'got');
+        setResult(text, tellLost || what.themeLost || what.themesLeftOut);
       } else {
         Core.toast(text);
         if (open) draw();
@@ -820,13 +880,13 @@
     Core.on('apps', function () {
       if (open && !setup && shownPage() === appsPage) paint();
     });
-    Core.on('resume', function () { checkUpdate(); });
+    Core.on('resume', function () { Profile.listen(onArrivals); checkUpdate(); });
   }
 
   /** The service needs the setup page and the PIN before a phone can open it; none of this is urgent. */
   function boot() {
     setTimeout(function () {
-      Core.idle(function () { Profile.publish(); syncProfile(); checkUpdate(); });
+      Core.idle(function () { Profile.publish(); syncProfile(); Profile.listen(onArrivals); checkUpdate(); });
     }, 4000);
   }
 
