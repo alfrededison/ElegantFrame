@@ -196,6 +196,13 @@ window.I18N_EN = {
   'Hình nền sẽ tự đổi lại': 'The wallpaper will change again',
   'Đã giữ cố định hình nền này': 'This wallpaper is kept',
   'Đã đổi hình nền  ·  tự đổi {0}': 'Wallpaper changed  ·  next change {0}',
+  'Xóa ảnh': 'Delete photo',
+  'Xóa ảnh này': 'Delete this photo',
+  'mất hẳn khỏi TV': 'gone from the TV for good',
+  'không hiện lại nữa': 'it will not come back',
+  'Không xóa': 'Do not delete',
+  'Đã xóa ảnh': 'Photo deleted',
+  'Ảnh này đi kèm ứng dụng, không xóa được': 'This photo comes with the app and cannot be deleted',
 
   // ---- settings, network ----
   'Cài đặt': 'Settings',

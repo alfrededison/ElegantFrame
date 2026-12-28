@@ -18,7 +18,7 @@ test.afterEach(() => {
 // ---- stand-ins --------------------------------------------------------------------------------
 
 function element(tag, id) {
-  const e = { tagName: tag, id: id || '', className: '', textContent: '', style: {}, children: [], parentNode: null, offsetWidth: 0, calls: [] };
+  const e = { tagName: tag, id: id || '', className: '', style: {}, children: [], parentNode: null, offsetWidth: 0, calls: [] };
   const names = () => e.className.split(' ').filter(Boolean);
   e.classList = {
     contains: (c) => names().includes(c),
@@ -34,6 +34,8 @@ function element(tag, id) {
     c.parentNode = null;
     return c;
   };
+  let text = '';   // its own only; setting it empties the element, as on a real page
+  Object.defineProperty(e, 'textContent', { get: () => text, set: (v) => { text = v; e.children.length = 0; } });
   Object.defineProperty(e, 'lastChild', { get: () => e.children[e.children.length - 1] || null });
   e.find = (cls) => {
     const out = [];
@@ -148,7 +150,12 @@ function boot(opts) {
     },
     thumbsFor: (urls) => { net.thumbsFor.push(urls); }
   };
-  global.Profile = { photoUrl: (url, cb) => cb(/^idb:/.test(url) ? 'blob:full-' + url.slice(4) : url) };
+  global.Profile = { photoUrl: (url, cb) => cb(/^idb:/.test(url) ? 'blob:full-' + url.slice(4) : url),
+    // As profile.js: without a phone photo left, config.js's own are back.
+    removePhoto: (url) => {
+      const left = global.CONFIG.familyPhotos.filter((u) => u !== url);
+      global.CONFIG.familyPhotos = left.length ? left : (opts.config || []).slice();
+    } };
 
   for (const f of ['core', 'backdrop', 'wall']) delete require.cache[require.resolve('../app/js/' + f + '.js')];
   delete require.cache[require.resolve('../app/js/customtheme.js')];
@@ -156,7 +163,8 @@ function boot(opts) {
   global.Core = require('../app/js/core.js').Core;
   global.Backdrop = require('../app/js/backdrop.js').Backdrop;
   global.Backdrop.pool = (choice, cb) => {
-    const answer = () => cb(net.bing.slice().reverse());   // in no useful order, as the real one
+    const hidden = () => (stored('photos.hidden') || []).map((k) => 'OHR.' + k.slice(5) + '_');
+    const answer = () => cb(net.bing.filter((b) => !hidden().some((h) => b.url.includes(h))).reverse());   // in no useful order, as the real one
     net.pools++;
     if (net.slow) net.asked.push(answer); else answer();
   };
@@ -1078,7 +1086,7 @@ test('wall: the gallery takes every key while it is open and none when it is not
   p.Wall.openGallery(() => closed++);
   assert.equal(p.Wall.galleryOpen(), true);
   assert.ok(!p.els.gallery.classList.contains('hidden'));
-  for (const a of ['left', 'right', 'up', 'down', 'chup', 'chdown', 'green', 'blue', 'red', 'yellow', '1', 'play', 'info']) {
+  for (const a of ['left', 'right', 'up', 'down', 'chup', 'chdown', 'green', 'blue', 'yellow', '1', 'play', 'info']) {
     assert.deepEqual(press(p.Wall, a), [true, true], a);
     assert.equal(p.Wall.key(a, 'repeat'), true, a);
   }
@@ -1153,18 +1161,19 @@ test('wall: OK opens the menu, Back closes the menu first, then the gallery, the
   p.Wall.key('ok', 'up');
   assert.equal(p.Wall.state().galleryMenu, 0);
   assert.ok(!p.els.glMenu.classList.contains('hidden'));
-  assert.deepEqual(p.els.glMenu.find('glRowLabel').map((r) => r.textContent), ['Dùng ảnh này', 'Giữ cố định ảnh này']);
+  assert.deepEqual(p.els.glMenu.find('glRowLabel').map((r) => r.textContent), ['Dùng ảnh này', 'Giữ cố định ảnh này', 'Xóa ảnh này']);
   assert.equal(p.els.glMenu.find('glTitle')[0].textContent, '24/12  ·  Ảnh B');
   p.Wall.key('up', 'repeat');                                  // held: stops at the ends
   assert.equal(p.Wall.state().galleryMenu, 0);
   press(p.Wall, 'up');                                         // pressed: goes round, both ways
-  assert.equal(p.Wall.state().galleryMenu, 1);
+  assert.equal(p.Wall.state().galleryMenu, 2);
   press(p.Wall, 'down');
   assert.equal(p.Wall.state().galleryMenu, 0);
   press(p.Wall, 'down');
+  press(p.Wall, 'down');
   p.Wall.key('down', 'repeat');
-  assert.equal(p.Wall.state().galleryMenu, 1);
-  assert.deepEqual(p.els.glMenu.find('glRow').map((r) => r.classList.contains('focused')), [false, true]);
+  assert.equal(p.Wall.state().galleryMenu, 2);
+  assert.deepEqual(p.els.glMenu.find('glRow').map((r) => r.classList.contains('focused')), [false, false, true]);
   press(p.Wall, 'right');                                      // not a key of the menu: nothing moves behind it
   assert.equal(p.Wall.state().galleryFocus, 1);
   press(p.Wall, 'back');
@@ -1189,7 +1198,7 @@ test('wall: "Dùng ảnh này" shows the photo now and lets the rotation go on',
   press(p.Wall, 'right');
   press(p.Wall, 'right');
   press(p.Wall, 'ok');
-  assert.equal(p.els.glMenu.find('glRow').length, 3);          // a photo is kept: "Bỏ cố định" is offered
+  assert.equal(p.els.glMenu.find('glRow').length, 4);          // a photo is kept: "Bỏ cố định" is offered
   press(p.Wall, 'ok');
   assert.equal(p.Wall.galleryOpen(), false);
   assert.equal(closed, 1);
@@ -1303,6 +1312,209 @@ test('wall: closeGallery() closes at once without calling onClose, and an empty 
   assert.deepEqual(press(e.Wall, 'down'), [true, true]);
   press(e.Wall, 'back');
   assert.equal(closed, 1);
+});
+
+// ---- red deletes a photo --------------------------------------------------------------------------
+
+const SENT = ['idb:p-1', 'idb:p-2', 'idb:p-3'];
+const labels = (p) => p.els.glMenu.find('glRowLabel').map((r) => r.textContent);
+const captions = (p) => p.els.glGrid.find('glCap').map((c) => c.textContent);
+
+test('wall: red in the gallery asks before it deletes, and "Không xóa" or Back deletes nothing', () => {
+  const p = boot({ settings: { wallpaper: 'family' }, family: SENT });
+  p.Wall.init();
+  p.advance(5000);
+  p.Wall.openGallery();
+  assert.equal(p.els.gallery.find('lgRed').length, 1);         // the key is labelled
+  p.Wall.key('red', 'repeat');
+  assert.equal(p.Wall.state().galleryMenu, -1);
+  press(p.Wall, 'red');
+  assert.deepEqual(labels(p), ['Xóa ảnh này', 'Không xóa']);
+  assert.deepEqual(p.els.glMenu.find('glRowSub').map((r) => r.textContent), ['mất hẳn khỏi TV', '']);
+  press(p.Wall, 'red');                                        // not an answer
+  assert.equal(p.Wall.state().galleryMenu, 0);
+  press(p.Wall, 'back');
+  assert.equal(p.Wall.state().galleryMenu, -1);
+  press(p.Wall, 'red');
+  press(p.Wall, 'down');
+  press(p.Wall, 'ok');
+  assert.equal(p.Wall.state().galleryMenu, -1);
+  assert.equal(p.Wall.galleryOpen(), true);
+  assert.deepEqual(global.CONFIG.familyPhotos, SENT);
+  assert.equal(p.toast(), '');
+});
+
+test('wall: the menu on OK ends with a red "Xóa ảnh này", which asks as the red key does', () => {
+  const p = boot({ settings: { wallpaper: 'family' }, family: [SENT[0], FAMILY[0]] });
+  p.Wall.init();
+  p.Wall.openGallery();
+  press(p.Wall, 'ok');
+  assert.deepEqual(labels(p), ['Dùng ảnh này', 'Giữ cố định ảnh này', 'Xóa ảnh này']);
+  assert.deepEqual(p.els.glMenu.find('glRow').map((r) => r.classList.contains('glDanger')), [false, false, true]);
+  press(p.Wall, 'up');                                         // round to the last row
+  p.Wall.key('ok', 'down');
+  p.Wall.key('ok', 'repeat');                                  // OK held: it must not answer the question too
+  p.Wall.key('ok', 'up');
+  assert.deepEqual(labels(p), ['Xóa ảnh này', 'Không xóa']);
+  assert.equal(global.CONFIG.familyPhotos.length, 2);
+  press(p.Wall, 'ok');
+  assert.deepEqual(global.CONFIG.familyPhotos, [FAMILY[0]]);
+  press(p.Wall, 'ok');                                         // a photo of the app: no such row
+  assert.deepEqual(labels(p), ['Dùng ảnh này', 'Giữ cố định ảnh này']);
+});
+
+test('wall: deleting the family photo that is up and kept: it leaves the grid, the next one comes up, nothing is kept', () => {
+  const p = boot({ settings: { wallpaper: 'family', wallpaperPin: SENT[1] }, family: SENT });
+  p.Wall.init();
+  p.advance(5000);
+  assert.equal(p.Wall.state().url, SENT[1]);
+  p.Wall.openGallery();
+  assert.equal(p.Wall.state().galleryFocus, 1);
+  press(p.Wall, 'red');
+  press(p.Wall, 'ok');
+  assert.deepEqual(global.CONFIG.familyPhotos, [SENT[0], SENT[2]]);
+  assert.equal(p.Core.settings.wallpaperPin, '');
+  assert.equal(p.stored('settings').wallpaperPin, '');
+  assert.equal(p.Wall.state().url, SENT[2]);
+  assert.equal(p.stored('wall').url, SENT[2]);
+  assert.equal(p.Wall.galleryOpen(), true);
+  assert.equal(p.Wall.state().galleryFocus, 1);
+  assert.equal(captions(p).length, 6);                         // two of the family, four of Bing
+  assert.match(p.els.gallery.querySelector('.glSub').textContent, /^6 ảnh/);
+  assert.equal(p.els.glGrid.find('glBadge').length, 1);
+  assert.equal(p.toast(), 'Đã xóa ảnh');
+  p.advance(20000);
+  assert.deepEqual(p.net.thumbsFor.pop(), [SENT[0], SENT[2]]);   // its small copy goes too
+});
+
+test('wall: deleting a photo that is not up leaves the wallpaper and its time alone', () => {
+  const p = boot();
+  p.Wall.init();
+  p.advance(5000);
+  const before = p.stored('wall');
+  p.Wall.openGallery();
+  press(p.Wall, 'right');
+  press(p.Wall, 'red');
+  assert.deepEqual(p.els.glMenu.find('glRowSub').map((r) => r.textContent), ['không hiện lại nữa', '']);
+  press(p.Wall, 'ok');
+  assert.deepEqual(p.stored('photos.hidden'), ['bing:B']);
+  assert.deepEqual(captions(p), ['25/12  ·  Ảnh A', '23/12  ·  Ảnh C', '22/12  ·  Ảnh D']);
+  assert.deepEqual(p.stored('wall'), before);
+  assert.equal(p.net.loads.length, 1);
+});
+
+test('wall: the last tile deleted: the focus goes to the one before it', () => {
+  const p = boot();
+  p.Wall.init();
+  p.Wall.openGallery();
+  for (let i = 0; i < 3; i++) press(p.Wall, 'right');
+  press(p.Wall, 'red');
+  press(p.Wall, 'ok');
+  assert.equal(p.Wall.state().galleryFocus, 2);
+});
+
+test('wall: the last photo of all deleted: the screen is empty, now and at the next start', () => {
+  const p = boot({ settings: { wallpaper: 'family' }, family: [SENT[0]], bing: [] });
+  p.Wall.init();
+  p.advance(5000);
+  assert.ok(p.stored('wallThumb'));
+  p.Wall.openGallery();
+  press(p.Wall, 'red');
+  press(p.Wall, 'ok');
+  assert.deepEqual(p.shown(), []);
+  assert.equal(p.stored('wall'), null);
+  assert.equal(p.stored('wallThumb'), null);
+  assert.equal(p.els.gallery.querySelector('.glSub').textContent, 'Chưa có ảnh nào  ·  Back để đóng');
+  assert.equal(p.els.gallery.find('lgRed').length, 0);
+  press(p.Wall, 'red');                                        // nothing to delete
+  assert.equal(p.Wall.state().galleryMenu, -1);
+  press(p.Wall, 'back');
+  assert.equal(p.Wall.galleryOpen(), false);
+});
+
+test('wall: the family\'s last photo deleted: Bing\'s stand in', () => {
+  const p = boot({ settings: { wallpaper: 'family' }, family: [SENT[0]] });
+  p.Wall.init();
+  p.advance(5000);
+  p.Wall.openGallery();
+  press(p.Wall, 'red');
+  press(p.Wall, 'ok');
+  assert.equal(p.Wall.state().url, BING[0].url);
+  assert.equal(p.Wall.state().lent, true);
+});
+
+test('wall: a photo deleted while it is still loading does not come up', () => {
+  const p = boot();
+  p.Wall.init();
+  p.advance(5000);
+  p.net.hold = true;
+  p.Wall.openGallery();
+  press(p.Wall, 'right');
+  press(p.Wall, 'ok');
+  press(p.Wall, 'ok');                                         // "Dùng ảnh này": on its way
+  p.Wall.openGallery();
+  press(p.Wall, 'right');
+  press(p.Wall, 'red');
+  press(p.Wall, 'ok');
+  p.net.release();
+  assert.equal(p.Wall.state().url, BING[0].url);
+  assert.equal(p.Wall.state().loading, false);
+});
+
+test('wall: two photos deleted one after the other, the second while it was to replace the first: a third comes up', () => {
+  const p = boot({ settings: { wallpaper: 'family' }, family: SENT });
+  p.Wall.init();
+  p.advance(5000);
+  p.net.hold = true;
+  p.Wall.openGallery();
+  for (let i = 0; i < 2; i++) { press(p.Wall, 'red'); press(p.Wall, 'ok'); }
+  p.net.release();
+  p.net.hold = false;
+  p.advance(3000);
+  assert.equal(p.Wall.state().url, SENT[2]);
+  assert.equal(p.stored('wall').url, SENT[2]);
+  assert.equal(p.Wall.state().loading, false);
+});
+
+test('wall: a deleted photo is not brought back by the next start, though nothing has replaced it', () => {
+  // No network: what comes after it does not load.
+  const p = boot();
+  p.Wall.init();
+  p.advance(500);                                              // its tiny copy is still to be made
+  BING.slice(1).forEach((b) => p.net.broken.add(b.url));
+  p.Wall.openGallery();
+  press(p.Wall, 'red');
+  press(p.Wall, 'ok');
+  p.advance(8000);
+  assert.equal(p.stored('wall'), null);
+  assert.ok(!p.stored('wallThumb'));
+  // Black from the start: the record is that of the last photo before.
+  const black = boot({ settings: { wallpaper: 'black' }, stored: { wall: { url: BING[0].url, at: 1, mode: 'photo', i: 0 }, wallThumb: 'data:' } });
+  black.Wall.init();
+  black.Wall.openGallery();
+  press(black.Wall, 'red');
+  press(black.Wall, 'ok');
+  assert.equal(black.stored('wall'), null);
+  assert.equal(black.stored('wallThumb'), null);
+});
+
+test('wall: photos deleted in black mode bring no photo up', () => {
+  const p = boot({ settings: { wallpaper: 'black' } });
+  p.Wall.init();
+  p.Wall.openGallery();
+  press(p.Wall, 'red');
+  press(p.Wall, 'ok');
+  assert.deepEqual(p.net.loads, []);
+  assert.equal(captions(p).length, 3);
+});
+
+test('wall: the app\'s own photos cannot be deleted, and red says so', () => {
+  const p = boot({ settings: { wallpaper: 'family' }, family: FAMILY });
+  p.Wall.init();
+  p.Wall.openGallery();
+  press(p.Wall, 'red');
+  assert.equal(p.Wall.state().galleryMenu, -1);
+  assert.equal(p.toast(), 'Ảnh này đi kèm ứng dụng, không xóa được');
 });
 
 test('wall: captions reach the page as text', () => {

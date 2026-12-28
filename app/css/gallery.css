@@ -42,6 +42,8 @@
   text-overflow: ellipsis;
 }
 
+.glSub .lg { margin-left: 28px; }
+
 /* ---- the grid -------------------------------------------------------------------------------- */
 
 /* Full width and 20px above the first row, so no focus ring is cut; it ends under the third row's caption. */
@@ -171,3 +173,8 @@
 .glRowSub { flex: none; margin-left: auto; padding-left: 40px; color: var(--mute); font-size: 24px; font-weight: 400; }
 .glRow.focused { background: var(--focus); color: var(--focus-ink); }
 .glRow.focused .glRowSub { color: rgba(var(--focus-ink-rgb), 0.62); }
+
+/* "Xóa ảnh này": red in every theme (the id outweighs themes.css), so the focus is a brighter red in an ivory frame. */
+#glMenu .glDanger { background: #7E2A2E; color: #FFFFFF; }
+#glMenu .glDanger.focused { background: #CE3238; box-shadow: 0 0 0 5px var(--iv); }
+#glMenu .glDanger .glRowSub { color: rgba(255, 255, 255, 0.84); }

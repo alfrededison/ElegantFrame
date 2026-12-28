@@ -73,7 +73,7 @@ vào mục *Chủ đề riêng*. Muốn thử ngay thì tải [cam-thach.json](d
 
 Phím màu là lối tắt, có chú thích ngay trên màn hình. Trong *Tất cả ứng dụng*:
 🔴 chọn ứng dụng cho Trang chủ · 🟡 sắp xếp Trang chủ · 🟢 đổi cách xếp · 🔵 xuống *Nguồn vào*.
-Trong *Lịch* và *Thời tiết*: 🔵 đổi chủ đề.
+Trong *Lịch* và *Thời tiết*: 🔵 đổi chủ đề. Trong *Chọn hình nền*: 🔴 xóa ảnh đang chọn.
 
 **Cài đặt bằng điện thoại.** Mở *Cài đặt → Điện thoại / máy tính*, quét mã QR bằng điện thoại cùng Wi-Fi
 rồi nhập mã PIN trên TV. Từ đó bạn đặt thành phố, sinh nhật, gửi ảnh gia đình, và sao lưu hoặc khôi phục cấu hình bằng

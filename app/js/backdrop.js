@@ -1,13 +1,16 @@
 /*
  * The stock of daily wallpapers: Bing's photos of 13 markets, today's and 15 days back. New photos are added to
- * the kept list (localStorage, the newest ARCHIVE_MAX), so there are pictures without a network too.
+ * the kept list (localStorage, the newest ARCHIVE_MAX), so there are pictures without a network too. Photos deleted in
+ * the gallery are remembered (photos.hidden): Bing would hand them out again for two weeks.
  * photo: {url, title, titleEn, date: 'YYYY-MM-DD'}
  */
 (function (root) {
   'use strict';
 
   var POOL_KEY = 'photos.pool';
+  var HIDDEN_KEY = 'photos.hidden';
   var ARCHIVE_MAX = 120;
+  var HIDDEN_MAX = 500;   // well over what 13 markets give in 16 days
   // Vietnam first: its caption wins when markets share a photo. titleEn is from the first English market.
   var MARKETS = [['vi-VN', '', ''], ['en-US', 'Mỹ', 'US'], ['ja-JP', 'Nhật Bản', 'Japan'], ['en-GB', 'Anh', 'UK'],
     ['de-DE', 'Đức', 'Germany'], ['fr-FR', 'Pháp', 'France'], ['zh-CN', 'Trung Quốc', 'China'], ['en-IN', 'Ấn Độ', 'India'],
@@ -57,21 +60,39 @@
 
   var SOURCES = { bing: bing };
 
+  // ---- deleted photos ----------------------------------------------------------------------
+
+  function hiddenKeys() {
+    var list = Platform.store.get(HIDDEN_KEY, null);
+    return Array.isArray(list) ? list : [];
+  }
+
+  /** The photo never comes back, from whichever market. */
+  function hide(p) {
+    var key = photoKey(p);
+    Platform.store.set(HIDDEN_KEY, hiddenKeys().filter(function (k) { return k !== key; }).concat(key).slice(-HIDDEN_MAX));
+  }
+
+  function notHidden(photos) {
+    var hidden = hiddenKeys();
+    return photos.filter(function (p) { return hidden.indexOf(photoKey(p)) === -1; });
+  }
+
   // ---- pool --------------------------------------------------------------------------------
 
   /** Calls cb(pool) with today's photos first, the rest shuffled. Fetches at most once a day (a new day). */
   function loadPool(choice, force, cb) {
     var cached = Platform.store.get(POOL_KEY, null);
     var fresh = cached && cached.v === 2 && cached.choice === choice && cached.day === isoDate(new Date());   // once a day
-    if (fresh && !force && cached.photos.length) return cb(order(cached.photos));
+    if (fresh && !force && cached.photos.length) return cb(order(notHidden(cached.photos)));
 
     SOURCES[choice](function (results) {
       if (results.length) {
-        var archive = merge(results, cached && cached.choice === choice ? cached.photos : []);
+        var archive = merge(notHidden(results), notHidden(cached && cached.choice === choice ? cached.photos : []));
         Platform.store.set(POOL_KEY, { v: 2, choice: choice, at: Date.now(), day: isoDate(new Date()), photos: archive });
         cb(order(archive));
       } else {
-        cb(cached && cached.photos ? order(cached.photos) : []);   // offline: last known photos
+        cb(cached && cached.photos ? order(notHidden(cached.photos)) : []);   // offline: last known photos
       }
     });
   }
@@ -114,5 +135,5 @@
     return p.titleEn || (VIETNAMESE.test(p.title || '') ? '' : p.title || '');
   }
 
-  root.Backdrop = { isoDate: isoDate, pool: pool, merge: merge, caption: caption };
+  root.Backdrop = { isoDate: isoDate, pool: pool, hide: hide, merge: merge, caption: caption };
 })(this);
