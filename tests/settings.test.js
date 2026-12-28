@@ -2038,7 +2038,8 @@ async function setupPhone(state, o = {}) {
     addEventListener: (name, fn) => { phone.listeners[name] = fn; },
     history: { state: o.entry || null, pushState() { phone.entries++; }, back() { phone.entries--; phone.listeners.popstate({}); } },
     navigator: { language: 'vi-VN' }, localStorage: { getItem: () => null, setItem() {} }, sessionStorage: { getItem: () => '123456', setItem() {} },
-    fetch: async (url, req) => {
+    AbortController, fetch: async (url, req) => {
+      phone.signal = req.signal;
       if (req.method === 'POST') phone.posts.push([url.split('?')[0], JSON.parse(req.body)]);
       if (phone.slow) await phone.slow;
       if (phone.down) throw new Error('Mất mạng');
@@ -2575,9 +2576,11 @@ test('setup.html: the editor stays open while a theme is on its way, and keeps i
   phone.down = false;                                  // no answer at all: given up, and sent again as the same theme
   await send();
   await locked();
+  assert.equal(phone.signal.aborted, false);
   phone.timers.pop()();
   await phone.settle();
   assert.match(said(), /^TV không trả lời\./);
+  assert.equal(phone.signal.aborted, true, 'called off: it must not arrive after the next one');
   assert.deepEqual([phone.el('closeTheme').disabled, phone.el('sendTheme').disabled], [false, false]);
   await arrive();
   assert.match(said(), /^TV không trả lời\./, 'an answer that comes too late changes nothing');
@@ -2592,6 +2595,43 @@ test('setup.html: the editor stays open while a theme is on its way, and keeps i
   assert.match(said(), /^Đã gửi/);
   await phone.press('closeTheme');
   assert.deepEqual([isOpen(), phone.asked.length], [false, 1]);
+});
+
+test('setup.html: sent again after a failure, a theme is still asked about by its name and counted', async () => {
+  const phone = await themePhone(OWN.slice(0, 1)), sent = () => phone.posts.map((post) => [post[1].id, post[1].name]);
+  await phone.press('newTheme');
+  phone.type('thName', 'Biển');
+  phone.down = true;
+  await phone.press('sendTheme');                      // in the place of the one on the TV, but it does not arrive
+  assert.deepEqual([phone.asked.length, sent()], [1, [['own-a', 'Biển']]]);
+  await phone.press('sendTheme');
+  assert.equal(phone.asked.length, 2, 'the same again: asked again');
+  phone.type('thName', 'Rừng');
+  await phone.press('sendTheme');
+  const id = phone.posts[2][1].id;
+  assert.notEqual(id, 'own-a', 'under another name it is another theme');
+  assert.equal(phone.asked.length, 2);
+
+  phone.type('thName', 'Biển');                        // it has an id by now, which the TV does not know: still asked
+  phone.no = true;
+  await phone.press('sendTheme');
+  assert.deepEqual([phone.asked.length, phone.posts.length], [3, 3]);
+  phone.no = phone.down = false;
+  await phone.press('sendTheme');
+  assert.deepEqual([sent().pop(), phone.el('edTitle').textContent], [['own-a', 'Biển'], 'Sửa chủ đề']);
+  phone.type('thName', 'Sóng');                        // now it is the one on the TV: renamed, and nothing to ask
+  await phone.press('sendTheme');
+  assert.deepEqual([sent().pop(), phone.asked.length], [['own-a', 'Sóng'], 4]);
+
+  // The TV fills up between two attempts: the theme that did not arrive has no place there.
+  const full = await themePhone(OWN.slice(0, 3));
+  await full.press('newTheme');
+  full.down = true;
+  await full.press('sendTheme');
+  full.down = false;
+  full.state.config.themes.push(OWN[3]);
+  await full.press('sendTheme');
+  assert.deepEqual([full.posts.length, full.el('status').textContent], [1, 'TV đã có 4 chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.']);
 });
 
 test('setup.html: closed, the editor gives the focus back; one entry in the history, and none after a reload', async () => {

@@ -378,9 +378,9 @@
   var pin = sessionStorage.getItem('pin') || '';
   var place = null;   // the city picked from the search
 
-  function api(method, path, body) {
+  function api(method, path, body, signal) {
     return fetch(path + (path.indexOf('?') < 0 ? '?' : '&') + 'pin=' + encodeURIComponent(pin), {
-      method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined
+      method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, signal: signal
     }).then(function (r) {
       return r.json().then(function (j) {
         if (r.ok) return j;
@@ -1076,11 +1076,16 @@
 
   var SEND_MS = 10000;   // a TV that is off may leave a request without an answer for minutes
 
-  /** The promise, or an error once the TV has had its time. */
-  function inTime(promise) {
+  /** What request(signal) promises, or an error once the TV has had its time. It is called off then, not to arrive after a later one. */
+  function inTime(request) {
+    var stop = typeof AbortController === 'function' ? new AbortController() : null;
     return new Promise(function (resolve, reject) {
-      setTimeout(function () { reject(new Error('TV không trả lời. Xem TV có đang bật và chung mạng với máy này không, rồi thử lại.')); }, SEND_MS);
-      promise.then(resolve, reject);
+      var timer = setTimeout(function () {
+        reject(new Error('TV không trả lời. Xem TV có đang bật và chung mạng với máy này không, rồi thử lại.'));
+        if (stop) stop.abort();
+      }, SEND_MS);
+      function end(settle) { return function (value) { clearTimeout(timer); settle(value); }; }
+      request(stop ? stop.signal : undefined).then(end(resolve), end(reject));
     });
   }
 
@@ -1094,13 +1099,17 @@
         t.id = same.id;
       } else if (list.length >= CT.MAX) {
         return tell(L('TV đã có {0} chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.', CT.MAX), 'err');
-      } else t.id = t.id || 'own-' + Date.now().toString(36);
+      } else {
+        // Its own from now on: sent again, it is still the same theme, also when only the answer was lost. The id of the
+        // one it takes the place of is not, until it has: under another name it must not take that place unasked.
+        t.id = draft.id = t.id || 'own-' + Date.now().toString(36);
+      }
     }
-    draft.id = t.id;   // sent again, it is still the same theme, also when only the answer was lost
     sending = true;
     paint();
-    inTime(api('POST', '/api/theme', t)).then(function () {
+    inTime(function (signal) { return api('POST', '/api/theme', t, signal); }).then(function () {
       sending = false;
+      draft.id = t.id;
       kept = onTv = look(t);
       $('edTitle').textContent = L('Sửa chủ đề');
       var at = -1;
