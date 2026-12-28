@@ -242,6 +242,7 @@ window.I18N_EN = {
   'Kính trong suốt': 'Clear Glass',
   'Khung gỗ': 'Wooden frame',
   'Mặt gỗ óc chó trầm trong khung gỗ sồi, như khung tranh': 'Dark walnut in an oak frame, like a picture on the wall',
+  'Chủ đề riêng của nhà bạn, sửa hoặc xóa bằng điện thoại': 'Your family\'s own theme; change or delete it from a phone',
   'Khung chỉ còn viền kính, hình nền giữ nguyên nét': 'Only the rims of the glass: the wallpaper stays sharp',
   'Kính trong mờ trắng, viền trắng, thấy rõ hình nền': 'Clear glass with a white haze and white rims over the wallpaper',
   'Kính mờ trung tính, ô đang chọn nền trắng kiểu Apple TV': 'Neutral frosted glass, the focus in white, after Apple TV',
@@ -272,6 +273,7 @@ window.I18N_EN = {
   'Chưa có ảnh gia đình  ·  gửi ảnh từ điện thoại': 'No family photos yet  ·  send some from a phone',
   'Theo ngôn ngữ của TV': 'The TV\'s language',
   'Đặt được thành phố, sinh nhật và ảnh gia đình.': 'Sets the city, birthdays and family photos.',
+  'Tạo hoặc tải lên chủ đề của riêng bạn.': 'Make or upload a theme of your own.',
   'Sao lưu và khôi phục cấu hình bằng một file.': 'Back up and restore the configuration with one file.',
   'CPU và RAM': 'CPU and RAM',
   'TV đang bận tới đâu, và lúc nặng nhất trong 1 giờ qua': 'How busy the TV is, and its heaviest moments in the last hour',
@@ -323,6 +325,10 @@ window.I18N_EN = {
   'sinh nhật': 'birthdays',
   'ảnh gia đình': 'family photos',
   'xóa ảnh gia đình': 'family photos deleted',
+  'chủ đề': 'theme',
+  'xóa chủ đề': 'theme deleted',
+  'Đã khôi phục cấu hình, trừ chủ đề riêng: TV không đủ chỗ. Đang tải lại…': 'Configuration restored, but not your own themes: the TV has no room for them. Reloading…',
+  'TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.': 'The TV could not store the theme just sent. Delete one of your own themes and send it again.',
 
   // ---- calendar ----
   'Xem ngày': 'View day',

@@ -1,18 +1,19 @@
 /*
- * What a household sets from a phone: city, birthdays, family photos; and the backup file of the whole
- * configuration (everything but the photos), which the phone downloads and sends back.
+ * What a household sets from a phone: city, birthdays, family photos, themes of its own; and the backup file of the
+ * whole configuration (everything but the photos), which the phone downloads and sends back.
  *
  * The phone's page → the watch service (kept in memory) → sync() fetches and stores it here: city and birthdays in
- * localStorage (elegantframe.profile), photos in IndexedDB (elegantframe-photos, addressed as "idb:<id>"). It is
- * then laid over CONFIG. The service drops nothing until it is told "stored" (ack).
+ * localStorage (elegantframe.profile), photos in IndexedDB (elegantframe-photos, addressed as "idb:<id>"), themes with
+ * their small pictures in localStorage (elegantframe.themes: index.html needs them before the first frame). It is then
+ * laid over CONFIG. The service drops nothing until it is told "stored" (ack).
  *
  * Everything is checked when it arrives and again when it is read back: a place is {name, latitude, longitude}, a
- * birthday {name, day, month, lunar}; anything else is left out.
+ * birthday {name, day, month, lunar}, a theme what CustomTheme.clean() makes of it; anything else is left out.
  */
 (function (root) {
   'use strict';
 
-  var C = root.CONFIG, KEY = 'profile', SERVICE = 'http://127.0.0.1:8702';
+  var C = root.CONFIG, KEY = 'profile', THEMES_KEY = 'themes', SERVICE = 'http://127.0.0.1:8702';
   var store = root.Platform && Platform.store;
   var NAME_MAX = 60, PERSON_MAX = 40, BIRTHDAYS_MAX = 30;
   var TEXT_MAX = 500, HOME_MAX = 7;
@@ -192,18 +193,43 @@
     } catch (e) { return Math.floor(Math.random() * n); }
   }
 
+  // ---- themes of the family's own ---------------------------------------------------------------
+
+  /** The list in the place of the one there is; false (and nothing changed) when the TV has no room for it. */
+  function keepThemes(list) {
+    var before = CustomTheme.all();
+    if (store.set(THEMES_KEY, CustomTheme.use(list)) !== false) return true;
+    CustomTheme.use(before);
+    return false;
+  }
+
+  /** A new one, or another version of the one with this id; false when it cannot be kept. */
+  function putTheme(raw) {
+    var theme = CustomTheme.clean(raw), list = CustomTheme.all().slice(), i;
+    if (!theme || !theme.id) return false;
+    for (i = 0; i < list.length && list[i].id !== theme.id; i++) { /* where it is */ }
+    if (i >= CustomTheme.MAX) return false;
+    list[i] = theme;
+    return keepThemes(list);
+  }
+
+  function dropTheme(id) {
+    return keepThemes(CustomTheme.all().filter(function (theme) { return theme.id !== id; }));
+  }
+
   /** What the backup file holds. Not the photos (too large) and not the PIN. */
   function backup() {
     return { settings: cleanSettings(store.get('settings', null)), home: cleanHome(store.get('home', null)),
-      location: p.location || null, birthdays: p.birthdays || null };
+      location: p.location || null, birthdays: p.birthdays || null, themes: CustomTheme.all() };
   }
 
   /**
-   * Puts a backup in the place of what is stored; what the file leaves out is at its default again. The photos stay.
-   * False when it is not a backup.
+   * Puts a backup in the place of what is stored; what the file leaves out is at its default again. The photos stay,
+   * and so do the family's own themes when the file is from a version that had none. Null when it is not a backup, else
+   * {themes: false when there was no room for its themes: those of the TV are still there}.
    */
   function restore(config) {
-    if (!config || typeof config !== 'object' || !config.settings || typeof config.settings !== 'object') return false;
+    if (!config || typeof config !== 'object' || !config.settings || typeof config.settings !== 'object') return null;
     var s = cleanSettings(config.settings), from = cleanProfile(config);
     // A family photo kept as wallpaper is not in the file: it may be gone from this TV.
     if (/^idb:/.test(s.wallpaperPin || '') && p.photos.indexOf(s.wallpaperPin.slice(4)) === -1) s.wallpaperPin = '';
@@ -211,9 +237,10 @@
     // The live settings at once: a Core.save() while a photo behind this is being stored must not undo it.
     if (root.Core) Object.assign(Core.settings, C.defaults, s);
     store.set('home', cleanHome(config.home));
+    var kept = { themes: !Array.isArray(config.themes) || keepThemes(config.themes) };
     if (from.location) p.location = from.location; else delete p.location;
     if (from.birthdays) p.birthdays = from.birthdays; else delete p.birthdays;
-    return true;
+    return kept;
   }
 
   function state() {
@@ -239,13 +266,39 @@
 
   var setupPage = '';   // service/setup.html, read once: a file of this app does not change while it runs
 
-  function readSetupPage(cb) {
-    if (setupPage) return cb(setupPage);
+  function readFile(url, cb) {
     var xhr = new XMLHttpRequest();
-    xhr.open('GET', 'service/setup.html');
-    xhr.onload = function () { setupPage = xhr.responseText || ''; cb(setupPage); };
+    xhr.open('GET', url);
+    xhr.onload = function () { cb(xhr.responseText || ''); };
     xhr.onerror = function () { cb(''); };
     xhr.send();
+  }
+
+  // What setup.html takes from the app: customtheme.js, and the stylesheets its preview of a theme is drawn with.
+  var PART = /<script src="\.\.\/([\w\/.-]+)"><\/script>|<link class="tv" rel="stylesheet" media="not all" href="\.\.\/([\w\/.-]+)">/;
+
+  /**
+   * The service has one page to give, so those files are written into it. One that cannot be read leaves its tag: the
+   * page goes out without it (setup.html does without), and is read again the next time.
+   */
+  function readSetupPage(cb) {
+    if (setupPage) return cb(setupPage);
+    readFile('service/setup.html', function (html) {
+      var done = '', whole = true;
+      (function next(rest) {
+        var m = PART.exec(rest);
+        if (!m) {
+          if (whole) setupPage = done + rest;
+          return cb(done + rest);
+        }
+        readFile(m[1] || m[2], function (text) {
+          if (!text) whole = false;
+          done += rest.slice(0, m.index) + (!text ? m[0] : m[1] ? '<script>' + text + '</script>'
+            : '<style class="tv" media="not all">' + text + '</style>');
+          next(rest.slice(m.index + m[0].length));
+        });
+      })(html);
+    });
   }
 
   /**
@@ -287,7 +340,9 @@
 
   /**
    * Takes what the phone sent. When something arrived: cb(list of names, {city, birthdays, photos, cleared, lost?,
-   * restored?}). A new city is first in CONFIG.locations: the caller sets Core.settings.location = 0.
+   * restored?, theme?, themeGone?, themeLost?}). A new city is first in CONFIG.locations: the caller sets
+   * Core.settings.location = 0. theme: the id of a theme that came, to be put on; themeGone: one was deleted;
+   * themeLost: one could not be kept.
    * After a backup (restored) the page is loaded again once the service has dropped it; before that it would be
    * restored a second time.
    * A photo the TV cannot store stays with the service and is given up after PHOTO_TRIES polls (lost).
@@ -346,7 +401,7 @@
         }
         if (typeof upto === 'number') taken = { run: box.run, upto: upto, done: done };
         syncing = false;
-        if (held.length && !got.length && !lost) {   // nothing new: the photo is still waiting
+        if (held.length && !got.length && !lost && !what.themeLost) {   // nothing new: the photo is still waiting
           if (box.ready === false) publish();
           return;
         }
@@ -378,11 +433,34 @@
           return next();
         }
         if (it.type === 'restore') {
-          if (restore(it.data)) {
+          var kept = restore(it.data);
+          if (kept) {
             restored = { run: box.run, seq: it.seq };
             what.restored = true;
-            what.city = false;   // the place now chosen is the backup's
+            what.city = false;   // the place now chosen is the backup's, and so is the theme
+            delete what.theme;
+            delete what.themeLost;
+            delete what.themesLeftOut;
+            if (!kept.themes) what.themesLeftOut = true;
             got.push(T('cấu hình'));
+          }
+          return next();
+        }
+        if (it.type === 'theme') {
+          if (putTheme(it.data)) {
+            what.theme = it.data.id;
+            var worn = store.get('settings', {}) || {};
+            worn.theme = what.theme;
+            store.set('settings', worn);
+            got.push(T('chủ đề'));
+          } else what.themeLost = true;
+          return next();
+        }
+        if (it.type === 'dropTheme') {
+          if (it.id && CustomTheme.find(it.id) && dropTheme(it.id)) {
+            what.themeGone = true;
+            if (what.theme === it.id) delete what.theme;
+            got.push(T('xóa chủ đề'));
           }
           return next();
         }

@@ -380,7 +380,7 @@
 
   // ---- settings changed ----------------------------------------------------------------------
 
-  function applyTheme() { document.documentElement.setAttribute('data-theme', Core.settings.theme || 'classic'); }   // css/themes.css
+  function applyTheme() { CustomTheme.wear(document.documentElement, Core.settings.theme || 'classic'); }   // css/themes.css
 
   /** returnHome, closeHidden and frameGuard reach the watch service from settings.js itself. */
   function onSetting(key) {

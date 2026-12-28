@@ -31,7 +31,7 @@
   // The only darkening painted into the photo; each page lays its own scrims where its text is.
   var DIM = 'rgba(15, 11, 8, 0.12)';
 
-  // The blur of the glass themes, on a copy a quarter as wide as the screen.
+  // The blur of the glass themes (by their name in themes.css), on a copy a quarter as wide as the screen.
   var GLASS = { aero: 'blur(8px) saturate(1.3)', tvos: 'blur(14px) saturate(1.5)', tvosCrystal: 'blur(6px) saturate(1.15)' };
   // Clear glass hardly darkens what is behind it: no part of its copy is lighter than this (0 to 1), for white text.
   var CALM = { tvosCrystal: 0.4 };
@@ -268,17 +268,17 @@
    * themes.css lays it under each pane, in line with the wallpaper. No other theme pays for it.
    */
   function frost() {
-    var style = document.documentElement.style;
-    if (!GLASS[settings.theme]) return style.removeProperty('--wallGlass');
+    var style = document.documentElement.style, look = CustomTheme.lookOf(settings.theme);
+    if (!GLASS[look]) return style.removeProperty('--wallGlass');
     if (!showing()) return;   // starting up (index.html has put the tiny copy there), or takeDown() has cleared it
     try {
       var c = document.createElement('canvas'), g = c.getContext('2d');
       c.width = 480;
       c.height = 270;
-      g.filter = GLASS[settings.theme];
+      g.filter = GLASS[look];
       g.drawImage(walls[front], -48, -27, 576, 324);   // shows at the edges only, where the blur of the next one fades out
       g.drawImage(walls[front], 0, 0, 480, 270);
-      if (CALM[settings.theme]) calm(g, 480, 270, CALM[settings.theme]);
+      if (CALM[look]) calm(g, 480, 270, CALM[look]);
       style.setProperty('--wallGlass', 'url(' + c.toDataURL('image/jpeg', 0.85) + ')');
       style.removeProperty('--rawShade');
     } catch (e) { style.removeProperty('--wallGlass'); /* a tainted canvas: the glass is only tinted */ }

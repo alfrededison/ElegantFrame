@@ -902,7 +902,9 @@ function loadOf(full) {
 //   POST /api/profile?pin=…     city, birthdays (JSON)
 //   POST /api/photo?pin=…       {kind: 'family', data: 'data:image/jpeg;base64,…'}
 //   POST /api/clear-photos?pin=…
-//   POST /api/restore?pin=…     the configuration out of a backup file: {settings, home, location, birthdays}
+//   POST /api/theme?pin=…       a theme of the family's own (app/js/customtheme.js), its picture in it
+//   POST /api/drop-theme?pin=…  {id}
+//   POST /api/restore?pin=…     the configuration out of a backup file: {settings, home, location, birthdays, themes}
 //   /api/local/…?k=…            only for the home screen: from the TV itself, with its token
 //     POST page                 the setup page, as text
 //     POST state                {pin, state}
@@ -915,7 +917,9 @@ function loadOf(full) {
 // another site or a body that is not JSON. Only /api/local/… allows cross-origin access (the page is file://).
 
 var page = '', pin = '', tvState = null, BODY_MAX = 6 * 1048576;
-var SMALL_MAX = 65536;   // what the phone posts besides photos: a name, a city and thirty birthdays fit many times
+var SMALL_MAX = 65536;   // what the phone posts besides pictures: a name, a city and thirty birthdays fit many times
+// A theme has a picture of 140 000 characters at most (PICTURE_MAX in customtheme.js); a backup has all four themes.
+var LARGE_MAX = { '/api/photo': BODY_MAX, '/api/theme': 163840, '/api/restore': 1048576 };
 var token = '', tokenFrom = '', tokenRefused = false;   // the home screen's secret, and who set it (setToken)
 // What phones sent and the home screen has not stored yet. In memory only, so kept small: when it is full a phone is
 // told to wait (503, full: true).
@@ -938,6 +942,8 @@ function isPhoto(data) {
   }
   return true;
 }
+
+function isThemeId(id) { return typeof id === 'string' && /^own-[a-z0-9]{1,20}$/.test(id); }
 
 var CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type' };
@@ -1094,7 +1100,7 @@ function pinOk(req, res, given) {
 /** false when there is no room: the phone is told, and tries again once the home screen has taken what waits. */
 function queue(item) {
   var size = item.type === 'photo' ? item.data.length : JSON.stringify(item).length;
-  if (item.type === 'photo' ? (inbox.length >= INBOX_MAX || (inbox.length && inboxBytes + size > INBOX_BYTES))
+  if (item.type === 'photo' || size > SMALL_MAX ? (inbox.length >= INBOX_MAX || (inbox.length && inboxBytes + size > INBOX_BYTES))
     : inbox.length >= INBOX_MAX + INBOX_SMALL) return false;
   item.seq = ++inboxSeq;
   item.size = size;
@@ -1196,7 +1202,7 @@ function handle(req, res) {
     if (method !== 'POST') return json(res, 405, { error: 'Không hiểu yêu cầu' });
     if (!isJson(req)) return json(res, 415, { error: 'Dữ liệu không hợp lệ' });
     return readBody(req, res, function (body) {
-      if (body === null) return json(res, 413, { error: path === '/api/photo' ? 'Ảnh quá lớn' : 'Dữ liệu không hợp lệ' });
+      if (body === null) return json(res, 413, { error: path === '/api/photo' || path === '/api/theme' ? 'Ảnh quá lớn' : 'Dữ liệu không hợp lệ' });
       var d = null, item = null;
       try { d = body ? JSON.parse(body) : {}; } catch (e) { /* answered below */ }
       if (!d || typeof d !== 'object' || Array.isArray(d)) return json(res, 400, { error: 'Dữ liệu không hợp lệ' });
@@ -1204,6 +1210,10 @@ function handle(req, res) {
       else if (path === '/api/photo' && (d.kind === undefined || d.kind === 'family') && isPhoto(d.data)) {
         item = { type: 'photo', kind: 'family', data: d.data };
       } else if (path === '/api/clear-photos') item = { type: 'clearPhotos' };
+      // Only what is plainly no theme is refused here: the home screen looks at every value (CustomTheme.clean).
+      else if (path === '/api/theme' && isThemeId(d.id) && typeof d.base === 'string' && (d.picture === undefined || isPhoto(d.picture))) {
+        item = { type: 'theme', data: d };
+      } else if (path === '/api/drop-theme' && isThemeId(d.id)) item = { type: 'dropTheme', id: d.id };
       else if (path === '/api/restore' && d.settings && typeof d.settings === 'object') item = { type: 'restore', data: d };
       else return json(res, 400, { error: 'Không hiểu yêu cầu' });
       if (!queue(item)) {
@@ -1212,7 +1222,7 @@ function handle(req, res) {
       }
       note('nhận từ điện thoại: ' + path.slice(5));
       json(res, 200, { ok: true, pending: inbox.length });
-    }, path === '/api/photo' ? BODY_MAX : SMALL_MAX);
+    }, LARGE_MAX[path] || SMALL_MAX);
   }
   send(res, 404, 'text/plain', 'not found');
 }

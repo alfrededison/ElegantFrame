@@ -62,7 +62,7 @@ function fakeDocument(ids) {
 }
 
 /**
- * A fresh Settings. o: stored (settings on the TV), config (over the test CONFIG), version, net (Platform.network),
+ * A fresh Settings. o: stored (settings on the TV), themes (the family's own), config (over the test CONFIG), version, net (Platform.network),
  * load (what Platform.tvLoad answers; default: nothing measured yet, null: the service is silent), launcher (the Launcher there is; default: one with 5 apps on Home, null: none), service (see state.service).
  * calls.next lists what onClose was given, one entry per call. The clock and the timers are the test's: tick(ms)
  * moves them. A timer set by a timer that fires inside a tick (Core.idle after boot's 4 s) needs a tick of its own.
@@ -124,6 +124,9 @@ function boot(t, o) {
   global.document.getElementById('settings').classList.add('hidden');
   global.document.getElementById('setupPanel').classList.add('hidden');
 
+  delete require.cache[require.resolve('../app/js/customtheme.js')];
+  global.CustomTheme = require('../app/js/customtheme.js');
+  global.CustomTheme.use(o.themes);                    // index.html does it, before the first frame
   delete require.cache[require.resolve('../app/js/core.js')];
   delete require.cache[require.resolve('../app/js/settings.js')];
   delete require.cache[require.resolve('../app/js/wall.js')];
@@ -1468,7 +1471,7 @@ test('settings: a name from the phone goes in as text, never as HTML', (t) => {
 // ---- profile.js: what syncProfile is told ------------------------------------------------------------------
 
 /**
- * profile.js in a context of its own. o: stored (elegantframe.profile on the TV), settings (stored settings), home,
+ * profile.js in a context of its own. o: stored (elegantframe.profile on the TV), settings (stored settings), home, themes,
  * items (what the service's inbox holds), down (true: no request gets an answer), tv (false: the preview),
  * page (the text of service/setup.html). Objects made in there have that context's prototypes: plain() brings
  * them over for deepEqual.
@@ -1481,6 +1484,10 @@ function loadProfile(o) {
   const data = {};
   if (o.settings) data.settings = JSON.stringify(o.settings);
   if (o.home) data.home = JSON.stringify(o.home);
+  if (o.themes) data.themes = JSON.stringify(o.themes);
+  delete require.cache[require.resolve('../app/js/customtheme.js')];
+  const CustomTheme = require('../app/js/customtheme.js');
+  CustomTheme.use(o.themes);
   if (o.stored !== undefined) data.profile = JSON.stringify(o.stored);
   // The service as watch.js is: /api/local/… only with the page's token, an inbox that numbers its items and keeps
   // them until the page says "stored" (ack). net.loseAck: the ack gets no answer and nothing is dropped.
@@ -1508,6 +1515,7 @@ function loadProfile(o) {
           this.responseText = JSON.stringify({ items: box.items, upto: last && last.seq ? last.seq : net.seq, more: !!box.more, run: net.run, ready: net.ready });
         } else this.responseText = JSON.stringify(box);
       } else if (/setup\.html$/.test(url)) this.responseText = net.page;
+      else if (local) this.responseText = (net.files || {})[url] || '';
       else if (/local\/ack$/.test(url)) {
         if (net.loseAck) { if (this.onerror) this.onerror(); return; }
         const { upto, run } = JSON.parse(body);
@@ -1559,16 +1567,16 @@ function loadProfile(o) {
       defaults: { language: 'auto', wallpaper: 'photo', wallpaperEvery: 60, wallpaperPin: '', clock24: true, location: 0 } },
     Platform: { isTV: o.tv !== false, version: () => '0.1.0', serviceKey: () => 'tok-1', store: {
       get: (key, fallback) => (key in data ? JSON.parse(data[key]) : fallback),
-      set: (key, value) => { data[key] = JSON.stringify(value); }
+      set: (key, value) => { if (net.full && key === net.full) return false; data[key] = JSON.stringify(value); return true; }
     } },
-    I18n: { lang: 'vi' }, T: (text) => text, XMLHttpRequest, Date, JSON, Math, String, Array,
+    CustomTheme, I18n: { lang: 'vi' }, T: (text) => text, XMLHttpRequest, Date, JSON, Math, String, Array,
     atob: (text) => { if (/[^A-Za-z0-9+/=]/.test(text)) throw new Error('InvalidCharacterError'); return Buffer.from(text, 'base64').toString('binary'); }
   };
   const Core = sandbox.Core = { settings: Object.assign({}, sandbox.CONFIG.defaults, o.settings),
     save: () => { data.settings = JSON.stringify(Core.settings); } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'js', 'profile.js'), 'utf8'), sandbox);
   const plain = (v) => JSON.parse(JSON.stringify(v));
-  return { Profile: sandbox.Profile, CONFIG: sandbox.CONFIG, Core, data, sent, net, plain, disk,
+  return { Profile: sandbox.Profile, CONFIG: sandbox.CONFIG, Core, CustomTheme, data, sent, net, plain, disk,
     profile: () => JSON.parse(data.profile),
     /** One sync; what the callback was given, or null when it was not called. */
     sync() {
@@ -1865,7 +1873,7 @@ test('profile: a service that was started anew (ready: false) is given the setup
 
 const DALAT = { name: 'Đà Lạt', latitude: 11.94, longitude: 108.44, timezone: 'Asia/Bangkok' };
 const BACKUP = { settings: { language: 'en', wallpaper: 'mix', wallpaperEvery: 15, wallpaperPin: '', clock24: false, location: 1 },
-  home: ['app.one', 'app.two'], location: DALAT, birthdays: ME };
+  home: ['app.one', 'app.two'], location: DALAT, birthdays: ME, themes: [] };
 
 test('profile: a backup taken from one TV and restored on another gives the same configuration, then one reload', () => {
   const from = loadProfile({ settings: BACKUP.settings, home: BACKUP.home, stored: { location: DALAT, birthdays: ME, photos: ['p-1'] } });
@@ -1966,9 +1974,43 @@ test('profile: a setting changed on the TV reaches the service with the next pol
   assert.equal(p.net.state.config.settings.wallpaper, 'black');
 });
 
+/** What setupPhone needs for the themes: a frame that has loaded, canvases, pictures that load. */
+function themeParts(phone) {
+  delete require.cache[require.resolve('../app/js/customtheme.js')];
+  const CustomTheme = require('../app/js/customtheme.js');
+  phone.jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 2, 28, 3, 192, 3, 1, 34, 0, 2, 17, 1, 3, 17, 1]).toString('base64');
+  phone.images = [];
+  const attrs = {}, vars = {}, parts = {}, stage = phone.el('stage');
+  const part = phone.part = (id) => parts[id] || (parts[id] = { setAttribute(k, v) { this[k] = v; } });
+  phone.el('editor').hidden = true;
+  phone.stages = [];
+  phone.worn = () => ({ attrs, vars });
+  stage.contentDocument = { getElementById: part, documentElement: {
+    setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; },
+    style: { setProperty: (k, v) => { vars[k] = v; }, removeProperty: (k) => { delete vars[k]; } } } };
+  Object.defineProperty(stage, 'srcdoc', { set(html) { phone.stages.push(html); this.onload(); } });
+  return {
+    CustomTheme,
+    // phone.hold: they load when the test says so, with phone.held.shift()(), or fail with phone.held.shift()(true).
+    Image: function () { Object.defineProperty(this, 'src', { set(url) {
+      phone.images.push(url);
+      this.naturalWidth = this.naturalHeight = 100;
+      if (phone.hold) (phone.held = phone.held || []).push((broken) => (broken ? this.onerror() : this.onload())); else this.onload();
+    } }); },
+    canvas: () => {
+      const canvas = { toDataURL: () => { phone.drawn = (phone.drawn || 0) + 1; return phone.jpeg; } };
+      canvas.getContext = () => ({ canvas, createLinearGradient: () => ({ addColorStop() {} }), fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, fill() {},
+        drawImage() {}, putImageData() {}, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(4 * w * h).fill(200) }) });
+      return canvas;
+    }
+  };
+}
+
 /**
  * The script of service/setup.html on a phone that is past the PIN, with elements that only remember what was put on
- * them. state: what the TV published. phone.pick(text): a file is chosen; phone.posts: what was sent.
+ * them. state: what the TV published. phone.pick(text): a file is chosen; phone.posts: what was sent. o.themes: the page
+ * has customtheme.js in it, as profile.js puts it there, and canvases that say nothing but phone.jpeg. o.entry: the state
+ * of the history entry it is loaded on. phone.focused: the element with the focus; phone.gone: one no longer in the page.
  */
 async function setupPhone(state, o = {}) {
   const vm = require('node:vm');
@@ -1976,25 +2018,36 @@ async function setupPhone(state, o = {}) {
   const els = {}, rows = [];
   const element = () => {
     const parts = {};
-    return { style: {}, appendChild() {}, setAttribute() {}, remove() { const i = rows.indexOf(this); if (i !== -1) rows.splice(i, 1); },
+    return { style: {}, value: '', focus() { phone.focused = this; }, appendChild() {}, setAttribute() {}, remove() { const i = rows.indexOf(this); if (i !== -1) rows.splice(i, 1); },
       querySelector: (q) => parts[q] || (parts[q] = {}) };
   };
-  const phone = { state, pending: 0, posts: [], blobs: [], asked: [], downloads: [], el: (id) => els[id] || (els[id] = element()), rows };
+  const phone = { state, pending: 0, listeners: {}, entries: 0, timers: [], posts: [], blobs: [], asked: [], downloads: [], el: (id) => els[id] || (els[id] = element()), rows };
   const bdays = phone.el('bdays');
   bdays.appendChild = (row) => rows.push(row);
   Object.defineProperty(bdays, 'innerHTML', { set() { rows.length = 0; } });
-  const settle = async () => { for (let i = 0; i < 20; i++) await null; };
+  const settle = phone.settle = async () => { for (let i = 0; i < 20; i++) await null; };
+  const extra = o.themes ? themeParts(phone) : {};
   vm.runInNewContext(/<script>([\s\S]*)<\/script>/.exec(html)[1], {
-    document: { documentElement: {}, body: element(), getElementById: phone.el, querySelectorAll: (q) => (q === '.bday' ? rows : []),
-      createElement: (tag) => Object.assign(element(), tag === 'a' ? { click() { phone.downloads.push(this.download); } } : {}) },
-    navigator: { language: 'vi-VN' }, localStorage: { getItem: () => null }, sessionStorage: { getItem: () => '123456', setItem() {} },
-    fetch: async (url, req) => {
+    document: { documentElement: {}, body: element(), get activeElement() { return phone.focused; }, contains: (e) => e !== phone.gone, getElementById: phone.el, querySelectorAll: (q) => (q === '.bday' ? rows : []),
+      createElement: (tag) => {
+        const e = Object.assign(element(), tag === 'a' ? { click() { phone.downloads.push(this.download); } } : tag === 'canvas' ? extra.canvas() : {});
+        (phone.made = phone.made || []).push(e);
+        return e;
+      } },
+    CustomTheme: extra.CustomTheme, Image: extra.Image,
+    addEventListener: (name, fn) => { phone.listeners[name] = fn; },
+    history: { state: o.entry || null, pushState() { phone.entries++; }, back() { phone.entries--; phone.listeners.popstate({}); } },
+    navigator: { language: 'vi-VN' }, localStorage: { getItem: () => null, setItem() {} }, sessionStorage: { getItem: () => '123456', setItem() {} },
+    AbortController, fetch: async (url, req) => {
+      phone.signal = req.signal;
       if (req.method === 'POST') phone.posts.push([url.split('?')[0], JSON.parse(req.body)]);
+      if (phone.slow) await phone.slow;
+      if (phone.down) throw new Error('Mất mạng');
       return { ok: true, status: 200, json: async () => ({ state: phone.state, pending: phone.pending }) };
     },
-    Blob: function (parts) { phone.blobs.push(parts.join('')); }, URL: { createObjectURL: () => 'blob:1', revokeObjectURL() {} },
+    Blob: function (parts) { phone.blobs.push(parts.join('')); }, URL: { createObjectURL: (file) => 'blob:' + (file.name || 1), revokeObjectURL() {} },
     FileReader: function () { this.readAsText = (file) => { this.result = file.text; this.onload(); }; },
-    confirm: (text) => { phone.asked.push(text); return o.confirm !== false; }, setTimeout() {}, clearTimeout() {}
+    confirm: (text) => { phone.asked.push(text); return phone.no ? false : o.confirm !== false; }, setTimeout(fn) { phone.timers.push(fn); }, clearTimeout() {}
   });
   await settle();
   phone.press = async (id) => { phone.el(id).onclick(); await settle(); };
@@ -2026,7 +2079,7 @@ test('setup.html: a file that is not a backup, one that is too large, or a "no" 
   const phone = await setupPhone({ birthdays: BA, config: BACKUP });
   const whole = JSON.stringify({ app: 'ElegantFrame', config: BACKUP });
   for (const text of ['', 'not json', 'null', '{}', '{"app":"ElegantFrame","v":1,"localStorage":{}}', '{"app":"Other","config":{"settings":{}}}',
-    '{"app":"ElegantFrame","config":{"settings":7}}', whole + ' '.repeat(60000)]) {
+    '{"app":"ElegantFrame","config":{"settings":7}}', whole + ' '.repeat(1000000)]) {
     await phone.pick(text);
     assert.equal(phone.says(), 'File này không phải file sao lưu tải từ trang này.', text.slice(0, 60));
   }
@@ -2067,4 +2120,605 @@ test('setup.html: a file without birthdays says how many on the TV will go, befo
   quick.pending = 1;
   await quick.pick(none(null));
   assert.match(quick.asked[0], warned);
+});
+
+// ---- themes of the family's own (customtheme.js) --------------------------------------------------------------------
+
+const OWN = [{ id: 'own-a', name: 'Biển', base: 'tvos', colors: { ink: '#001122' } }, { id: 'own-b', name: 'Rừng', base: 'classic' },
+  { id: 'own-c', name: 'Hồng', base: 'aero' }, { id: 'own-d', name: 'Đêm', base: 'tvosClear' }];
+
+test('settings: the family\'s own themes are tiles after the built-in ones, three lines at most, all in sight', (t) => {
+  const s = boot(t, { themes: OWN, stored: { theme: 'own-b' } });
+  s.Settings.open();
+  assert.equal(s.row('Chủ đề').value, 'Rừng');
+  s.goTo('Chủ đề');
+  s.press('ok');
+  const at = () => s.view().rows[s.view().focus].label;
+  assert.deepEqual(s.view().rows.map((r) => r.label), THEMES.concat(OWN.map((o) => o.name)));
+  assert.equal(at(), 'Rừng');
+  assert.equal(s.$('settingsList').classList.contains('three'), true);
+  const tiles = s.$('settingsList').children[0];
+  assert.match(tiles.children[9].children[2].src, /^data:image\/svg\+xml/);
+  assert.match(tiles.children[7].children[2].src, /rainbowWood\.jpg$/);
+  assert.match(String(tiles.style.transform), /translate3d\(0, -?0px, 0\)/, 'the third line needs no scrolling');
+  for (const [key, name] of [['right', 'Hồng'], ['right', 'Đêm'], ['right', 'Đêm'], ['up', 'Khung gỗ'], ['down', 'Đêm'], ['down', 'Đêm']]) {
+    s.press(key);
+    assert.equal(at(), name, key);
+  }
+  s.press('ok');
+  assert.equal(s.saved().theme, 'own-d');
+  assert.deepEqual(s.calls.events, ['theme']);
+
+  const two = boot(t, { themes: [] });                 // none: two lines, as large as ever
+  two.Settings.open('theme');
+  assert.equal(two.$('settingsList').classList.contains('three'), false);
+});
+
+test('settings: a theme from the phone is put on at once; without the one that was on, the default', (t) => {
+  const s = boot(t, { themes: OWN.slice(0, 1), stored: { theme: 'aero' } });
+  const got = (names, what) => { s.state.inbox = (cb) => cb(names, Object.assign({ city: false, birthdays: false, photos: 0, cleared: false }, what)); s.Settings.syncProfile(); };
+  global.CustomTheme.use(OWN.slice(0, 2));             // profile.js has done this by now
+  got(['chủ đề'], { theme: 'own-b' });
+  assert.equal(s.saved().theme, 'own-b');
+  assert.deepEqual(s.calls.events, ['theme', 'profile']);
+
+  global.CustomTheme.use(OWN.slice(1, 2));
+  got(['xóa chủ đề'], { themeGone: true });            // another one went
+  assert.equal(s.saved().theme, 'own-b');
+  global.CustomTheme.use([]);
+  got(['xóa chủ đề'], { themeGone: true });
+  assert.equal(s.saved().theme, 'classic');
+
+  got([], { themeLost: true });
+  assert.deepEqual(s.calls.toast, ['Đã nhận: chủ đề', 'Đã nhận: xóa chủ đề', 'Đã nhận: xóa chủ đề',
+    'TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.']);
+  assert.equal(s.saved().theme, 'classic');
+  got(['cấu hình'], { restored: true, themeLost: true });   // the backup is whole; the theme sent after it did not fit
+  assert.equal(s.calls.toast.pop(), 'TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.');
+  got(['cấu hình'], { restored: true, themesLeftOut: true });
+  assert.equal(s.calls.toast.pop(), 'Đã khôi phục cấu hình, trừ chủ đề riêng: TV không đủ chỗ. Đang tải lại…');
+});
+
+test('profile: a theme from the phone is kept and worn; sent again it is changed, not doubled', () => {
+  const p = loadProfile({ settings: { theme: 'aero', wallpaper: 'mix' }, items: [{ type: 'theme', data: OWN[0] }] });
+  assert.deepEqual(p.sync(), { got: ['chủ đề'], what: { city: false, birthdays: false, photos: 0, cleared: false, theme: 'own-a' } });
+  assert.deepEqual(JSON.parse(p.data.settings), { theme: 'own-a', wallpaper: 'mix' });
+  assert.deepEqual(JSON.parse(p.data.themes).map((o) => [o.id, o.name, o.colors.ink]), [['own-a', 'Biển', '#001122']]);
+  p.net.inbox.items = [{ type: 'theme', data: Object.assign({}, OWN[0], { name: 'Biển đêm' }) }, { type: 'theme', data: OWN[1] }];
+  assert.equal(p.sync().what.theme, 'own-b');
+  assert.deepEqual(p.CustomTheme.all().map((o) => o.name), ['Biển đêm', 'Rừng']);
+
+  p.net.inbox.items = [{ type: 'dropTheme', id: 'own-b' }, { type: 'dropTheme', id: 'own-zz' }, { type: 'dropTheme' }];
+  assert.deepEqual(p.sync(), { got: ['xóa chủ đề'], what: { city: false, birthdays: false, photos: 0, cleared: false, themeGone: true } });
+  assert.deepEqual(JSON.parse(p.data.themes).map((o) => o.id), ['own-a']);
+});
+
+test('profile: a theme that cannot be kept is said so, and nothing the TV had is lost', () => {
+  const none = { city: false, birthdays: false, photos: 0, cleared: false, themeLost: true };
+  const four = loadProfile({ settings: { theme: 'own-a' }, themes: OWN, items: [{ type: 'theme', data: { id: 'own-e', name: 'Năm', base: 'aero' } }] });
+  assert.deepEqual(four.sync(), { got: [], what: none });
+  assert.deepEqual([four.CustomTheme.all().length, JSON.parse(four.data.settings).theme], [4, 'own-a']);
+  assert.equal(four.net.acks.length, 1);               // it is not asked for again and again
+
+  const full = loadProfile({ settings: { theme: 'own-a' }, themes: OWN.slice(0, 1), items: [{ type: 'theme', data: OWN[1] }] });
+  full.net.full = 'themes';
+  assert.deepEqual(full.sync(), { got: [], what: none });
+  assert.deepEqual([full.CustomTheme.all().map((o) => o.id), JSON.parse(full.data.settings).theme], [['own-a'], 'own-a']);
+
+  for (const data of [null, 7, {}, { id: 'own-e', base: 'aero' }, { name: 'Không id', base: 'aero' }, { id: 'own-e', name: 'Đá', base: 'picture', picture: 'https://example.com/a.jpg' }]) {
+    const p = loadProfile({ items: [{ type: 'theme', data }] });
+    assert.deepEqual([p.sync().what.themeLost, p.data.themes], [true, undefined], JSON.stringify(data));
+  }
+});
+
+test('profile: a backup brings the themes back; one from a version without them leaves those of the TV', () => {
+  const from = loadProfile({ settings: { theme: 'own-b' }, themes: OWN.slice(0, 2) });
+  from.CONFIG.defaults.theme = 'classic';
+  from.Profile.publish();
+  const config = from.net.state.config;
+  assert.deepEqual(config.themes.map((o) => o.name), ['Biển', 'Rừng']);
+  const to = loadProfile({ themes: OWN.slice(3), items: [{ type: 'restore', data: config }] });
+  to.CONFIG.defaults.theme = 'classic';
+  to.sync();
+  assert.deepEqual([JSON.parse(to.data.themes), JSON.parse(to.data.settings).theme], [config.themes, 'own-b']);
+  const old = loadProfile({ themes: OWN.slice(3), items: [{ type: 'restore', data: { settings: { wallpaper: 'mix' } } }] });
+  old.sync();
+  assert.deepEqual(JSON.parse(old.data.themes).map((o) => o.id), ['own-d']);
+});
+
+test('profile: a theme sent just before a backup does not take the place of the one in the backup; one sent after it does', () => {
+  const backup = { type: 'restore', data: { settings: { theme: 'own-b' }, themes: OWN.slice(1, 2) } }, theme = { type: 'theme', data: OWN[0] };
+  const run = (items) => {
+    const p = loadProfile({ settings: { theme: 'aero' }, items });
+    p.CONFIG.defaults.theme = 'classic';
+    return { what: p.sync().what, stored: JSON.parse(p.data.settings).theme, live: p.Core.settings.theme, themes: p.CustomTheme.all().map((o) => o.id) };
+  };
+  const before = run([theme, backup]);
+  assert.deepEqual([before.what.theme, before.what.restored, before.stored, before.live, before.themes], [undefined, true, 'own-b', 'own-b', ['own-b']]);
+  const after = run([backup, theme]);
+  assert.deepEqual([after.what.theme, after.stored, after.themes], ['own-a', 'own-a', ['own-b', 'own-a']]);
+});
+
+test('profile: a backup whose themes do not fit is said so, and those of the TV stay', () => {
+  const p = loadProfile({ themes: OWN.slice(0, 1), items: [{ type: 'restore', data: { settings: { wallpaper: 'mix' }, themes: OWN } }] });
+  p.net.full = 'themes';
+  const r = p.sync();
+  assert.deepEqual([r.what.restored, r.what.themesLeftOut, r.what.themeLost], [true, true, undefined]);
+  assert.deepEqual([p.CustomTheme.all().map((o) => o.id), JSON.parse(p.data.settings).wallpaper], [['own-a'], 'mix']);
+  // One that was lost before the backup came is of no interest after it.
+  const q = loadProfile({ items: [{ type: 'theme', data: {} }, { type: 'restore', data: { settings: {}, themes: OWN } }] });
+  assert.equal('themeLost' in q.sync().what, false);
+  // Of two backups the last one counts: here one from a version without themes.
+  const two = loadProfile({ items: [{ type: 'restore', data: { settings: {}, themes: OWN } }, { type: 'restore', data: { settings: {} } }] });
+  two.net.full = 'themes';
+  assert.equal('themesLeftOut' in two.sync().what, false);
+  // The other way round it is the theme that did not fit, not the backup.
+  const f = loadProfile({ items: [{ type: 'restore', data: { settings: {}, themes: OWN } }, { type: 'theme', data: { id: 'own-e', name: 'Năm', base: 'aero' } }] }).sync();
+  assert.deepEqual([f.what.restored, f.what.themeLost, f.what.themesLeftOut], [true, true, undefined]);
+});
+
+test('profile: the page the service gets has customtheme.js and the stylesheets of the preview written into it', () => {
+  const page = '<head><script src="../js/customtheme.js"></script>\n<link class="tv" rel="stylesheet" media="not all" href="../css/base.css"></head><script>1</script>';
+  const p = loadProfile({ page });
+  p.net.files = { 'js/customtheme.js': 'var a = "$& $1";', 'css/base.css': '#a { color: red; }' };
+  p.Profile.publish();
+  assert.equal(p.net.served, '<head><script>var a = "$& $1";</script>\n<style class="tv" media="not all">#a { color: red; }</style></head><script>1</script>');
+  const gone = loadProfile({ page });                  // a file that cannot be read: its tag stays, and the page is served
+  gone.net.files = { 'css/base.css': '' };
+  gone.Profile.publish();
+  assert.equal(gone.net.served, page);
+  gone.net.files = p.net.files;                        // and is read again the next time, then no more
+  gone.Profile.publish();
+  assert.equal(gone.net.served, p.net.served);
+  gone.net.files = {};
+  gone.Profile.publish();
+  assert.equal(gone.net.served, p.net.served);
+
+  // And those are the tags the real page has; nothing written into it may end its script early.
+  const fs = require('node:fs'), path = require('node:path'), app = path.join(__dirname, '..', 'app');
+  const html = fs.readFileSync(path.join(app, 'service', 'setup.html'), 'utf8');
+  const parts = [...html.matchAll(/(?:src|href)="\.\.\/([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(parts, ['js/customtheme.js', 'css/base.css', 'css/home.css', 'css/calendar.css', 'css/weather.css', 'css/drawer.css', 'css/themes.css']);
+  for (const file of parts) assert.doesNotMatch(fs.readFileSync(path.join(app, file), 'utf8'), /<\/(script|style)/i, file);
+  const whole = loadProfile({ page: html });
+  whole.net.files = Object.fromEntries(parts.map((file) => [file, fs.readFileSync(path.join(app, file), 'utf8')]));
+  whole.Profile.publish();
+  assert.doesNotMatch(whole.net.served, /(?:src|href)="\.\.\//);
+});
+
+/** setupPhone with the themes: phone.file(id, text) chooses a file, phone.button(label) is the last one made with it. */
+async function themePhone(themes, o) {
+  const phone = await setupPhone({ version: '0.1.1', birthdays: BA, config: Object.assign({}, BACKUP, { themes }) }, Object.assign({ themes: true }, o));
+  phone.file = async (id, text) => {
+    phone.el(id).files = [{ name: 'biển.json', size: Buffer.byteLength(text), text }];
+    phone.el(id).onchange();
+    await phone.settle();
+  };
+  phone.type = (id, value) => { phone.el(id).value = value; const e = phone.el(id); (e.oninput || e.onchange).call(e); };
+  phone.button = (label) => phone.made.filter((e) => e.textContent === label && e.onclick).pop();
+  return phone;
+}
+const FILE = { app: 'ElegantFrame', type: 'theme', v: 1, name: 'Biển', base: 'tvos', colors: { ink: '#001122', iv: '#EAF6FF' }, tint: 0.5 };
+
+test('setup.html: a chosen theme file is shown first; the TV gets it only with "Gửi lên TV"', async () => {
+  const phone = await themePhone([]);
+  await phone.file('themeFile', JSON.stringify(FILE));
+  assert.equal(phone.el('editor').hidden, false);
+  assert.equal(phone.el('status').textContent, 'Đang xem thử “Biển”, chưa gửi lên TV.');
+  assert.deepEqual([phone.el('thName').value, phone.el('thBase').value, phone.el('thInk').value, phone.el('thTint').value], ['Biển', 'tvos', '#001122', 0.5]);
+  const worn = phone.worn();
+  assert.deepEqual([worn.attrs['data-theme'], worn.vars['--ink'], worn.vars['--iv']], ['tvos', '#001122', '#EAF6FF']);
+  assert.deepEqual(phone.posts, [], 'nothing left the phone');
+
+  phone.type('thGold', '#ffd060');                     // changed under the preview
+  assert.equal(phone.worn().vars['--gold'], '#FFD060');
+  assert.deepEqual(phone.posts, []);
+  await phone.press('sendTheme');
+  assert.equal(phone.posts.length, 1);
+  const [url, sent] = phone.posts[0];
+  assert.equal(url, '/api/theme');
+  assert.match(sent.id, /^own-[a-z0-9]+$/);
+  assert.deepEqual([sent.name, sent.base, sent.colors.gold, sent.tint], ['Biển', 'tvos', '#FFD060', 0.5]);
+  assert.equal(phone.el('status').textContent, 'Đã gửi “Biển”. TV đổi sang chủ đề này sau vài giây.');
+
+  phone.type('thCorner', 10);                          // and once more: the same theme
+  await phone.press('sendTheme');
+  assert.deepEqual([phone.posts[1][1].id, phone.posts[1][1].corner], [sent.id, 10]);
+});
+
+test('setup.html: a file that is no theme says so and opens nothing', async () => {
+  const phone = await themePhone([]);
+  phone.el('editor').hidden = true;
+  const says = () => phone.el('themeMsg').textContent;
+  for (const text of ['', 'not json', 'null', '[]', '{}', JSON.stringify({ app: 'ElegantFrame', config: BACKUP }), JSON.stringify(Object.assign({}, FILE, { base: 7 })), ' '.repeat(6000001)]) {
+    await phone.file('themeFile', text);
+    assert.equal(says(), 'File này không phải file chủ đề của ElegantFrame.', text.slice(0, 40));
+  }
+  await phone.file('themeFile', JSON.stringify(Object.assign({}, FILE, { base: 'neon' })));
+  assert.equal(says(), 'Kiểu nền “neon” không có trong phiên bản này.');
+  assert.deepEqual([phone.el('editor').hidden, phone.posts], [true, []]);
+});
+
+test('setup.html: what cannot be read, has no picture or no name cannot be sent', async () => {
+  const phone = await themePhone([]);
+  await phone.press('newTheme');
+  assert.equal(phone.el('sendTheme').disabled, false);
+  phone.type('thInk', '#f0f0f0');
+  assert.equal(phone.el('sendTheme').disabled, true);
+  assert.match(phone.el('status').textContent, /^Chữ phải sáng hơn/);
+  phone.type('thInk', '#101010');
+  phone.type('thName', '  ');
+  assert.equal(phone.el('status').textContent, 'Đặt tên cho chủ đề rồi mới gửi được.');
+  phone.type('thName', 'Đá');
+  phone.type('thBase', 'picture');
+  assert.equal(phone.el('status').textContent, 'Chọn một ảnh cho khung rồi mới gửi được.');
+  await phone.press('sendTheme');
+  assert.deepEqual(phone.posts, []);
+  // A picture that is an address is not fetched, only refused.
+  await phone.file('themeFile', JSON.stringify(Object.assign({}, FILE, { base: 'picture', picture: 'https://example.com/a.jpg' })));
+  assert.match(phone.el('status').textContent, /^Không đọc được ảnh trong file/);
+  assert.deepEqual(phone.images, []);
+});
+
+test('setup.html: a picture is made again on the phone, whatever the file holds', async () => {
+  const phone = await themePhone([]);
+  await phone.file('themeFile', JSON.stringify(Object.assign({}, FILE, { base: 'picture', picture: 'data:image/png;base64,iVBORw0KGgo=' })));
+  assert.deepEqual(phone.images, ['data:image/png;base64,iVBORw0KGgo=']);
+  await phone.press('sendTheme');
+  assert.equal(phone.posts[0][1].picture, phone.jpeg);
+});
+
+test('setup.html: the same name asks before it replaces, a fifth theme is refused, a deleted one goes from the list', async () => {
+  const no = await themePhone(OWN, { confirm: false });
+  await no.file('themeFile', JSON.stringify(FILE));
+  await no.press('sendTheme');
+  assert.deepEqual([no.asked, no.posts], [['Trên TV đã có chủ đề “Biển”. Thay bằng bản này?'], []]);
+
+  const phone = await themePhone(OWN);
+  await phone.file('themeFile', JSON.stringify(FILE));
+  await phone.press('sendTheme');
+  assert.equal(phone.posts[0][1].id, 'own-a');
+  await phone.file('themeFile', JSON.stringify(Object.assign({}, FILE, { name: 'Mới' })));
+  await phone.press('sendTheme');
+  assert.match(phone.el('status').textContent, /^TV đã có 4 chủ đề riêng/);
+  assert.equal(phone.posts.length, 1);
+  phone.button('Xóa').onclick();                       // the last in the list: Đêm
+  await phone.settle();
+  assert.deepEqual(phone.posts[1], ['/api/drop-theme', { id: 'own-d' }]);
+  await phone.press('sendTheme');
+  assert.equal(phone.posts[2][1].name, 'Mới');
+});
+
+test('setup.html: the theme file it downloads is one it opens again, without the id of this TV', async () => {
+  const phone = await themePhone(OWN.slice(0, 1));
+  phone.button('Tải về').onclick();
+  assert.deepEqual(phone.downloads, ['elegantframe-theme-bien.json']);
+  const file = JSON.parse(phone.blobs[0]);
+  assert.deepEqual([file.app, file.type, file.v, file.name, file.base, file.colors.ink, 'id' in file], ['ElegantFrame', 'theme', 1, 'Biển', 'tvos', '#001122', false]);
+  await phone.file('themeFile', phone.blobs[0]);
+  assert.equal(phone.el('thName').value, 'Biển');
+});
+
+test('setup.html: the editor is a page of its own; "Đóng", Escape and the phone\'s Back close it, not the page', async () => {
+  const phone = await themePhone(OWN.slice(0, 1));
+  const isOpen = () => !phone.el('editor').hidden;
+  assert.equal(isOpen(), false);
+  await phone.press('newTheme');
+  assert.deepEqual([isOpen(), phone.el('page').inert, phone.entries, phone.el('edTitle').textContent], [true, true, 1, 'Chủ đề mới']);
+  await phone.press('closeTheme');
+  assert.deepEqual([isOpen(), phone.el('page').inert, phone.entries], [false, false, 0]);
+
+  phone.button('Sửa').onclick();
+  assert.equal(phone.el('edTitle').textContent, 'Sửa chủ đề');
+  assert.equal(phone.el('status').textContent, 'Đây là bản đang có trên TV. Bạn đổi gì cũng xem thử ở đây trước.');
+  phone.listeners.keydown({ key: 'Escape' });
+  assert.deepEqual([isOpen(), phone.entries], [false, 0]);
+  phone.listeners.keydown({ key: 'Escape' });          // nothing open: nothing to go back from
+  assert.equal(phone.entries, 0);
+  assert.deepEqual(phone.asked, [], 'nothing was changed, so nothing is asked');
+
+  // With changes it asks; "no" keeps the editor, also after the phone's Back.
+  phone.button('Sửa').onclick();
+  phone.type('thCorner', 3);
+  assert.equal(phone.el('status').textContent, 'Đang xem thử thay đổi, chưa gửi lên TV.');
+  phone.no = true;
+  await phone.press('closeTheme');
+  assert.deepEqual([isOpen(), phone.entries, phone.asked], [true, 1, ['Bỏ những thay đổi chưa gửi lên TV?']]);
+  phone.entries--;
+  phone.listeners.popstate({});
+  assert.deepEqual([isOpen(), phone.entries, phone.asked.length], [true, 1, 2]);
+  phone.no = false;
+  phone.entries--;
+  phone.listeners.popstate({});
+  assert.deepEqual([isOpen(), phone.entries], [false, 0]);
+
+  phone.button('Sửa').onclick();                       // sent: nothing left to lose
+  assert.equal(phone.el('thCorner').value, 36, 'the change that was thrown away is gone');
+  phone.type('thCorner', 3);
+  await phone.press('sendTheme');
+  await phone.press('closeTheme');
+  assert.deepEqual([isOpen(), phone.asked.length], [false, 3]);
+});
+
+test('setup.html: a change while a theme is on its way does not let it be sent twice', async () => {
+  const phone = await themePhone([]);
+  let arrive;
+  phone.slow = new Promise((resolve) => { arrive = resolve; });
+  await phone.press('newTheme');
+  await phone.press('sendTheme');
+  assert.equal(phone.el('status').textContent, 'Đang gửi…');
+  phone.type('thCorner', 12);
+  assert.equal(phone.el('sendTheme').disabled, true);
+  await phone.press('sendTheme');
+  assert.equal(phone.posts.length, 1);
+  arrive();
+  await phone.settle();
+  assert.equal(phone.el('sendTheme').disabled, false);
+  await phone.press('sendTheme');                      // the change, to the same theme
+  assert.deepEqual([phone.posts.length, phone.posts[1][1].id, phone.posts[1][1].corner], [2, phone.posts[0][1].id, 12]);
+
+  phone.down = true;                                   // a send that fails can be tried again
+  phone.type('thCorner', 14);
+  await phone.press('sendTheme');
+  assert.deepEqual([phone.el('status').className, phone.el('sendTheme').disabled], ['err', false]);
+});
+
+test('setup.html: another base brings its own look, but never undoes what was chosen', async () => {
+  const phone = await themePhone([]), value = (id) => phone.el(id).value;
+  await phone.press('newTheme');
+  phone.type('thBase', 'aero');
+  assert.deepEqual([value('thInk'), value('thTint'), value('thCorner')], ['#071626', 0.66, 14]);
+  phone.type('thCorner', 30);
+  phone.type('thBase', 'classic');
+  assert.deepEqual([value('thInk'), value('thTint'), value('thCorner')], ['#0f0b08', 0.8, 30]);
+  phone.type('thTint', 0.7);
+  phone.type('thBase', 'aero');                        // each on its own: the colours are still those of the base
+  assert.deepEqual([value('thInk'), value('thTint'), value('thCorner')], ['#071626', 0.7, 30]);
+  phone.type('thBase', 'classic');
+  phone.type('thInk', '#101820');
+  phone.type('thBase', 'tvos');
+  assert.deepEqual([value('thInk'), value('thIv'), value('thTint'), value('thCorner')], ['#101820', '#f7f0e4', 0.7, 30]);
+});
+
+test('setup.html: a picture that is read too late does not land on another theme', async () => {
+  const phone = await themePhone([]);
+  const pick = (name) => { phone.el('pictureFile').files = [{ name }]; phone.el('pictureFile').onchange(); };
+  phone.hold = true;
+  await phone.press('newTheme');
+  phone.type('thBase', 'picture');
+  pick('a.jpg');
+  await phone.press('closeTheme');                     // closed before it was read
+  phone.held.shift()();
+  await phone.settle();
+  assert.equal(phone.el('themeMsg').textContent, '');
+  await phone.press('newTheme');
+  phone.type('thBase', 'picture');
+  assert.equal(phone.el('sendTheme').disabled, true, 'the new one has none');
+  pick('b.jpg');
+  phone.held.shift()();
+  await phone.settle();
+  assert.equal(phone.el('sendTheme').disabled, false);
+
+  pick('c.jpg');                                       // nor does the news that one could not be read
+  await phone.press('closeTheme');
+  await phone.press('newTheme');
+  phone.held.shift()(true);
+  await phone.settle();
+  assert.equal(phone.el('status').textContent, 'Đang xem thử “Chủ đề của tôi”, chưa gửi lên TV.');
+  phone.type('thBase', 'picture');
+  phone.type('thIv', '#FFFFFF');
+  phone.el('thIv').onchange();
+  assert.equal(phone.el('sendTheme').disabled, true, 'nor the picture of the one before, when the text is changed');
+  pick('d.jpg');
+  phone.held.shift()(true);
+  await phone.settle();
+  assert.deepEqual([phone.el('status').textContent, phone.el('status').className], ['Không đọc được ảnh d.jpg', 'err']);
+});
+
+test('setup.html: while a picture is being read the theme is not sent with the one before', async () => {
+  const picture = 'data:image/jpeg;base64,' + Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 1, 14, 1, 224, 3, 1, 34, 0, 2, 17, 1, 3, 17, 1]).toString('base64');
+  const phone = await themePhone([{ id: 'own-p', name: 'Đá', base: 'picture', picture }]);
+  phone.hold = true;
+  phone.button('Sửa').onclick();
+  assert.equal(phone.el('sendTheme').disabled, false, 'its own is there already');
+  phone.held.shift()();
+  await phone.settle();
+  phone.el('pictureFile').files = [{ name: 'a.jpg' }];
+  phone.el('pictureFile').onchange();
+  assert.deepEqual([phone.el('sendTheme').disabled, phone.el('saveTheme').disabled, phone.el('status').textContent], [true, true, 'Đang đọc ảnh…']);
+  await phone.press('sendTheme');
+  assert.equal(phone.posts.length, 0);
+  phone.held.shift()();
+  await phone.settle();
+  assert.equal(phone.el('status').textContent, 'Đang xem thử thay đổi, chưa gửi lên TV.');
+  await phone.press('sendTheme');
+  assert.equal(phone.posts[0][1].picture, phone.jpeg);
+
+  // The picture of a file is part of what was opened: closing it loses nothing.
+  await phone.press('closeTheme');
+  await phone.file('themeFile', JSON.stringify(Object.assign({}, FILE, { base: 'picture', picture })));
+  assert.equal(phone.el('status').textContent, 'Đang đọc ảnh…');
+  phone.held.shift()();
+  await phone.settle();
+  assert.equal(phone.el('sendTheme').disabled, false);
+  await phone.press('closeTheme');
+  assert.deepEqual([phone.el('editor').hidden, phone.asked], [true, []]);
+});
+
+test('setup.html: the editor stays open while a theme is on its way, and keeps it when it does not arrive', async () => {
+  const phone = await themePhone([]), said = () => phone.el('status').textContent, isOpen = () => !phone.el('editor').hidden;
+  let arrive;
+  const send = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 3));   // a new id would be another one: they are made of the time
+    phone.slow = new Promise((resolve) => { arrive = async () => { resolve(); await phone.settle(); }; });
+    await phone.press('sendTheme');
+  };
+  const locked = async () => {
+    assert.deepEqual([phone.el('closeTheme').disabled, said()], [true, 'Đang gửi…']);
+    await phone.press('closeTheme');
+    phone.listeners.keydown({ key: 'Escape' });
+    phone.entries--;
+    phone.listeners.popstate({});                      // the phone's Back
+    await phone.press('newTheme');
+    assert.deepEqual([isOpen(), phone.entries, phone.el('thName').value, phone.asked], [true, 1, 'Một', []]);
+  };
+  await phone.press('newTheme');
+  phone.type('thName', 'Một');
+  phone.down = true;
+  await send();
+  await locked();
+  await arrive();
+  assert.deepEqual([said(), phone.el('status').className, phone.el('closeTheme').disabled, phone.el('sendTheme').disabled], ['Mất mạng', 'err', false, false]);
+  assert.equal(phone.el('edTitle').textContent, 'Chủ đề mới', 'it is not on the TV');
+  phone.type('thBase', 'aero');                        // the draft is as it was: nothing in it was chosen yet
+  assert.equal(phone.el('thInk').value, '#071626');
+
+  phone.down = false;                                  // no answer at all: given up, and sent again as the same theme
+  await send();
+  await locked();
+  assert.equal(phone.signal.aborted, false);
+  phone.timers.pop()();
+  await phone.settle();
+  assert.match(said(), /^TV không trả lời\./);
+  assert.equal(phone.signal.aborted, true, 'called off: it must not arrive after the next one');
+  assert.deepEqual([phone.el('closeTheme').disabled, phone.el('sendTheme').disabled], [false, false]);
+  await arrive();
+  assert.match(said(), /^TV không trả lời\./, 'an answer that comes too late changes nothing');
+  await send();
+  phone.type('thCorner', 5);                           // changed after it was sent: that is not on the TV
+  await locked();
+  await arrive();
+  assert.deepEqual([said(), phone.el('edTitle').textContent], ['Đã gửi “Một”. TV đổi sang chủ đề này sau vài giây.', 'Sửa chủ đề']);
+  assert.equal(new Set(phone.posts.map((post) => post[1].id)).size, 1);
+  phone.timers.pop()();                                // its time is up long after the answer
+  await phone.settle();
+  assert.match(said(), /^Đã gửi/);
+  await phone.press('closeTheme');
+  assert.deepEqual([isOpen(), phone.asked.length], [false, 1]);
+});
+
+test('setup.html: sent again after a failure, a theme is still asked about by its name and counted', async () => {
+  const phone = await themePhone(OWN.slice(0, 1)), sent = () => phone.posts.map((post) => [post[1].id, post[1].name]);
+  await phone.press('newTheme');
+  phone.type('thName', 'Biển');
+  phone.down = true;
+  await phone.press('sendTheme');                      // in the place of the one on the TV, but it does not arrive
+  assert.deepEqual([phone.asked.length, sent()], [1, [['own-a', 'Biển']]]);
+  await phone.press('sendTheme');
+  assert.equal(phone.asked.length, 2, 'the same again: asked again');
+  phone.type('thName', 'Rừng');
+  await phone.press('sendTheme');
+  const id = phone.posts[2][1].id;
+  assert.notEqual(id, 'own-a', 'under another name it is another theme');
+  assert.equal(phone.asked.length, 2);
+
+  phone.type('thName', 'Biển');                        // it has an id by now, which the TV does not know: still asked
+  phone.no = true;
+  await phone.press('sendTheme');
+  assert.deepEqual([phone.asked.length, phone.posts.length], [3, 3]);
+  phone.no = phone.down = false;
+  await phone.press('sendTheme');
+  assert.deepEqual([sent().pop(), phone.el('edTitle').textContent], [['own-a', 'Biển'], 'Sửa chủ đề']);
+  phone.type('thName', 'Sóng');                        // now it is the one on the TV: renamed, and nothing to ask
+  await phone.press('sendTheme');
+  assert.deepEqual([sent().pop(), phone.asked.length], [['own-a', 'Sóng'], 4]);
+
+  // The TV fills up between two attempts: the theme that did not arrive has no place there.
+  const full = await themePhone(OWN.slice(0, 3));
+  await full.press('newTheme');
+  full.down = true;
+  await full.press('sendTheme');
+  full.down = false;
+  full.state.config.themes.push(OWN[3]);
+  await full.press('sendTheme');
+  assert.deepEqual([full.posts.length, full.el('status').textContent], [1, 'TV đã có 4 chủ đề riêng. Xóa bớt một chủ đề rồi gửi lại.']);
+});
+
+test('setup.html: closed, the editor gives the focus back; one entry in the history, and none after a reload', async () => {
+  const phone = await themePhone(OWN.slice(0, 1)), change = phone.button('Sửa');
+  change.focus();
+  change.onclick();
+  assert.equal(phone.focused, phone.el('editor'));
+  await phone.press('closeTheme');
+  assert.equal(phone.focused, change);
+  change.onclick();
+  phone.gone = change;                                 // the list was drawn again meanwhile
+  await phone.press('closeTheme');
+  assert.equal(phone.focused, phone.el('newTheme'));
+
+  await phone.press('newTheme');
+  await phone.file('themeFile', JSON.stringify(FILE));  // in the place of the one that is open
+  assert.equal(phone.entries, 1);
+
+  const again = await themePhone([], { entry: { editor: true } });
+  assert.deepEqual([again.entries, again.el('editor').hidden], [-1, true], 'the entry of the editor that is gone is left');
+});
+
+test('setup.html: the preview has Lịch, Trang chủ and Thời tiết; the days of its month are right', async () => {
+  const phone = await themePhone([]), Lunar = require('../app/js/lunar.js');
+  await phone.press('newTheme');
+  const shown = () => [phone.part('track')['data-page']].concat(['pageCal', 'pageHome', 'pageWx'].filter((id) => phone.part(id).className === 'page on'),
+    ['sceneCal', 'sceneHome', 'sceneWx'].filter((id) => phone.el(id).className === 'on'));
+  assert.deepEqual(shown(), ['home', 'pageHome', 'sceneHome']);
+  await phone.press('sceneCal');
+  assert.deepEqual(shown(), ['cal', 'pageCal', 'sceneCal']);
+  await phone.press('sceneWx');
+  assert.deepEqual(shown(), ['wx', 'pageWx', 'sceneWx']);
+
+  const cells = Array.from(phone.stages[0].matchAll(/<div class="cell([^"]*)"><b>(\d+)<\/b><i>([^<]+)<\/i>/g));
+  assert.equal(cells.length, 42);
+  cells.forEach((cell, i) => {
+    const d = new Date(2026, 10, 30 + i), l = Lunar.fromSolar(d.getDate(), d.getMonth() + 1, d.getFullYear());
+    const lunar = l.day === 1 ? '1/' + l.month : l.day === 15 ? 'Rằm' : String(l.day);
+    assert.deepEqual([+cell[2], cell[3], /\bout\b/.test(cell[1]), /\bwe\b/.test(cell[1])],
+      [d.getDate(), lunar, d.getMonth() !== 11, d.getDay() % 6 === 0], d.toDateString());
+  });
+  assert.match(cells[25][1], /today sel/);
+});
+
+test('setup.html: opened again in another language, the preview speaks it too', async () => {
+  const phone = await themePhone([]);
+  await phone.press('newTheme');
+  await phone.press('closeTheme');
+  await phone.press('newTheme');
+  assert.equal(phone.stages.length, 1, 'the same language: the same preview');
+  await phone.press('closeTheme');
+  phone.el('lang').onclick({ preventDefault() {} });
+  await phone.press('newTheme');
+  assert.equal(phone.stages.length, 2);
+  assert.match(phone.stages[0], /Trang chủ/);
+  assert.doesNotMatch(phone.stages[1], /Trang chủ/);
+  assert.equal(phone.el('edTitle').textContent, 'New theme');
+});
+
+test('setup.html: the picture of a theme on the TV is made again for a darker text, and only then', async () => {
+  const picture = 'data:image/jpeg;base64,' + Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 1, 14, 1, 224, 3, 1, 34, 0, 2, 17, 1, 3, 17, 1]).toString('base64');
+  const p = await themePhone([{ id: 'own-p', name: 'Đá', base: 'picture', colors: { iv: '#F0F0F0' }, picture }]);
+  const sent = async () => { await p.press('sendTheme'); return p.posts[p.posts.length - 1][1].picture; };
+  p.button('Sửa').onclick();
+  await p.settle();
+  assert.equal(await sent(), picture, 'untouched');
+  const text = (colour) => { p.type('thIv', colour); p.el('thIv').onchange(); };
+  text('#FFFFFF');
+  assert.equal(await sent(), picture, 'lighter text reads on it as it is');
+  text('#B0B0B0');
+  assert.equal(await sent(), p.jpeg, 'made again');
+  text('#F0F0F0');
+  assert.equal(await sent(), picture, 'and back');
+});
+
+test('setup.html: the field for the name takes no more than the TV shows, and says how much is left', async () => {
+  const phone = await themePhone([]);
+  await phone.press('newTheme');
+  assert.deepEqual([phone.el('thName').maxLength, phone.el('thCount').textContent], [15, '14/15']);
+  phone.type('thName', 'Đá');
+  assert.equal(phone.el('thCount').textContent, '2/15');
+  await phone.file('themeFile', JSON.stringify(Object.assign({}, FILE, { name: 'Phòng khách mùa hè năm nay' })));
+  assert.equal(phone.el('thName').value, 'Phòng khách mùa');
+});
+
+test('setup.html: without customtheme.js in it the page has no themes, and all the rest', async () => {
+  const phone = await setupPhone({ birthdays: BA, config: BACKUP });
+  assert.equal(phone.el('themes').hidden, true);
+  assert.equal(phone.rows.length, 1);
 });

@@ -128,20 +128,28 @@
     ['rainbowNight', T('Cầu vồng đêm'), T('Màu than ánh nhẹ dải màu cầu vồng')],
     ['rainbowWood', T('Khung gỗ'), T('Mặt gỗ óc chó trầm trong khung gỗ sồi, như khung tranh')]
   ];
+  /** The built-in ones, then the family's own (customtheme.js): as many again as came from the phone. */
+  function themes() {
+    return THEMES.concat(CustomTheme.all().map(function (own) {
+      return [own.id, own.name, T('Chủ đề riêng của nhà bạn, sửa hoặc xóa bằng điện thoại'), CustomTheme.tile(own)];
+    }));
+  }
   function themeIndex() {
     for (var i = 0; i < THEMES.length; i++) { if (THEMES[i][0] === settings.theme) return i; }
-    return 0;
+    var own = CustomTheme.all().indexOf(CustomTheme.find(settings.theme));
+    return own === -1 ? 0 : THEMES.length + own;
   }
   // A stored theme that is gone is the default for everyone: themes.css would dress the page in half of one.
-  settings.theme = THEMES[themeIndex()][0];
+  function settleTheme() { if (!CustomTheme.find(settings.theme)) settings.theme = THEMES[themeIndex()][0]; }
+  settleTheme();
 
   var themePage = {
     title: T('Chủ đề'),
     grid: true,
     rows: function () {
-      return THEMES.map(function (theme, i) {
+      return themes().map(function (theme, i) {
         return {
-          label: theme[1], hint: theme[2], picture: 'img/theme/' + theme[0] + '.jpg',
+          label: theme[1], hint: theme[2], picture: theme[3] || 'img/theme/' + theme[0] + '.jpg',
           tick: function () { return themeIndex() === i; },
           run: function () {
             if (themeIndex() === i) return;
@@ -339,7 +347,7 @@
     title: T('Giao diện'),
     rows: function () {
       return [
-        { label: themePage.title, open: themePage, value: function () { return THEMES[themeIndex()][1]; } },
+        { label: themePage.title, open: themePage, value: function () { return themes()[themeIndex()][1]; } },
         onOff('clock24', T('Đồng hồ 24 giờ')),
         onOff('showLunar', T('Hiện ngày âm')),
         choice('pageMotion', T('Chuyển trang'), [['slide', T('Trượt')], ['fade', T('Mờ dần')]], applyMotion,
@@ -386,7 +394,8 @@
   var phonePage = {
     title: T('Cài đặt bằng điện thoại / máy tính'),
     rows: function () {
-      return [T('Đặt được thành phố, sinh nhật và ảnh gia đình.'), T('Sao lưu và khôi phục cấu hình bằng một file.'),
+      return [T('Đặt được thành phố, sinh nhật và ảnh gia đình.'), T('Tạo hoặc tải lên chủ đề của riêng bạn.'),
+        T('Sao lưu và khôi phục cấu hình bằng một file.'),
         T('Bấm OK để hiện mã QR và mã PIN.')].map(function (text) { return { label: text, info: true }; });
     }
   };
@@ -501,6 +510,7 @@
     $('settingsBack').style.visibility = stack.length > 2 ? 'visible' : 'hidden';   // a page inside a group
     rowsEl.innerHTML = '';
     setClass($('settingsList'), 'grid', !!page.grid);
+    setClass($('settingsList'), 'three', !!page.grid && paneRows.length > 2 * GRID_COLS);
     rowEls = paneRows.map(function (row) {
       var el = document.createElement('div'), lbl = document.createElement('span'), val = document.createElement('span');
       el.className = row.picture ? 'thTile' : 'inputRow' + (row.info ? ' info' : '');
@@ -544,9 +554,10 @@
         if (val.textContent !== text) val.textContent = text;
       }
     }
-    first = inside() ? windowFirst(first, focus, rows.length, VISIBLE) : 0;
+    var visible = shownPage().grid ? paneRows.length : VISIBLE;   // tiles all fit (sheets.css)
+    first = inside() ? windowFirst(first, focus, rows.length, visible) : 0;
     rowsEl.style.transform = 'translate3d(0, ' + (-first * ROW_PITCH) + 'px, 0)';
-    var t = thumb(first, paneRows.length, VISIBLE, LIST_HEIGHT);
+    var t = thumb(first, paneRows.length, visible, LIST_HEIGHT);
     setClass(barEl, 'hidden', !t);
     if (t) {
       barEl.style.height = t.height + 'px';
@@ -763,22 +774,32 @@
   function syncProfile() {
     Profile.sync(function (got, what) {
       what = what || {};
-      if ((!got || !got.length) && !what.lost) return;
-      // profile.js wrote this into the stored settings; without it here the next Core.save() would undo that.
+      if ((!got || !got.length) && !what.lost && !what.themeLost) return;
+      // profile.js wrote these into the stored settings; without them here the next Core.save() would undo that.
       if (what.city) { settings.location = 0; Core.save(); }
+      if (what.theme || what.themeGone) {
+        if (what.theme) settings.theme = what.theme;
+        settleTheme();   // the one that was on may be the one deleted
+        Core.save();
+        Core.emit('settings', 'theme');
+      }
       Core.emit('settings', 'profile');
       var parts = [];
       if (what.city) parts.push(T('thành phố'));
       if (what.birthdays) parts.push(T('sinh nhật'));
       if (what.photos) parts.push(T('ảnh gia đình'));
       if (what.cleared) parts.push(T('xóa ảnh gia đình'));
+      if (what.theme) parts.push(T('chủ đề'));
+      if (what.themeGone) parts.push(T('xóa chủ đề'));
       var text = T('Đã nhận: {0}', parts.join(', '));
       if (what.restored) text = T('Đã khôi phục cấu hình. Đang tải lại…');
       // The phone said "sent": a photo the TV then could not keep must be said here, before anything else that came.
+      if (what.themeLost) text = T('TV không lưu được chủ đề vừa gửi. Xóa bớt một chủ đề riêng rồi gửi lại.');
+      if (what.themesLeftOut) text = T('Đã khôi phục cấu hình, trừ chủ đề riêng: TV không đủ chỗ. Đang tải lại…');
       if (what.lost) text = T('TV không lưu được {0} ảnh, có thể đã hết chỗ. Hãy gửi lại sau.', what.lost);
       if (setup) {
         serviceSilent = false;   // it has just answered
-        setGot(text, what.lost ? 'bad' : 'got');
+        setGot(text, what.lost || what.themeLost || what.themesLeftOut ? 'bad' : 'got');
       } else {
         Core.toast(text);
         if (open) draw();

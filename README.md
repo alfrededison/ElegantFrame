@@ -2,7 +2,7 @@
 
 Màn hình chính cho TV Samsung The Frame: đồng hồ, lịch âm, thời tiết và ứng dụng của bạn trên một tấm hình nền đẹp.
 
-**[Cài lên TV](#cài-lên-tv)** · **[Dùng nhanh](#dùng-nhanh)** · **[English](README.en.md)**
+**[Cài lên TV](#cài-lên-tv)** · **[Tự làm chủ đề](#tự-làm-chủ-đề)** · **[Dùng nhanh](#dùng-nhanh)** · **[English](README.en.md)**
 
 ![Trang chủ: đồng hồ, ngày âm, sự kiện sắp tới, thời tiết và hàng ứng dụng](docs/screens/home.jpg)
 
@@ -35,6 +35,33 @@ Bấm Xuống ở Trang chủ là thấy tất cả ứng dụng trên TV, cùng
 
 *Ảnh chụp từ bản xem thử trên máy tính, với dữ liệu mẫu. Xem thêm trong [docs/screens](docs/screens/).*
 
+## Tự làm chủ đề
+
+Ngoài 8 chủ đề có sẵn, bạn làm được chủ đề của riêng nhà mình ngay trên điện thoại hoặc máy tính, không cần biết CSS:
+
+- **Chọn màu** cho nền khung, chữ, điểm nhấn và ô đang chọn; chỉnh độ đậm nhạt, bo góc và viền khung.
+- **Lấy ảnh của bạn làm mặt khung**: vân gỗ, đá, vải… Chỗ quá sáng được làm tối bớt để chữ dễ đọc.
+- **Xem thử trước khi gửi** trên cả ba trang Lịch, Trang chủ và Thời tiết. TV chỉ đổi khi bạn bấm *Gửi lên TV*.
+- **Lưu thành file** để chia sẻ, hoặc mở file người khác gửi.
+
+![Trình sửa chủ đề trên máy tính, đang xem thử trang Thời tiết](docs/screens/theme-editor.jpg)
+
+Cùng chủ đề đó trên điện thoại, rồi trên TV:
+
+<table>
+<tr>
+<td rowspan="2" width="38%"><img src="docs/screens/theme-phone.jpg" alt="Trình sửa chủ đề trên điện thoại"></td>
+<td><img src="docs/screens/home-own.jpg" alt="Trang chủ trên TV với chủ đề Cẩm thạch"></td>
+</tr>
+<tr>
+<td><img src="docs/screens/weather-own.jpg" alt="Thời tiết trên TV với chủ đề Cẩm thạch"></td>
+</tr>
+</table>
+
+Mở *Cài đặt → Điện thoại / máy tính* trên TV, quét mã QR (hoặc gõ địa chỉ hiện trên TV vào máy tính) rồi nhập mã PIN, và
+vào mục *Chủ đề riêng*. Muốn thử ngay thì tải [cam-thach.json](docs/themes/cam-thach.json), chủ đề trong ảnh, rồi bấm
+*Mở file chủ đề…*. TV giữ được tối đa 4 chủ đề riêng. [Định dạng file](docs/ky-thuat.md#chủ-đề-riêng)
+
 ## Dùng nhanh
 
 | Phím | Ở Trang chủ |
@@ -50,7 +77,7 @@ Trong *Lịch* và *Thời tiết*: 🔵 đổi chủ đề.
 
 **Cài đặt bằng điện thoại.** Mở *Cài đặt → Điện thoại / máy tính*, quét mã QR bằng điện thoại cùng Wi-Fi
 rồi nhập mã PIN trên TV. Từ đó bạn đặt thành phố, sinh nhật, gửi ảnh gia đình, và sao lưu hoặc khôi phục cấu hình bằng
-một file.
+một file. Đây cũng là nơi [tự làm chủ đề](#tự-làm-chủ-đề).
 
 ![Mã QR và mã PIN để cài đặt bằng điện thoại](docs/screens/setup.jpg)
 

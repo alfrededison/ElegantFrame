@@ -18,10 +18,12 @@
   <!-- Wallpaper: the photo with its darkening painted in (wall.js), under everything. -->
   <!-- A 64×36 copy of the last wallpaper, painted on the very first frame while the full photo is read. -->
   <div id="wallPre"></div>
+  <script src="js/customtheme.js"></script>
   <script>(function () { try {
     var read = function (key) { try { return JSON.parse(localStorage.getItem('elegantframe.' + key)); } catch (e) { return null; } };
     var t = read('wallThumb'), st = read('settings') || {};
-    if (st.theme) document.documentElement.setAttribute('data-theme', st.theme);   // home.js does it again, with the defaults
+    CustomTheme.use(read('themes'));
+    if (st.theme) CustomTheme.wear(document.documentElement, st.theme);   // home.js does it again, with the defaults
     if (t && st.wallpaper !== 'black') {
       document.getElementById('wallPre').style.backgroundImage = 'url(' + t + ')';
       document.documentElement.style.setProperty('--wallGlass', 'url(' + t + ')');   // a glass theme's, until wall.js has a better one

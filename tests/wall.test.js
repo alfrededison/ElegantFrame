@@ -151,6 +151,8 @@ function boot(opts) {
   global.Profile = { photoUrl: (url, cb) => cb(/^idb:/.test(url) ? 'blob:full-' + url.slice(4) : url) };
 
   for (const f of ['core', 'backdrop', 'wall']) delete require.cache[require.resolve('../app/js/' + f + '.js')];
+  delete require.cache[require.resolve('../app/js/customtheme.js')];
+  global.CustomTheme = require('../app/js/customtheme.js');
   global.Core = require('../app/js/core.js').Core;
   global.Backdrop = require('../app/js/backdrop.js').Backdrop;
   global.Backdrop.pool = (choice, cb) => {
@@ -184,6 +186,11 @@ test('wall: the glass themes get a blurred copy of the photo, the others none', 
   p.setting('theme', 'tvos');
   assert.match(p.props['--wallGlass'], /^url\(data:image\/jpeg/);
   p.setting('theme', 'rainbow');   // its panes have a picture of their own (themes.css)
+  assert.equal(p.props['--wallGlass'], undefined);
+  global.CustomTheme.use([{ id: 'own-a', name: 'Biển', base: 'aero' }, { id: 'own-b', name: 'Rừng', base: 'classic' }]);
+  p.setting('theme', 'own-a');     // one of the family's own has the glass of the look it is based on
+  assert.match(p.props['--wallGlass'], /^url\(data:image\/jpeg/);
+  p.setting('theme', 'own-b');
   assert.equal(p.props['--wallGlass'], undefined);
 });
 

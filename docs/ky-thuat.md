@@ -104,9 +104,40 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 - Mã PIN 6 số tạo một lần cho mỗi TV. Nhập sai 5 lần từ một máy (hoặc 20 lần tính chung) thì khóa 30 giây; mỗi lần sau
   lâu gấp đôi, nhiều nhất 1 giờ. Mã này chỉ ngăn người cùng mạng sửa bừa, không phải lớp bảo mật mạnh.
 - Ảnh được thu nhỏ còn 1920×1080 trên điện thoại trước khi gửi. TV giữ nhiều nhất 60 ảnh, ảnh cũ nhất nhường chỗ.
-- File sao lưu (JSON) tải từ trang này giữ cài đặt, hàng ứng dụng ở Trang chủ, thành phố và sinh nhật; không có ảnh gia
-  đình và mã PIN. Khôi phục thì thay toàn bộ những mục đó, ảnh trên TV giữ nguyên, rồi màn hình chính tự tải lại. Cần cả
-  ảnh thì dùng `tvdev.py backup` (hai loại file không dùng lẫn cho nhau).
+- File sao lưu (JSON) tải từ trang này giữ cài đặt, hàng ứng dụng ở Trang chủ, thành phố, sinh nhật và chủ đề riêng (kèm
+  ảnh của chúng); không có ảnh gia đình và mã PIN. Khôi phục thì thay toàn bộ những mục đó, ảnh trên TV giữ nguyên, rồi
+  màn hình chính tự tải lại. File của bản cũ, chưa có chủ đề riêng, thì không đụng tới chủ đề riêng trên TV. Cần cả ảnh gia
+  đình thì dùng `tvdev.py backup` (hai loại file không dùng lẫn cho nhau).
+- Chủ đề riêng cũng làm ở trang này, xem [bên dưới](#chủ-đề-riêng).
+
+### Chủ đề riêng
+
+Mục *Chủ đề riêng* mở trình sửa thành một trang phủ kín màn hình, có bản xem thử: một khung chứa Lịch, Trang chủ và Thời
+tiết, vẽ bằng chính các file CSS của TV. Mở một file chủ đề cũng chỉ là xem thử; TV chỉ đổi khi bấm *Gửi lên TV*. TV giữ
+nhiều nhất 4 chủ đề riêng, hiện sau 8 chủ đề có sẵn trong *Cài đặt → Giao diện → Chủ đề*. File chủ đề là JSON, chỉ có giá
+trị, không có CSS. Có sẵn một file mẫu: [cam-thach.json](themes/cam-thach.json).
+
+```json
+{ "app": "ElegantFrame", "type": "theme", "v": 1,
+  "name": "Gỗ sáng", "base": "picture",
+  "colors": { "ink": "#1C140E", "iv": "#F8F1E7", "gold": "#EBCB8B", "focus": "#F8F1E7" },
+  "tint": 0.25, "corner": 16,
+  "frame": { "color": "#D6B286", "width": 9 },
+  "picture": "data:image/jpeg;base64,…" }
+```
+
+| Trường | Ý nghĩa |
+|---|---|
+| `name` | tên, nhiều nhất 15 ký tự (vừa chỗ dưới ô chủ đề trên TV), dài hơn thì bị cắt |
+| `base` | kiểu nền: `classic`, `aero`, `tvos`, `tvosCrystal`, `tvosClear`, hoặc `picture` (khung là một ảnh, như *Khung gỗ*) |
+| `colors` | `ink` nền khung, `iv` chữ, `gold` màu nhấn, `focus` chỗ remote đang đứng; dạng `#RRGGBB`. Chữ phải sáng hơn nền khung rõ rệt |
+| `tint` | nền khung đậm nhạt, tới 0.95; mỗi kiểu nền có mức thấp nhất riêng |
+| `corner` | bo góc, 0 đến 44px |
+| `frame` | viền khung, dày 0 đến 12px; `null` là không có |
+| `picture` | chỉ với `base: "picture"`: ảnh nằm ngay trong file, không nhận đường dẫn. Điện thoại vẽ lại ảnh thành JPEG 960×540, làm tối chỗ quá sáng, không quá khoảng 100 KB |
+
+Trường nào thiếu hoặc sai thì lấy theo kiểu nền. Cả điện thoại lẫn TV đều đọc file bằng `app/js/customtheme.js`; TV kiểm tra
+lại mọi giá trị trước khi lưu.
 
 ## TV liên lạc với đâu
 
@@ -176,6 +207,11 @@ tiếng Anh của lời giải thích; xem thử mọi màn hình bằng `node t
 <tên>`. Kính mờ của Aero Vista, Crystal Glass và Apple TV không dùng `backdrop-filter`: `wall.js` làm mờ hình nền một lần cho mỗi ảnh (độ
 mờ của từng chủ đề nằm trong `GLASS`; kính trong thì thêm `CALM`, độ sáng tối đa sau chữ trắng), và mỗi tấm kính vẽ đúng phần nằm sau nó, nên dời một tấm kính thì phải sửa `--gx`,
 `--gy` của nó. Kính trong suốt không cần bản mờ: hình nền thật hiện qua khung, chữ trắng tự có bóng.
+
+Chủ đề riêng (gửi từ điện thoại, xem [Chủ đề riêng](#chủ-đề-riêng)) mang `data-theme` của kiểu nền nó chọn, thêm `data-custom`;
+`customtheme.js` tính các biến màu từ vài giá trị của nó và đặt vào `style` của `<html>`. Vì vậy màu nào viết thẳng trong
+`themes.css` thì chủ đề riêng không đổi được: hãy dùng biến, hoặc thêm luật vào phần cuối file đó. Trang cài đặt chỉ là một
+file HTML, nên `profile.js` ghép `customtheme.js` và CSS của TV vào trước khi giao cho dịch vụ nền.
 
 **Cấu hình mặc định** nằm trong `app/config.js`. Cài đặt của từng nhà thì đặt trên TV hoặc bằng điện thoại, đừng ghi vào
 file đó.

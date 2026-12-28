@@ -866,6 +866,30 @@ async function main() {
     }, (s) => s.clock === '07:05' && /26/.test(s.dateLine) && home0(s));
   }
 
+  // ---- Themes of the family's own ---------------------------------------------------------------
+  if (runs('own themes')) {
+    const own = [{ id: 'own-a', name: 'Biển', base: 'tvos', colors: { ink: '#001122' } }, { id: 'own-b', name: 'Rừng', base: 'classic', frame: { color: '#C0A060', width: 8 } },
+      { id: 'own-c', name: 'Hồng', base: 'aero' }, { id: 'own-d', name: 'Đêm', base: 'tvosClear' }];
+    await begin('Own themes', { settings: { theme: 'own-a' }, store: { themes: own } });
+    const worn = () => page.evaluate(() => { const e = document.documentElement; return [e.getAttribute('data-theme'), e.hasAttribute('data-custom'), getComputedStyle(e).getPropertyValue('--ink').trim()]; });
+    report(same(await worn(), ['tvos', true, '#001122']), 'the page starts in the theme of its own', JSON.stringify(await worn()));
+    await step('the page of themes: twelve, the remote on the one that is on', async () => { await sheet(); await toRow('Chủ đề'); await tap('Enter'); },
+      (s) => s.setLabels.length === 12 && s.setLabel === 'Biển' && s.setTick);
+    const fits = await page.evaluate(() => {
+      const list = document.getElementById('settingsList').getBoundingClientRect();
+      return Array.from(document.querySelectorAll('.thTile')).every((e) => {
+        const r = e.getBoundingClientRect();
+        return e.querySelector('img').naturalWidth > 0 && r.top >= list.top && r.bottom <= list.bottom;
+      });
+    });
+    report(fits, 'all three lines are in sight, every tile with its picture', String(fits));
+    await step('Right, OK → the next one, with its frame', async () => { await tap('ArrowRight'); await tap('Enter'); }, (s) => s.setLabel === 'Rừng' && s.setTick);
+    report(await page.evaluate(() => document.documentElement.hasAttribute('data-frame')), 'the frame is on', '');
+    await step('Up, OK → a built-in one, and nothing of the other stays', async () => { await tap('ArrowUp'); await tap('Enter'); }, (s) => s.setLabel === 'Cầu vồng' && s.setTick);
+    const left = await page.evaluate(() => [document.documentElement.getAttribute('data-theme'), document.documentElement.hasAttribute('data-custom'), document.documentElement.style.getPropertyValue('--ink')]);
+    report(same(left, ['rainbow', false, '']), 'the page wears only the built-in one', JSON.stringify(left));
+  }
+
   // ---- Fade --------------------------------------------------------------------------------------
   if (runs('fade')) {
     await begin('Fade mode', { settings: { pageMotion: 'fade' } });
