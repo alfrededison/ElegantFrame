@@ -179,3 +179,11 @@ test('customtheme: themes.css knows every look, and every variable the rules for
   assert.ok(own.length > 1000);
   for (const m of own.matchAll(/var\((--[\w-]+)(,)?/g)) assert.ok(m[2] || ['--glassTint'].includes(m[1]) || el.vars[m[1]], m[1]);
 });
+
+test('customtheme: the sample theme the README offers is whole, picture and all', () => {
+  const CT = fresh(), file = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'docs', 'themes', 'cam-thach.json'), 'utf8'));
+  assert.deepEqual([file.app, file.type], ['ElegantFrame', 'theme']);
+  assert.deepEqual(CT.faults(CT.fill(file)), []);
+  assert.equal(CT.clean(file).picture, file.picture);
+  assert.equal(CT.clean(file).name, 'Cẩm thạch');
+});

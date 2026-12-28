@@ -57,7 +57,7 @@ Components, data and artwork:
 - Bricolage Grotesque font — SIL Open Font License 1.1, Copyright 2022 The Bricolage Grotesque Project Authors
   (https://github.com/ateliertriay/bricolage) — app/fonts/OFL-BricolageGrotesque.txt
 - app/img/theme/ and docs/screens/ are screenshots of this app, made by tools/shots.js. The wallpaper in them,
-  tools/shots-wall.jpg, was drawn by a script for this project
+  tools/shots-wall.jpg, and the marble in docs/themes/cam-thach.json were drawn by scripts for this project
   (no photographer; the project's own licence).
 
 Not part of the app, used to install or develop it, and not redistributed here: Apps2Samsung

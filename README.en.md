@@ -2,7 +2,7 @@
 
 A home screen for Samsung The Frame TVs: the clock, a lunar calendar, the weather and your apps on a beautiful wallpaper.
 
-**[Installing](#installing)** · **[Quick start](#quick-start)** · **[Tiếng Việt](README.md)**
+**[Installing](#installing)** · **[Make your own theme](#make-your-own-theme)** · **[Quick start](#quick-start)** · **[Tiếng Việt](README.md)**
 
 ![Home: clock, lunar date, coming events, weather and the app row](docs/screens/home-en.jpg)
 
@@ -36,6 +36,36 @@ Press Down on Home for all the apps on the TV, along with live TV and the HDMI i
 *Taken from the preview on a computer, with sample data. Some are in Vietnamese; the app itself is fully available in
 English. More in [docs/screens](docs/screens/).*
 
+## Make your own theme
+
+Besides the 8 built-in themes, you can make your own on a phone or a computer, with no CSS:
+
+- **Choose the colours** of the panels, the text, the accents and the selected item; set how solid the panels are, their
+  round corners and their frame.
+- **Use your own picture for the panels**: wood, stone, fabric… Parts that are too light are darkened, so the text stays
+  readable.
+- **See it before you send it**, on all three pages: Calendar, Home and Weather. The TV changes only when you press *Send
+  to the TV*.
+- **Save it as a file** to share, or open one that somebody sent you.
+
+![The theme editor on a computer, previewing the Weather page](docs/screens/theme-editor-en.jpg)
+
+The same theme on a phone, then on the TV:
+
+<table>
+<tr>
+<td rowspan="2" width="38%"><img src="docs/screens/theme-phone-en.jpg" alt="The theme editor on a phone"></td>
+<td><img src="docs/screens/home-own.jpg" alt="Home on the TV with the marble theme"></td>
+</tr>
+<tr>
+<td><img src="docs/screens/weather-own.jpg" alt="Weather on the TV with the marble theme"></td>
+</tr>
+</table>
+
+Open *Settings → Phone or computer* on the TV, scan the QR code and go to *Your own themes*. To try it right away, download
+[cam-thach.json](docs/themes/cam-thach.json), the theme in the pictures, and press *Open a theme file…*. The TV keeps up
+to 4 themes of your own. [File format](docs/ky-thuat.md#chủ-đề-riêng) (in Vietnamese)
+
 ## Quick start
 
 | Key | On Home |
@@ -51,9 +81,7 @@ In *Calendar* and *Weather*: 🔵 change the theme.
 
 **Setting up from a phone.** Open *Settings → Phone or computer*, scan the QR code with a phone on the same
 Wi-Fi, and enter the PIN shown on the TV. You can then set the city and birthdays, send family photos, and
-back up or restore the configuration as one file. You can also make themes of your own: choose the colours, a picture
-for the panels and a frame, or open a theme file, and see it on the phone before it is sent to the TV
-([file format, in Vietnamese](docs/ky-thuat.md#chủ-đề-riêng)).
+back up or restore the configuration as one file. This is also where you [make your own theme](#make-your-own-theme).
 
 ![QR code and PIN for setting up from a phone](docs/screens/setup.jpg)
 

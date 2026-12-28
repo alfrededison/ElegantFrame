@@ -31,6 +31,7 @@ if (!base) { console.error('usage: node tools/shots.js <preview URL> [--wall dus
 const BIRTHDAY = { profile: { birthdays: [{ name: 'Mẹ', day: 4, month: 1, lunar: false }] } };
 const DUSK = fs.readFileSync(path.join(__dirname, 'shots-wall.jpg'));
 const LOOKS = ['classic', 'aero', 'tvosCrystal', 'tvosClear', 'tvos', 'rainbow', 'rainbowNight', 'rainbowWood'];
+const OWN = path.join(__dirname, '..', 'docs', 'themes', 'cam-thach.json');   // a theme file as anyone can open it
 const KEEP = ['9Ur5IzDKqV.TizenYouTube', 'org.tizen.netflix-app', 'OxWOiJOOyr.vtv'];
 
 (async () => {
@@ -87,6 +88,28 @@ const KEEP = ['9Ur5IzDKqV.TizenYouTube', 'org.tizen.netflix-app', 'OxWOiJOOyr.vt
       fs.writeFileSync(path.join(dir, look + '.jpg'), Buffer.from(jpg, 'base64'));
       console.log('app/img/theme/' + look + '.jpg');
     }
+  }
+
+  /**
+   * The theme editor of the setup page (the page itself, with no TV behind it) with the theme file OWN open: on a phone or
+   * a laptop, showing the scene behind this button.
+   */
+  async function editor(name, device, locale, button) {
+    if (only && name.indexOf(only) === -1) return;
+    const ctx = await browser.newContext(Object.assign({ locale }, device));
+    const pg = await ctx.newPage();
+    pg.on('pageerror', (e) => problems.push('editor: ' + (e.stack || e.message)));
+    await pg.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ state: { birthdays: [], config: { settings: {}, themes: [] } } }) }));
+    await pg.goto(base.replace(/\/$/, '') + '/service/setup.html');
+    await pg.fill('#pin', '123456');
+    await pg.click('#go');
+    await pg.setInputFiles('#themeFile', OWN);
+    await pg.waitForFunction(() => !document.getElementById('sendTheme').disabled);
+    await pg.click(button);
+    await pg.waitForTimeout(1200);
+    await pg.screenshot({ path: path.join(out, name + '.jpg'), type: 'jpeg', quality: 88 });
+    console.log(name + '.jpg');
+    await ctx.close();
   }
 
   async function finish() {
@@ -174,6 +197,19 @@ const KEEP = ['9Ur5IzDKqV.TizenYouTube', 'org.tizen.netflix-app', 'OxWOiJOOyr.vt
     await shot('home-' + look);
     await toWx();
     await shot('weather-' + look);
+  }
+
+  const own = Object.assign(JSON.parse(fs.readFileSync(OWN, 'utf8')), { id: 'own-shots' });
+  await begin({ theme: own.id }, { themes: [own] });
+  await tap('ArrowRight');
+  await shot('home-own');
+  await toWx();
+  await shot('weather-own');
+  const laptop = { viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1.4 };
+  const phone = { viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  for (const [end, locale] of [['', 'vi-VN'], ['-en', 'en-US']]) {
+    await editor('theme-editor' + end, laptop, locale, '#sceneWx');
+    await editor('theme-phone' + end, phone, locale, '#sceneHome');
   }
 
   await finish();
