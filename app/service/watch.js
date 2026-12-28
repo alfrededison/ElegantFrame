@@ -751,7 +751,7 @@ function clean() {
 // Read every 5 s and kept by the minute for an hour, with the apps in front: whoever wonders why the TV was slow looks
 // after the fact. Not the load average, which stays high on a Samsung TV that has nothing to do.
 
-var LOAD_MS = t(5000), LOAD_MINUTES = 60, loadAt = 0, cpuLast = null, cpuNow = null, ramNow = null;
+var LOAD_MS = t(5000), FIRST_MS = t(2000), LOAD_MINUTES = 60, loadAt = 0, cpuLast = null, cpuNow = null, ramNow = null;
 var minutes = [];         // [{at, apps: [{name} | null], cpu: [%], ram: [%]}], a value for every 5 s, oldest first
 var PEAK_READS = 6;       // a minute with fewer is no peak: opening any app keeps the processor busy for a moment
 var opened = null;        // {ids, left}: the app opened with 'stop'. Not watched, only asked for its name (askOpened)
@@ -839,17 +839,61 @@ function askOpened() {
   });
 }
 
+// The home screen says when the TV is at its limit, as it then answers the remote late (listenFor hands it on): from
+// HIGH_ON % on, HIGH_READS reads in a row, because opening any app keeps the processor busy for a moment. While the home
+// screen starts, when everybody waits for it, one read is enough. Over once it was below HIGH_OFF % as many times.
+var HIGH_ON = 80, HIGH_OFF = 60, HIGH_READS = 2, HIGH_KEPT = 10;
+var high = null;          // {at, since, seen, percent (the most), starting}, while it lasts
+var highs = [];           // the last ones that are over, for /status
+var highRun = 0;          // reads in a row that speak for a change
+var homeAt = 0;           // when the home screen was loaded
+
+function isStarting() { return homeAt > 0 && Math.abs(Date.now() - homeAt) < MINUTE; }
+
+function watchHigh(reads) {
+  var now = Date.now();
+  if (cpuNow === null) return endHigh();   // the service was paused, or cannot read it: not known
+  if (high) {
+    high.seen = now;
+    high.percent = Math.max(high.percent, cpuNow);
+  }
+  highRun = (high ? cpuNow < HIGH_OFF : cpuNow >= HIGH_ON) ? highRun + reads : 0;
+  if (highRun < (!high && isStarting() ? 1 : HIGH_READS)) return;
+  if (high) return endHigh();
+  highRun = 0;
+  high = { at: new Date(now).toString(), since: now, seen: now, percent: cpuNow, starting: isStarting() };
+  arrived();
+}
+
+function endHigh() {
+  highRun = 0;
+  if (!high) return;
+  highs.push({ at: high.at, seconds: Math.max(0, Math.round((high.seen - high.since) / 1000)), percent: high.percent, starting: high.starting });
+  if (highs.length > HIGH_KEPT) highs.shift();
+  high = null;
+  arrived();
+}
+
+/** The home screen has just been loaded: the last read counts at once. */
+function homeStarts() {
+  homeAt = Date.now();
+  if (!high && cpuNow !== null) watchHigh(1);
+}
+
 function measure() {
   var now = Date.now(), gap = now - loadAt;
-  if (gap >= 0 && gap < LOAD_MS) return;   // (below 0: the TV's clock was set back)
+  // (below 0: the TV's clock was set back.) The first number takes two reads: the second one does not wait as long.
+  if (gap >= 0 && gap < (cpuNow === null && cpuLast ? FIRST_MS : LOAD_MS)) return;
   loadAt = now;
   // A TV that is overloaded lets this service wait as well: such a read stands for all the time since the last one, or
-  // the worst moments would be the ones that do not count. After more than a minute the service was paused.
+  // the worst moments would be the ones that do not count. After more than a minute the service was paused. At least one:
+  // the first number comes after FIRST_MS.
   var times = 1;
   if (gap > MINUTE) cpuLast = null;
-  else if (gap > 0) times = Math.round(gap / LOAD_MS);
+  else if (gap > 0) times = Math.max(1, Math.round(gap / LOAD_MS));
   cpuNow = readCpu();
   ramNow = readRam();
+  watchHigh(times);
   minutes = minutes.filter(function (m) { return m.at <= now && now - m.at <= LOAD_MINUTES * MINUTE; });
   var minute = minutes[minutes.length - 1];
   // A minute that begins with a long wait began with it, not at the end of it: else it would take in up to two minutes.
@@ -910,7 +954,8 @@ function loadOf(full) {
 //     POST state                {pin, state}
 //     GET  inbox                {items, upto, more, run, ready}; reading removes nothing. ready false: the service
 //                               started anew and needs page and state again
-//     GET  arrivals?seen=n      {n, receiving, waiting, last}: what phones are sending; answered when n changes (listenFor)
+//     GET  arrivals?seen=n      {n, receiving, waiting, last, cpu}: what phones are sending, and the % when the TV is at its
+//                               limit (else 0); answered when n changes (listenFor). start=1: the page has just been loaded
 //     GET  load                 how busy the TV is (loadOf)
 //     POST ack                  {upto, run}: everything up to that number is stored, and only now dropped
 //
@@ -1166,7 +1211,7 @@ function answerListener() {
   listener = null;
   clearTimeout(asked.timer);
   try {
-    json(asked.res, 200, { n: arrivals, receiving: receiving, waiting: inbox.length, last: inboxSeq });
+    json(asked.res, 200, { n: arrivals, receiving: receiving, waiting: inbox.length, last: inboxSeq, cpu: high ? high.percent : 0 });
   } catch (e) { /* closed */ }
 }
 
@@ -1217,6 +1262,7 @@ function statusOf(full) {
     watching: watched ? (full ? watched.ids : NEEDS_PIN) : null, watchingSeen: watched ? !!watched.seenRunning : null,
     dropped: dropped && !full ? { ids: NEEDS_PIN, at: dropped.at } : dropped, load: loadOf(full),
     knownApps: known.length, tvUptimeS: tvUptimeS(), closeAfterMin: closeAfter / MINUTE, inbox: inbox.length, received: received,
+    cpuHigh: { now: high ? { at: high.at, percent: high.percent, starting: high.starting } : null, last: highs },
     setupReady: !!(page && pin), paired: !!token, full: full, log: full ? log : openLog
   };
 }
@@ -1249,7 +1295,10 @@ function handle(req, res) {
       box.ready = !!(page && pin);   // false: this service was started anew and has yet to be given page and PIN
       return json(res, 200, box);
     }
-    if (path === '/api/local/arrivals' && method === 'GET') return listenFor(res, query(url, 'seen'));
+    if (path === '/api/local/arrivals' && method === 'GET') {
+      if (query(url, 'start')) homeStarts();
+      return listenFor(res, query(url, 'seen'));
+    }
     if (path === '/api/local/load' && method === 'GET') return json(res, 200, loadOf(true));
     if (method !== 'POST') return json(res, 405, {});
     return readBody(req, res, function (body) {

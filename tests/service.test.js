@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 
@@ -14,6 +15,11 @@ const SOURCE = fs.readFileSync(SERVICE, 'utf8');
 const HOME = 'ElegantFrm.Home';
 const TOKEN = '0123456789abcdef0123456789abcdef';
 const PIN = '483921';
+/** A /proc whose counters stand still: the service gets no number out of it. */
+const IDLE = fs.mkdtempSync(path.join(os.tmpdir(), 'ef-proc-'));
+fs.writeFileSync(path.join(IDLE, 'stat'), 'cpu  100 0 0 100 0 0 0 0 0 0\n');
+fs.writeFileSync(path.join(IDLE, 'meminfo'), 'MemTotal: 2048000 kB\nMemAvailable: 1024000 kB\n');
+test.after(() => fs.rmSync(IDLE, { recursive: true, force: true }));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -28,7 +34,8 @@ async function start(t, opt = {}) {
     launch() {},
   } };
   // A TV that is not there: nothing in these tests is about watching apps.
-  const env = { ELEGANTFRAME_PORT: '0', ELEGANTFRAME_SPEED: String(opt.speed || 1), ELEGANTFRAME_TV_PORT: '9', ELEGANTFRAME_UPTIME: '/nonexistent' };
+  const env = { ELEGANTFRAME_PORT: '0', ELEGANTFRAME_SPEED: String(opt.speed || 1), ELEGANTFRAME_TV_PORT: '9', ELEGANTFRAME_UPTIME: '/nonexistent',
+    ELEGANTFRAME_PROC: opt.proc || IDLE };                       // never how busy this computer is
   const module = { exports: {} };
   vm.compileFunction(SOURCE, ['require', 'module', 'exports', 'tizen', 'process'], { filename: SERVICE })(
     require, module, module.exports, tizen, { env });
@@ -566,6 +573,37 @@ test('arrivals: a slow phone is on its way for as long as it sends, however long
   assert.deepEqual(await listen(''), on, 'still coming in, and nothing else happened');
   req.end('"birthdays":[]' + ' '.repeat(75) + '}');
   assert.deepEqual([(await listen(on.n)).receiving, (await listen('')).waiting], [0, 1]);
+});
+
+test('arrivals: the home screen hears at once when the TV is at its limit, and when that is over', async (t) => {
+  const proc = fs.mkdtempSync(path.join(os.tmpdir(), 'ef-busy-')), now = { cpu: 95 }, ran = { busy: 5000, idle: 90000 };
+  const write = () => {
+    ran.busy += now.cpu;
+    ran.idle += 100 - now.cpu;
+    // In one step (rename): the service must not read half a file.
+    fs.writeFileSync(path.join(proc, 'new'), 'cpu  ' + [ran.busy, 0, 0, ran.idle, 0, 0, 0, 0, 0, 0].join(' ') + '\n');
+    fs.renameSync(path.join(proc, 'new'), path.join(proc, 'stat'));
+  };
+  write();
+  fs.copyFileSync(path.join(IDLE, 'meminfo'), path.join(proc, 'meminfo'));
+  const writing = setInterval(write, 5);
+  t.after(() => { clearInterval(writing); fs.rmSync(proc, { recursive: true, force: true }); });
+  const run = await start(t, { speed: 20, proc });
+  await run.publish();
+  const { listen } = halfway(run);
+  const first = await listen('&start=1');
+  const busy = first.cpu ? first : await listen(first.n);
+  assert.ok(busy.cpu >= 90, 'at its limit: ' + busy.cpu);
+  assert.deepEqual([busy.receiving, busy.waiting], [0, 0]);
+  const over = listen(busy.n);
+  now.cpu = 5;
+  const calm = await over;
+  assert.equal(calm.cpu, 0);
+  assert.ok(calm.n > busy.n, 'told, not only answered because the time was up');
+  const s = (await run.call('GET', '/status')).json().cpuHigh;                 // without the PIN: no app is named in it
+  assert.equal(s.now, null);
+  assert.deepEqual(Object.keys(s.last[0]), ['at', 'seconds', 'percent', 'starting']);
+  assert.equal(s.last[0].starting, true);
 });
 
 test('arrivals: a phone that falls silent is not waited for, but is heard of again when the rest does come', async (t) => {

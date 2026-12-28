@@ -16,12 +16,14 @@
 
   // A group shows eight rows at a time; sheets.css has the same numbers (a 72px row + 4px under it).
   var VISIBLE = 8, ROW_PITCH = 76, LIST_HEIGHT = VISIBLE * ROW_PITCH - 4;
+  var LISTEN_MS = 1500;        // after the start, when the first screen is up
   var SETUP_POLL_MS = 20000;   // how often the open setup panel asks the service for what the phone sent
   var SETUP_RETRY_MS = 3000;   // a service that was just started is asked once more before the panel says it is silent
   var QUIET_MS = 2000;         // a phone sends photos one by one: what came is taken in once it has paused this long
   // What came has the panel's line to itself this long, and trouble longer, before the ring may have it back.
   var CAME_MS = 2400, TROUBLE_MS = 8000;
   var LOAD_POLL_MS = 5000;     // as often as the service measures
+  var STRAIN_SAID_MS = 600000;   // a TV at its limit: said in words this often at most, else only marked
   var SERVICE_PORT = 8702;
   var HOME_MAX = 7;            // apps on the Home row at most
   var DAY_MS = 86400000;
@@ -52,6 +54,7 @@
   var setupTimer = null, setupUrl = null, started = false;
   var setupRun = 0, retryTimer = null, serviceMisses = 0, serviceSilent = false;
   var arriving = false, quietTimer = null, takenUpTo = 0;   // what a phone is sending: see onArrivals
+  var strain = 0, strainSaidAt = 0;   // how hard the TV is at work when it is at its limit, in %: see showStrain
   var lostSoFar = 0;                // photos the TV could not keep since the ring came up
   var result = null, resultTimer = null;   // {text, state}: what came last, on the panel that is open
 
@@ -805,6 +808,15 @@
     drawLine();
   }
 
+  /** cpu: the % when the TV is at its limit, else 0. The words are for the first time; how it went is in /status. */
+  function showStrain(cpu) {
+    if (document.hidden) cpu = 0;   // the words would be lost on nobody; the way back asks anew (Profile.listen)
+    if (!cpu === !strain) return;
+    strain = cpu;
+    var due = !setup && Math.abs(Date.now() - strainSaidAt) >= STRAIN_SAID_MS;
+    if (Core.strained(cpu ? T('TV đang bận (CPU {0}%), có thể hơi chậm', cpu) : '', due)) strainSaidAt = Date.now();
+  }
+
   /**
    * What Profile.listen hears. New items are taken in as soon as the phone has paused, not with the next poll. Those the
    * TV could not store wait for the polls: they are given up after so many tries (profile.js).
@@ -814,6 +826,7 @@
     if (!news) takenUpTo = 0;   // a service that was started again counts from 1
     if (!arriving) lostSoFar = 0;
     showArriving(!!news && (news.receiving > 0 || news.waiting > 0));
+    showStrain((news && news.cpu) || 0);
     if (!arriving || news.receiving > 0 || news.last === takenUpTo) return;
     quietTimer = setTimeout(function take() {
       if (document.hidden) return;   // taken in on the way back (home.js), when somebody sees what the TV says about it
@@ -885,8 +898,10 @@
 
   /** The service needs the setup page and the PIN before a phone can open it; none of this is urgent. */
   function boot() {
+    // Sooner, and not when the page is idle: how hard the TV is at work matters most while it starts all this.
+    setTimeout(function () { Profile.listen(onArrivals); }, LISTEN_MS);
     setTimeout(function () {
-      Core.idle(function () { Profile.publish(); syncProfile(); Profile.listen(onArrivals); checkUpdate(); });
+      Core.idle(function () { Profile.publish(); syncProfile(); checkUpdate(); });
     }, 4000);
   }
 
