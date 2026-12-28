@@ -25,8 +25,8 @@ const SETUP = 'Điện thoại / máy tính';
 
 // Each group of the sheet and its rows. The two lists that TV and phone fill in are looked at in their own tests.
 const GROUPS = {
-  'Hình nền': ['Kiểu hình nền', 'Chọn hình nền', 'Đổi hình nền mỗi'],
   'Giao diện': ['Chủ đề', 'Đồng hồ 24 giờ', 'Hiện ngày âm', 'Chuyển trang'],
+  'Hình nền': ['Kiểu hình nền', 'Chọn hình nền', 'Đổi hình nền mỗi'],
   'Thời tiết': ['Vị trí', 'Hiện thời tiết ở Trang chủ'],
   'Ứng dụng': ['Ứng dụng ở Trang chủ', 'Sắp xếp Trang chủ', 'Xếp Tất cả ứng dụng'],
   'TV và Art Mode': ['Về màn hình này khi thoát ứng dụng', 'Đóng ứng dụng chạy ẩn sau', 'The Frame: chờ hết Art Mode', 'Cài đặt của TV'],
@@ -229,7 +229,8 @@ test('settings: the rows of the focused group show beside it, without a focus or
     assert.equal(hint(), '');
     s.press('down');
   });
-  assert.equal(labels().length, 3);                    // the phone's entry says what it is for
+  s.goTo(SETUP);
+  assert.equal(labels().length, 4);                    // the phone's entry says what it is for
   s.goTo('Hình nền');
   s.press('ok');
   assert.match(hint(), /Chưa có ảnh gia đình/);
@@ -248,7 +249,7 @@ test('settings: the rows of the focused group show beside it, without a focus or
   s.press('ok');
   s.Settings.reset();
   s.Settings.open();
-  assert.deepEqual(look(), { inside: false, title: 'Hình nền', back: 'hidden', focused: [0], current: [], row: [] });
+  assert.deepEqual(look(), { inside: false, title: 'Giao diện', back: 'hidden', focused: [0], current: [], row: [] });
   assert.equal(groups().length, MAIN.length);          // built once
 });
 
@@ -1688,8 +1689,8 @@ test('settings: Up on the first entry goes to the last and Down on the last to t
   s.press('up');
   assert.equal(at(), SETUP);
   s.press('down');
-  assert.equal(at(), 'Hình nền');
-  assert.equal(s.$('settingsTitle').textContent, 'Hình nền', 'the rows beside it follow');
+  assert.equal(at(), 'Giao diện');
+  assert.equal(s.$('settingsTitle').textContent, 'Giao diện', 'the rows beside it follow');
 
   // A list that scrolls comes along, both ways.
   s.goTo('Thông tin');

@@ -740,7 +740,7 @@ async function main() {
   // ---- Settings sheet ----------------------------------------------------------------------------
   if (runs('settings')) {
     await begin('Settings');
-    await step('OK on "Cài đặt" → the sheet, first group', sheet, (s) => s.owner === 'settings' && s.setLabel === 'Hình nền' && s.setLabels.length === 8 && !s.setInside);
+    await step('OK on "Cài đặt" → the sheet, first group', sheet, (s) => s.owner === 'settings' && s.setLabel === 'Giao diện' && s.setLabels.length === 8 && !s.setInside);
     await step('Down / Up walk the groups', async () => { await tap('ArrowDown', 3); await tap('ArrowUp'); }, (s) => s.setRow === 2);
     const holdDown = async () => {
       await page.keyboard.down('ArrowDown');
@@ -952,7 +952,7 @@ async function main() {
     const overlap = await page.evaluate(() => { const a = document.querySelector('#drawer .drCount').getBoundingClientRect(), b = document.querySelector('#drawer .drLegend .legend').getBoundingClientRect(); return Math.round(b.left - a.right); });
     report(overlap >= 24, 'pick mode: the count and the legend do not meet', overlap + 'px between them');
     await step('OK on an app → "Preview: opens …"', async () => { await tap('g'); await tap('r'); await tap('Enter'); }, (s) => /^Preview: opens /.test(s.toast));
-    await step('settings sheet', async () => { await tap('Escape'); await sheet(); }, (s) => s.owner === 'settings' && s.setTitle === 'Settings' && s.setLabel === 'Wallpaper' && s.setLabels.length === 8);
+    await step('settings sheet', async () => { await tap('Escape'); await sheet(); }, (s) => s.owner === 'settings' && s.setTitle === 'Settings' && s.setLabel === 'Look' && s.setLabels.length === 8);
     await clean('settings');
     await step('setup panel', async () => { await toRow('Phone or computer'); await tap('Enter'); }, (s) => s.owner === 'setup');
     await clean('setup panel');

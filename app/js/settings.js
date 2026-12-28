@@ -411,10 +411,10 @@
 
   // The hint of a group is always on the screen, under its name: one short line (sheets.css cuts what is longer).
   var GROUPS = [
-    { label: wallpaperPage.title, open: wallpaperPage, hint: T('Nguồn ảnh, chọn ảnh'),
-      icon: glyph('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/>') },
     { label: lookPage.title, open: lookPage, hint: T('Chủ đề, đồng hồ, ngày âm'),
       icon: glyph('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') },
+    { label: wallpaperPage.title, open: wallpaperPage, hint: T('Nguồn ảnh, chọn ảnh'),
+      icon: glyph('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/>') },
     { label: weatherPage.title, open: weatherPage, hint: T('Vị trí, hiện ở Trang chủ'),
       icon: glyph('<path d="M7 19h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 12.1 3.5 3.5 0 0 0 7 19z"/>') },
     { label: appsPage.title, open: appsPage, hint: T('Chọn và sắp xếp'),
