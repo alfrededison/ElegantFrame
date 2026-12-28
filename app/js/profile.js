@@ -543,11 +543,14 @@
 
   var LISTEN_MS = 40000;         // the service answers within 25 s, with or without news
   var LISTEN_GAP_MS = 200, LISTEN_RETRY_MS = 5000;
+  // Until it has answered once, the service may only just be starting, as this page is: asked again sooner, a few times.
+  var starting = true, START_RETRY_MS = 1500, startTries = 5;
   var listening = 0;             // which call of listen() is the current one
 
   /**
    * cb(news) whenever something changes in what phones are sending: {receiving: how many requests are still coming in,
-   * waiting: how many items the service holds for sync(), last: the number of the newest one}. cb(null): not known, as
+   * waiting: how many items the service holds for sync(), last: the number of the newest one}, or in how hard the TV is
+   * at work (cpu: % when it is at its limit, else 0). cb(null): not known, as
    * the service does not answer or nobody sees this page. Goes on for good; another call starts afresh, which gives
    * the state of things at once.
    */
@@ -557,7 +560,7 @@
     (function ask() {
       if (mine !== listening) return;
       if (root.document && document.hidden) return heard(null);
-      request('GET', '/api/local/arrivals?seen=' + seen, undefined, function (answer) {
+      request('GET', '/api/local/arrivals?seen=' + seen + (starting ? '&start=1' : ''), undefined, function (answer) {
         if (mine !== listening) return;   // the page asked anew meanwhile
         var news = null;
         try { news = JSON.parse(answer || 'null'); } catch (e) { /* no news */ }
@@ -566,7 +569,8 @@
       function heard(news) {
         var same = news && news.n === seen;   // nothing happened for as long as the service waits
         seen = news ? news.n : '';
-        setTimeout(ask, news ? LISTEN_GAP_MS : LISTEN_RETRY_MS);
+        if (news) starting = false;
+        setTimeout(ask, news ? LISTEN_GAP_MS : starting && startTries-- > 0 ? START_RETRY_MS : LISTEN_RETRY_MS);
         if (!same) cb(news);
       }
     })();

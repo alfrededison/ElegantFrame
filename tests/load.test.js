@@ -9,6 +9,7 @@ const vm = require('node:vm');
 const SERVICE = require.resolve('../app/service/watch.js');
 const SOURCE = fs.readFileSync(SERVICE, 'utf8');
 const HOME = 'ElegantFrm.Home';
+const TOKEN = '0123456789abcdef0123456789abcdef';
 
 /**
  * The service with everything it touches replaced. now: cpu (% busy), free (MemAvailable of 2000 MB, null: a kernel that
@@ -21,7 +22,7 @@ function start(device) {
   const clock = { at: Date.UTC(2026, 0, 10, 5) };
   const ran = { busy: 5000, idle: 90000 };
   const asked = [], launched = [];
-  let tick = null, request = null;
+  let tick = null, request = null, handle = null;
 
   class FakeDate extends Date {
     constructor(...a) { super(...(a.length ? a : [clock.at])); }
@@ -43,7 +44,7 @@ function start(device) {
   };
   const http = {
     request: () => ({ on() {}, end() {}, abort() {}, setTimeout() {} }),   // the Art Mode channel: no answer
-    createServer: () => ({ on() {}, listen() {} }),
+    createServer: (fn) => { handle = fn; return { on() {}, listen() {} }; },
     get(o, cb) {
       const on = {};
       cb({ statusCode: 200, on: (name, fn) => { on[name] = fn; } });
@@ -61,6 +62,16 @@ function start(device) {
   service.onStart();
   return {
     now, clock, asked, launched, load: () => service._status().load, log: () => service._status().log.map((l) => l.slice(9)),
+    high: () => service._status().cpuHigh,
+    /** The home screen has been loaded, and asks for the first time; the % it hears (0: the TV is not at its limit). */
+    homeStarts() {
+      request = { appControl: { data: [{ key: 'token', value: [TOKEN] }] }, callerAppId: HOME };
+      service.onRequest();
+      let text = '';
+      handle({ url: '/api/local/arrivals?seen=&start=1&k=' + TOKEN, method: 'GET', headers: { host: '127.0.0.1:8702' }, socket: { remoteAddress: '127.0.0.1' }, connection: { remoteAddress: '127.0.0.1' }, on() {} },
+        { setHeader() {}, writeHead() {}, end: (s) => { text = String(s); } });
+      return JSON.parse(text).cpu;
+    },
     /** The user opens this app from the home screen; '' = goes back to it. free: with "return to this screen" and the
      *  closing of background apps switched off, so that nothing but the measuring asks about it. */
     show(app, free) {
@@ -187,7 +198,7 @@ test('load: with "return to this screen" off the app is named all the same, and 
   s.show('YouTube', true);
   s.pass(120);
   assert.deepEqual([s.load().cpuPeak.app, s.load().ramPeak.app], ['YouTube', 'YouTube']);
-  assert.equal(s.asked.filter((id) => id === 'YouTube').length, 24, 'asked once with each read');
+  assert.equal(s.asked.filter((id) => id === 'YouTube').length, 25, 'asked once with each read');   // after 1 s, 3 s, and every 5 s from there
 
   // A TV too busy to answer: the app is taken to be where it was.
   s.now.cpu = 100;
@@ -305,4 +316,95 @@ test('load: a number the TV does not give is explained in the log, once', () => 
   s.now.stat = null;
   s.pass(15);
   assert.deepEqual([s.load().cpu, s.load().ram.percent], [50, 50]);
+});
+
+// ---- at its limit: what the home screen says so on ----------------------------------------------------------------
+
+test('load: the first number, which comes sooner than the others, is part of the history', () => {
+  const s = start();
+  s.now.cpu = 90;
+  s.pass(23);                                          // numbers after 3, 8, 13, 18 and 23 s
+  assert.equal(s.load().cpuPeak, null);
+  s.pass(5);                                           // the sixth, enough for a peak (PEAK_READS)
+  assert.deepEqual(s.load().cpuPeak, { percent: 90, agoMin: 1, app: null });
+});
+
+test('high: two reads in a row at 80 % or more, until two in a row are below 60 %', () => {
+  const s = start();
+  s.pass(8);                                           // reads after 1, 3 and 8 s
+  s.now.cpu = 95;                                      // an app is opened: busy for a moment
+  s.pass(5);
+  s.now.cpu = 30;
+  s.pass(5);
+  assert.deepEqual(s.high(), { now: null, last: [] });
+
+  s.now.cpu = 80;
+  s.pass(5);
+  assert.equal(s.high().now, null);
+  s.now.cpu = 97;
+  s.pass(5);
+  assert.deepEqual([s.high().now.percent, s.high().now.starting], [97, false]);
+  assert.equal(Date.parse(s.high().now.at), Math.floor(s.clock.at / 1000) * 1000);
+  // Less than that, but not calm; and calm for one read only.
+  for (const cpu of [70, 60, 59, 75, 40]) { s.now.cpu = cpu; s.pass(5); assert.ok(s.high().now, cpu + ' %'); }
+  s.pass(5);
+  assert.equal(s.high().now, null);
+  assert.deepEqual(s.high().last.map((h) => [h.seconds, h.percent, h.starting]), [[30, 97, false]]);
+});
+
+test('high: while the home screen starts one read is enough, and the last one before it counts', () => {
+  const s = start();
+  s.now.cpu = 92;
+  assert.equal(s.homeStarts(), 0, 'nothing read yet');
+  s.pass(3);                                           // the first number is there after 3 s
+  assert.deepEqual([s.high().now.percent, s.high().now.starting], [92, true]);
+  s.now.cpu = 20;
+  s.pass(5);
+  assert.ok(s.high().now, 'over only after two calm reads, here too');
+  s.pass(5);
+  assert.equal(s.high().now, null);
+
+  // The service was there already, and the TV was busy a moment ago.
+  s.now.cpu = 88;
+  s.pass(60);
+  s.now.cpu = 10;
+  s.pass(10);
+  s.now.cpu = 85;
+  s.pass(5);
+  assert.equal(s.high().now, null);
+  assert.equal(s.homeStarts(), 85);
+  s.now.cpu = 10;
+  s.pass(60);
+  s.now.cpu = 99;                                      // a minute later it is like any other time
+  s.pass(5);
+  assert.equal(s.high().now, null);
+  s.pass(5);
+  assert.equal(s.high().now.starting, false);
+});
+
+test('high: a service that was paused does not know any more, and the pause is not part of it; ten are kept', () => {
+  const s = start();
+  s.now.cpu = 90;
+  s.pass(23);
+  assert.ok(s.high().now);
+  const since = Date.parse(s.high().now.at);
+  s.pass(1);
+  const seen = s.clock.at;
+  s.pass(7200, 7200);                                  // the TV was asleep for two hours
+  assert.equal(s.high().now, null);
+  assert.ok(s.high().last[0].seconds <= (seen - since) / 1000 + 1, s.high().last[0].seconds + ' s');
+  for (let i = 1; i <= 12; i++) {
+    s.now.cpu = 80 + i;
+    s.pass(15);
+    s.now.cpu = 5;
+    s.pass(15);
+  }
+  assert.deepEqual(s.high().last.map((h) => h.percent), [83, 84, 85, 86, 87, 88, 89, 90, 91, 92]);
+
+  // A TV that shows no numbers never says it.
+  const none = start();
+  none.now.stat = 'cpu x';
+  none.pass(60);
+  assert.equal(none.homeStarts(), 0);
+  assert.deepEqual(none.high(), { now: null, last: [] });
 });

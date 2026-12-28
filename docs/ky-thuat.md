@@ -80,7 +80,7 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 | Không tự lên trên The Frame | `frame` phải là `true`. `art` cứ `unknown` thì đọc `artWhy`, rồi xem [phần Art Mode](#the-frame-và-art-mode). |
 | Thoát ứng dụng mà không về màn hình chính | `returnHome` có `true` không, `watching` có phải `null` ngay sau khi mở ứng dụng không, `dropped` có ghi ứng dụng đó không. |
 | Rút điện, bật lại mà không tự lên | `since` và `tvUptimeS` cho biết TV có chạy dịch vụ lúc khởi động không. |
-| TV lag | `load`: CPU và RAM lúc này, phút nặng nhất trong 1 giờ qua. Cũng có ở *Cài đặt → Thông tin → CPU và RAM*. |
+| TV lag, hoặc màn hình chính báo *TV đang bận* | `cpuHigh`: những lúc CPU cao gần đây. `load`: CPU và RAM lúc này, phút nặng nhất trong 1 giờ qua. Cũng có ở *Cài đặt → Thông tin → CPU và RAM*. |
 | TV báo không lưu được ảnh hay chủ đề | `received.lost`: cái gì, lúc nào, vì sao. *TV hết chỗ*: gỡ bớt ứng dụng, hoặc bấm *Xóa hết ảnh gia đình trên TV* ở trang cài đặt (không xóa lẻ từng ảnh được), rồi gửi lại. *đã đủ 4 chủ đề riêng* hay *hết chỗ lưu cài đặt*: xóa bớt một chủ đề riêng rồi gửi lại. |
 | Điện thoại không mở được trang cài đặt | `setupReady` là `false`: mở màn hình chính trên TV một lần rồi tải lại. |
 
@@ -94,6 +94,7 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
 | `watching`, `watchingSeen` | ứng dụng đang được canh; nó đã từng hiện lên chưa |
 | `dropped` | lần canh gần nhất bị bỏ vì TV không biết ứng dụng đó |
 | `load` | của cả TV, đo 5 giây một lần: `cpu` là % CPU bận, `ram.percent` là % RAM ứng dụng không còn dùng được. `cpuPeak`, `ramPeak`: phút có trung bình cao nhất trong 1 giờ qua, cách đây bao nhiêu phút (`agoMin`), ứng dụng nào mở lâu nhất trong phút đó (`app`; `null`: phần lớn phút đó dịch vụ không biết ứng dụng nào đang mở). `null`: chưa đủ số liệu, hoặc TV không cho đọc (có ghi trong `log`) |
+| `cpuHigh` | những lúc màn hình chính báo *TV đang bận*: `now` là lúc này (`null`: không), `last` là 10 lần gần nhất, mỗi lần kéo dài bao nhiêu giây (`seconds`), cao nhất bao nhiêu % (`percent`), có phải lúc màn hình chính vừa mở không (`starting`). Báo khi CPU từ 80% trở lên trong 2 lần đo liền (khoảng 10 giây; màn hình chính vừa mở chưa tới 1 phút thì 1 lần là đủ), hết khi xuống dưới 60% trong 2 lần đo liền |
 | `knownApps` | số mã ứng dụng dịch vụ biết. Một ứng dụng có thể có nhiều mã |
 | `inbox`, `setupReady`, `paired` | số mục điện thoại đã gửi đang chờ; trang cài đặt và mã PIN đã sẵn sàng chưa; đã nhận mã riêng của màn hình chính chưa |
 | `received` | `last`: lần gần nhất TV lưu được thứ điện thoại gửi, gồm những gì. `lost`: 10 lần không lưu được gần nhất, kèm lý do (`why`); mỗi lần cũng có một dòng trong `log`. TV thử lại hơn một phút rồi mới bỏ một ảnh, trong lúc đó ảnh còn nằm ở `inbox`. Chỉ có loại và số lượng, không có tên. Dịch vụ khởi động lại thì mất |

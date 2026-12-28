@@ -36,7 +36,7 @@
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
   }
 
-  var toastTimer = null, busyText = '';
+  var toastTimer = null, busyText = '', strainText = '';
   function toast(text) {
     var t = $('toast');
     if (!t) return;
@@ -50,9 +50,10 @@
   function afterToast() {
     var t = $('toast');
     if (!t) return;
-    if (!busyText) return t.classList.remove('shown');
-    t.textContent = busyText;
+    if (!busyText && !strainText) return t.classList.remove('shown');
+    t.textContent = busyText || strainText;
     t.classList.add('busy');
+    t.classList[busyText ? 'remove' : 'add']('strain');
     t.classList.add('shown');
   }
 
@@ -60,6 +61,18 @@
   function busy(text) {
     busyText = text || '';
     if (!toastTimer) afterToast();
+  }
+
+  /**
+   * The TV is at its limit, until strained(''): a small mark in the margin, which gives way to a toast and to busy(). say:
+   * first the text, as a toast, if nothing else is being said; true when it was.
+   */
+  function strained(text, say) {
+    strainText = text || '';
+    if (toastTimer) return false;
+    if (strainText && say && !busyText) { toast(strainText); return true; }
+    afterToast();
+    return false;
   }
 
   /** Always with a time limit: a page that is not painted (Art Mode) may get no idle time for a long while. */
@@ -127,6 +140,6 @@
     return '<div class="legend">' + html + '</div>';
   }
 
-  root.Core = { C: C, S: S, settings: settings, save: save, $: $, esc: esc, plain: plain, toast: toast, busy: busy, idle: idle,
+  root.Core = { C: C, S: S, settings: settings, save: save, $: $, esc: esc, plain: plain, toast: toast, busy: busy, strained: strained, idle: idle,
     on: on, emit: emit, face: face, legend: legend };
 })(this);

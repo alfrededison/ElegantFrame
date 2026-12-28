@@ -310,6 +310,7 @@ window.I18N_EN = {
   'Tải lại màn hình chính': 'Reload the home screen',
   'TV chưa nối mạng': 'The TV is not connected',
   'Đang nhận và xử lý dữ liệu…': 'Receiving data…',
+  'TV đang bận (CPU {0}%), có thể hơi chậm': 'The TV is busy (CPU {0}%) and may be slow',
   'Đã nhận: {0}': 'Received: {0}',
   'cấu hình': 'configuration',
   'Đã khôi phục cấu hình. Đang tải lại…': 'Configuration restored. Reloading…',

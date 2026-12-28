@@ -1249,6 +1249,63 @@ test('settings: on the setup panel the ring is on its line, not over it; it goes
 
 const LOST = (n) => 'TV không lưu được ' + n + ' ảnh';
 
+test('settings: a TV at its limit: said in words once in ten minutes, marked for as long as it lasts', (t) => {
+  const s = listening(t);
+  const cpu = (n, receiving) => s.state.news({ n: 1, receiving: receiving || 0, waiting: 0, last: 0, cpu: n });
+  const mark = () => s.$('toast').classList.contains('strain') && !!ring(s);
+  const SAID = (n) => 'TV đang bận (CPU ' + n + '%), có thể hơi chậm';
+  cpu(92);
+  assert.deepEqual([s.$('toast').textContent, mark()], [SAID(92), false]);
+  s.tick(2400);
+  assert.equal(mark(), true);
+  cpu(0);
+  assert.equal(ring(s), '');
+  s.tick(60000);
+  cpu(85);                                             // again, soon after: the mark alone
+  assert.equal(mark(), true);
+  s.state.news(null);                                  // the service is silent, or the page out of sight: not known
+  assert.equal(ring(s), '');
+  s.tick(600000);
+  cpu(88);
+  assert.deepEqual([s.$('toast').textContent, mark()], [SAID(88), false]);
+  s.tick(2400);
+
+  // Data on its way goes first, and what could not be said for it is said the next time.
+  cpu(0);
+  s.tick(600000);
+  cpu(0, 1);
+  cpu(90, 1);
+  assert.deepEqual([ring(s), mark()], [ARRIVING, false]);
+  cpu(90);
+  assert.equal(mark(), true);
+  cpu(0);
+  cpu(91);
+  assert.deepEqual([s.$('toast').textContent, mark()], [SAID(91), false]);
+  s.tick(2400);
+
+  // On the setup panel there is only the mark.
+  cpu(0);
+  s.tick(600000);
+  s.Settings.open();
+  s.goTo(SETUP);
+  s.press('ok');
+  cpu(95);
+  assert.equal(mark(), true);
+});
+
+test('settings: a TV that reaches its limit behind an app says so when somebody is back to read it', (t) => {
+  const s = listening(t);
+  const cpu = (n) => s.state.news({ n: 1, receiving: 0, waiting: 0, last: 0, cpu: n });
+  global.document.hidden = true;
+  cpu(92);
+  assert.equal(s.$('toast').classList.contains('shown'), false);
+  global.document.hidden = false;
+  s.Core.emit('resume');
+  cpu(90);
+  assert.deepEqual([s.$('toast').textContent, ring(s)], ['TV đang bận (CPU 90%), có thể hơi chậm', '']);
+  assert.equal(s.$('toast').classList.contains('shown'), true);
+});
+
 test('settings: photos given up a few at a time: the panel gives time to read it, and counts all of them', (t) => {
   const s = listening(t);
   const line = () => ['busy', 'got', 'bad'].filter((c) => s.$('spGot').classList.contains(c)).concat(s.$('spGot').textContent);
@@ -1820,6 +1877,23 @@ function loadProfile(o) {
     } };
 }
 
+test('profile: a service that is only just starting is asked again soon, but not for ever', () => {
+  const p = loadProfile({}), later = [];
+  let answer = null;
+  p.net.arrivals = () => answer;
+  p.sandbox.setTimeout = (fn, ms) => later.push([fn, ms]);
+  const step = () => { const [fn, ms] = later.shift(); fn(); return ms; };
+  p.Profile.listen(() => {});
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(step), [1500, 1500, 1500, 1500, 1500, 5000, 5000]);
+  assert.ok(p.asked().every((q) => q === '?seen=&start=1'), 'it has yet to hear that the page was loaded');
+  answer = { n: 3, receiving: 0, waiting: 0, last: 0, cpu: 0 };
+  step();
+  step();
+  assert.equal(p.asked().pop(), '?seen=3');
+  p.Profile.listen(() => {});                          // back from an app: not a start
+  assert.equal(p.asked().pop(), '?seen=');
+});
+
 test('profile: listen keeps one question open at the service, and passes on what changes', () => {
   const p = loadProfile({}), heard = [], later = [];
   const answers = [{ n: 7, receiving: 0, waiting: 0, last: 3 }, { n: 7, receiving: 0, waiting: 0, last: 3 }, { n: 8, receiving: 1, waiting: 0, last: 3 }, null, { n: 0 }];
@@ -1827,14 +1901,14 @@ test('profile: listen keeps one question open at the service, and passes on what
   p.sandbox.setTimeout = (fn, ms) => later.push([fn, ms]);
   const step = () => { const [fn, ms] = later.shift(); fn(); return ms; };
   p.Profile.listen((news) => heard.push(p.plain(news)));
-  assert.deepEqual(p.asked(), ['?seen=']);
+  assert.deepEqual(p.asked(), ['?seen=&start=1']);
   assert.equal(step(), 200);                           // nothing new for as long as the service waits: nobody is told
   assert.equal(step(), 200);
   assert.deepEqual(heard.map((x) => x && x.n), [7, 8]);
   step();                                              // no answer: asked again, less often, and from the start
   assert.equal(heard.pop(), null);
   assert.equal(step(), 5000);
-  assert.deepEqual(p.asked(), ['?seen=', '?seen=7', '?seen=7', '?seen=8', '?seen=']);
+  assert.deepEqual(p.asked(), ['?seen=&start=1', '?seen=7', '?seen=7', '?seen=8', '?seen=']);
   step();
   assert.equal(p.asked().length, 6, 'a question that has no answer yet: not asked a second time');
   assert.equal(later.length, 0);

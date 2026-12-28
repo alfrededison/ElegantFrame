@@ -242,6 +242,45 @@ test('core: busy stays until it is called off; a toast goes first and gives the 
   assert.doesNotThrow(() => { Core.busy('x'); Core.busy(''); });
 });
 
+test('core: a TV at its limit: the words once, then a mark that gives way to everything else', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const classes = new Set();
+  const el = { textContent: '', classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
+  global.document = { getElementById: (id) => (id === 'toast' ? el : null) };
+  t.after(() => { delete global.document; });
+  const { Core } = boot();
+  const now = () => (!classes.has('shown') ? 'nothing' : !classes.has('busy') ? 'toast ' : classes.has('strain') ? 'mark ' : 'ring ') + (classes.has('shown') ? el.textContent : '');
+  assert.equal(Core.strained('Bận', true), true);
+  assert.equal(now(), 'toast Bận');
+  t.mock.timers.tick(2400);
+  assert.equal(now(), 'mark Bận');
+  Core.busy('Đang nhận…');
+  assert.equal(now(), 'ring Đang nhận…');
+  Core.toast('Đã nhận');
+  Core.busy('');
+  assert.equal(now(), 'toast Đã nhận');
+  t.mock.timers.tick(2400);
+  assert.equal(now(), 'mark Bận');
+  Core.strained('');
+  assert.equal(now(), 'nothing');
+
+  // Without the words; and they never push away what is being said.
+  assert.equal(Core.strained('Bận'), false);
+  assert.equal(now(), 'mark Bận');
+  Core.strained('');
+  Core.toast('TV không lưu được 5 ảnh');
+  assert.equal(Core.strained('Bận', true), false);
+  assert.equal(now(), 'toast TV không lưu được 5 ảnh');
+  Core.strained('');
+  t.mock.timers.tick(2400);
+  assert.equal(now(), 'nothing');
+  Core.busy('Đang nhận…');
+  assert.equal(Core.strained('Bận', true), false);
+  assert.equal(now(), 'ring Đang nhận…');
+  Core.busy('');
+  assert.equal(now(), 'mark Bận');
+});
+
 test('core: idle runs the work once, with no argument, even where there is no requestIdleCallback', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { Core } = boot();
