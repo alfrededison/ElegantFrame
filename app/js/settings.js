@@ -26,7 +26,8 @@
   var STRAIN_SAID_MS = 600000;   // a TV at its limit: said in words this often at most, else only marked
   var SERVICE_PORT = 8702;
   var HOME_MAX = 7;            // apps on the Home row at most
-  var DAY_MS = 86400000;
+  // GitHub answers 60 questions an hour from one address. The shorter one: after a question that got no answer.
+  var UPDATE_GAP_MS = 600000, UPDATE_RETRY_MS = 60000;
 
   var TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" ' +
     'stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>';
@@ -212,28 +213,35 @@
     var x = String(a).replace(/^v/, '').split('.'), y = String(b).replace(/^v/, '').split('.');
     for (var i = 0; i < 3; i++) {
       var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
-      if (d) return d > 0 && !isNaN(parseInt(x[0], 10));
+      if (d) return d > 0 && !isNaN(parseInt(x[0], 10)) && !isNaN(parseInt(y[0], 10));   // the preview's is 'preview'
     }
     return false;
   }
 
   /**
-   * At most once a day, and never without CONFIG.repo. A 404 (no release yet) counts as an answer; any other failure
-   * is tried again next time. Nothing is said about it: the only sign is the row "Có bản mới".
+   * At the start and on every return, UPDATE_GAP_MS apart, and never without CONFIG.repo. A 404 (no release yet) counts
+   * as an answer; after any other failure the wait is UPDATE_RETRY_MS. A newer version is told by the mark on "Cài đặt"
+   * at Home (Core 'update': launcher.js), the hint of Thông tin and its row "Có bản mới", until it is installed.
    */
-  var updateAsking = false;
+  var updateAsking = false, updateFailedAt = 0;
+
+  /** The newer version GitHub has, as far as it is known here; '' when there is none. */
+  function update() {
+    var up = C.repo ? S.get('update', null) : null;
+    return up && up.latest && newer(up.latest, Platform.version()) ? up.latest : '';
+  }
+
   function checkUpdate() {
     var up = S.get('update', null);
-    if (!C.repo || updateAsking || (up && Date.now() - up.at < DAY_MS)) return false;
+    function within(at, ms) { return Math.abs(Date.now() - at) < ms; }   // either way: the TV's clock may have been wrong
+    if (!C.repo || updateAsking || (up && within(up.at, UPDATE_GAP_MS)) || within(updateFailedAt, UPDATE_RETRY_MS)) return false;
     updateAsking = true;
     Platform.getJSON('https://api.github.com/repos/' + C.repo + '/releases/latest', function (err, data) {
       updateAsking = false;
-      if (err) {
-        if (/\b404\b/.test(String(err.message))) S.set('update', { at: Date.now(), latest: '' });
-        return;
-      }
-      if (!data || !data.tag_name) return;
-      S.set('update', { at: Date.now(), latest: String(data.tag_name).replace(/^v/, '') });
+      var none = err && /\b404\b/.test(String(err.message));
+      if (!none && (err || !data || !data.tag_name)) { updateFailedAt = Date.now(); return; }   // what is known stays
+      S.set('update', { at: Date.now(), latest: none ? '' : String(data.tag_name).replace(/^v/, '') });
+      Core.emit('update', update());
     });
     return true;
   }
@@ -289,9 +297,8 @@
       var list = [];
       function info(label, value, hint) { list.push({ label: label, value: function () { return value; }, info: true, hint: hint }); }
       info(T('Phiên bản'), Platform.version());
-      var up = C.repo ? S.get('update', null) : null;
-      if (up && up.latest && newer(up.latest, Platform.version())) {
-        info(T('Có bản mới'), up.latest, T('cài bằng Apps2Samsung (xem README trên GitHub)'));
+      if (update()) {
+        info(T('Có bản mới'), update(), T('cài bằng Apps2Samsung (xem README trên GitHub)'));
       }
       var d = device;
       if (d.model) info('TV', d.model);
@@ -426,7 +433,7 @@
       icon: glyph('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/>') },
     { label: LANGUAGE, open: languagePage, hint: 'Tiếng Việt, English',
       icon: glyph('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.6 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.6-3.8-9s1.3-6.5 3.8-9z"/>') },
-    { label: infoPage.title, open: infoPage, hint: T('Phiên bản, mạng, nguồn'),
+    { label: infoPage.title, open: infoPage, hint: function () { return update() ? T('Có bản mới: {0}', update()) : T('Phiên bản, mạng, nguồn'); },
       icon: glyph('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>') },
     // Not a group: OK goes straight to the panel. sheets.css draws a line above it.
     { label: T('Điện thoại / máy tính'), run: openSetup, about: phonePage, hint: T('Thành phố, sinh nhật, ảnh'),
@@ -478,7 +485,6 @@
       name.className = 'sgName';
       name.textContent = group.label;
       hint.className = 'sgHint';
-      hint.textContent = group.hint;
       text.appendChild(name);
       text.appendChild(hint);
       el.appendChild(icon);
@@ -546,6 +552,8 @@
   /** The focus among the groups, or a quieter mark on the one whose rows have it. */
   function paintGroups() {
     for (var i = 0; i < groupEls.length; i++) {
+      var hint = groupEls[i].children[1].children[1], text = hintOf(GROUPS[i]);
+      if (hint.textContent !== text) hint.textContent = text;
       setClass(groupEls[i], 'focused', !inside() && i === focus);
       setClass(groupEls[i], 'current', inside() && GROUPS[i].open === stack[1]);
     }
@@ -896,11 +904,16 @@
     Core.on('apps', function () {
       if (open && !setup && shownPage() === appsPage) paint();
     });
+    Core.on('update', function () {
+      if (!open || setup) return;
+      if (shownPage() === infoPage) draw(); else paint();   // the row "Có bản mới" comes and goes
+    });
     Core.on('resume', function () { Profile.listen(onArrivals); checkUpdate(); });
   }
 
   /** The service needs the setup page and the PIN before a phone can open it; none of this is urgent. */
   function boot() {
+    Core.emit('update', update());   // what the last answer said
     // Sooner, and not when the page is idle: how hard the TV is at work matters most while it starts all this.
     setTimeout(function () { Profile.listen(onArrivals); }, LISTEN_MS);
     setTimeout(function () {

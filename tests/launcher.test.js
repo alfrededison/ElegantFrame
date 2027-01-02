@@ -1783,3 +1783,20 @@ test('launcher: a site asks for its icon again on the next load of the same list
   h.load(many(1));
   assert.deepEqual(h.calls.mounts, [id + '@160', id + '@152']);
 });
+
+test('launcher: a newer version is marked on "Cài đặt" until it is installed', (t) => {
+  const h = boot(t);
+  h.load(many(2));
+  const marked = () => all(h.dock, 'dkNew').length;
+  assert.deepEqual(all(h.dock, 'dkSettings')[0].children.map((e) => [e.className, e.textContent]).pop(), ['dkBadge', 'Bản mới']);
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'app', 'css', 'drawer.css'), 'utf8');
+  assert.match(css, /\n\.dkBadge \{\n  display: none;/);
+  assert.match(css, /\n\.dkNew \.dkBadge \{ display: block; \}/);
+  assert.deepEqual([marked(), h.dockNames()], [0, ['App 00', 'App 01', 'Cài đặt']]);
+  h.Core.emit('update', '1.3.0');
+  assert.deepEqual([marked(), h.dockNames()], [1, ['App 00', 'App 01', 'Cài đặt']]);
+  h.load(many(3));
+  assert.equal(marked(), 1, 'still there when the row is drawn again');
+  h.Core.emit('update', '');
+  assert.equal(marked(), 0);
+});

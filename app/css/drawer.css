@@ -4,6 +4,7 @@
  *
  *    #dock.dkArrange, body.dkArrange   arrange mode, for what is inside and outside #dock
  *    .dkMove (#dock.dkMoving)          the app that is picked up
+ *    .dkNew (on .dkSettings)           a newer version of this app is out: its badge shows
  *    #drawer.drPick, .drPicked         pick mode; an app that is on Home
  *    #drawer.drJump, #drawer.drNow     placed without gliding; closed without sliding
  *    body.drOpen                       the drawer is open: what is under it is not drawn
@@ -84,6 +85,29 @@ body.drOpen #dock { visibility: hidden; transition: visibility 0s linear 420ms; 
   pointer-events: none;
 }
 .dkIcon.focused + .dkName { opacity: 1; }
+
+/* "Bản mới" on the top edge of "Cài đặt": within the tile's width, and clear of the names below the row. */
+.dkBadge {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: -18px;
+  width: max-content;
+  height: 36px;
+  margin: 0 auto;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 36px;
+  text-shadow: none;
+  white-space: nowrap;
+}
+.dkNew .dkBadge { display: block; }
 
 /* ---- arrange mode ("Sắp xếp Trang chủ") --------------------------------------------------------- */
 

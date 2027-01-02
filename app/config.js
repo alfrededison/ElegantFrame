@@ -27,7 +27,7 @@ window.CONFIG = {
   // Tên riêng cho cổng vào trong hàng Nguồn vào, ví dụ { 'HDMI 1': 'Đầu thu', 'HDMI 2': 'PS5' }.
   inputNames: {},
 
-  // Repo GitHub để báo khi có bản mới (hỏi mỗi ngày một lần). Để trống: không hỏi.
+  // Repo GitHub để báo khi có bản mới (hỏi mỗi lần mở màn hình chính, cách nhau ít nhất 10 phút, hoặc 1 phút nếu lần trước lỗi). Để trống: không hỏi.
   repo: 'alfrededison/ElegantFrame',
 
   // Sinh nhật người nhà: { name: 'Bà', day: 10, month: 11, lunar: false } — lunar: true nếu tính theo âm lịch.

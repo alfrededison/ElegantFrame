@@ -68,8 +68,9 @@ cài, nên bản sau cài đè được.
   để khôi phục sau; ảnh gia đình thì gửi lại, hoặc dùng `tvdev.py backup`.
 - **Cấp Partner:** TV chỉ cho dịch vụ nền chạy lúc khởi động khi app được ký bằng chứng chỉ Samsung cấp Partner. Đây là
   ghi nhận từ TV Samsung đời 2020; trên The Frame 2022 chưa thử rút điện rồi cắm lại.
-- **Có bản mới:** mỗi ngày một lần, app so phiên bản của mình với bản phát hành mới nhất trên GitHub và báo ở *Cài đặt →
-  Thông tin*.
+- **Có bản mới:** mỗi lần mở hay quay về màn hình chính (cách nhau ít nhất 10 phút, hoặc 1 phút nếu lần trước lỗi), app so
+  phiên bản của mình với bản phát hành mới nhất trên GitHub. Có bản mới thì ô *Cài đặt* ở Trang chủ mang nhãn *Bản mới*
+  tới khi cài xong; số phiên bản và cách cài ở *Cài đặt → Thông tin*.
 - **Gỡ app:** *Ứng dụng → ⚙ → ElegantFrame → Xóa*.
 
 ## Gỡ lỗi bằng trang /status

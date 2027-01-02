@@ -299,6 +299,8 @@ window.I18N_EN = {
   'Thông tin': 'About',
   'Phiên bản': 'Version',
   'Có bản mới': 'New version',
+  'Có bản mới: {0}': 'New version: {0}',
+  'Bản mới': 'Update',
   'cài bằng Apps2Samsung (xem README trên GitHub)': 'install it with Apps2Samsung (see the README on GitHub)',
   'Phần mềm TV': 'TV software',
   'Mạng': 'Network',
