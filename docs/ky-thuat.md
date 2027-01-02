@@ -24,6 +24,9 @@ Một app web Tizen, không có bước build: thư mục `app/` được đóng
 Khi một ứng dụng đang mở, dịch vụ hỏi TV 0,3 giây một lần xem ứng dụng đó còn hiện không. Ứng dụng tắt hẳn, hoặc khuất
 quá 1,2 giây (The Frame: 1,5 giây), được coi là đã thoát.
 
+Danh sách ứng dụng được đọc lại khi màn hình chính hiện lại, khi mở *Tất cả ứng dụng*, và ngay khi TV báo có ứng dụng vừa cài,
+cập nhật hay gỡ (`tizen.package.setPackageInfoEventListener`).
+
 ## The Frame và Art Mode
 
 Ở Art Mode, màn hình chính "khuất" y như khi một ứng dụng khác đang hiện. Mở nó lên lúc đó là kéo TV ra khỏi Art Mode,

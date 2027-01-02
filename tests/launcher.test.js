@@ -65,7 +65,7 @@ function boot(t, o) {
   if (t) t.mock.timers.enable({ apis: ['setTimeout'] });
   const data = {};
   Object.keys(o.stored || {}).forEach((k) => { data[k] = JSON.stringify(o.stored[k]); });
-  const calls = { known: [], launch: [], input: [], tv: [], exit: [], apps: [], mounts: [], listInputs: 0 };
+  const calls = { known: [], launch: [], input: [], tv: [], exit: [], apps: [], mounts: [], listInputs: 0, listApps: 0 };
   let answer = null;
   global.document = fakeDocument();
   const look = { size: '' };                              // --dkSize as the theme has it
@@ -78,7 +78,8 @@ function boot(t, o) {
       get: (key, fallback) => (key in data ? JSON.parse(data[key]) : fallback),
       set: (key, value) => { data[key] = JSON.stringify(value); }
     },
-    listApps(cb) { answer = cb; },
+    listApps(cb) { answer = cb; calls.listApps++; },
+    onAppsChanged(cb) { calls.appsChanged = cb; },
     setKnownApps(list) { calls.known.push(list); },
     launch(id, onError, ids, returnHome) { calls.launch.push({ id, ids, returnHome }); if (o.refuse) onError(new Error('refused')); },
     listInputs(cb) { calls.listInputs++; cb(o.inputs || [{ label: 'HDMI 1', connected: true, source: 'h1' }, { label: 'HDMI 2', connected: false, source: 'h2' }]); },
@@ -1713,4 +1714,31 @@ test('launcher: a TV that does not list its apps in time gets the row with "Cài
   assert.deepEqual(h.dockNames(), ['Cài đặt']);
   h.answer(many(3), false);
   assert.equal(h.dockNames().length, 4);
+});
+
+// ---- apps installed meanwhile -----------------------------------------------------
+
+test('launcher: an app installed while the drawer is open appears in it, and the focus stays on its app', (t) => {
+  const h = boot(t);
+  h.load(many(3));
+  h.Launcher.openDrawer();
+  h.tap('right');
+  assert.equal(h.drawerFocus(), 'App 01');
+  h.calls.appsChanged();                                  // what Platform says after an install
+  h.answer([app('new', 'Aaa', 0)].concat(many(3)), false);
+  assert.deepEqual(h.gridNames(), ['Aaa', 'App 00', 'App 01', 'App 02']);
+  assert.equal(h.drawerFocus(), 'App 01');
+});
+
+test('launcher: the list is read again when the drawer opens; the kept list does not undo what is on screen', (t) => {
+  const h = boot(t);
+  h.load(many(3));
+  assert.equal(h.calls.listApps, 1);
+  h.Launcher.openDrawer();
+  t.mock.timers.tick(5);
+  assert.equal(h.calls.listApps, 2);
+  h.answer(many(2), true);
+  assert.equal(h.gridNames().length, 3);
+  h.answer(many(4), false);
+  assert.equal(h.gridNames().length, 4);
 });
