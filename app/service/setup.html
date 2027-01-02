@@ -37,6 +37,7 @@
   li { padding: 10px 12px; border-radius: 10px; cursor: pointer; }
   li:hover, li:focus { background: #222734; }
   .bday { display: grid; grid-template-columns: 1fr 64px 64px auto auto; grid-gap: 6px; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .bday .bad { border-color: var(--bad); outline-color: var(--bad); }
   .bday label { color: var(--dim); font-size: 13px; white-space: nowrap; }
   .now { color: var(--text); }
   .err { color: var(--bad); }
@@ -114,17 +115,17 @@
       <input id="city" data-tp="Gõ tên: Cầu Giấy, Đà Lạt, Huế, Biên Hòa…">
       <ul id="cities"></ul>
       <small id="cityNow"></small>
+      <div class="row"><button id="saveCity" data-t>Lưu thành phố</button></div>
+      <p id="cityMsg"></p>
     </section>
 
     <section>
       <h2 data-t>Sinh nhật người nhà</h2>
       <div id="bdays"></div>
-      <button id="addBday" data-t>+ Thêm sinh nhật</button>
       <small data-t>Hiện trong danh sách sự kiện ở Trang chủ và trong Lịch. Tích "âm lịch" nếu là ngày âm.</small>
+      <div class="row"><button id="addBday" data-t>+ Thêm sinh nhật</button><button id="saveBdays" data-t>Lưu sinh nhật</button></div>
+      <p id="bdayMsg"></p>
     </section>
-
-    <button class="primary" id="save" data-t>Lưu thành phố, sinh nhật</button>
-    <p id="saveMsg"></p>
 
     <section>
       <h2 data-t>Ảnh gia đình</h2>
@@ -220,7 +221,12 @@
     'Sinh nhật người nhà': 'Family birthdays',
     '+ Thêm sinh nhật': '+ Add a birthday',
     'Hiện trong danh sách sự kiện ở Trang chủ và trong Lịch. Tích "âm lịch" nếu là ngày âm.': 'Shown in the event list on Home and in the Calendar. Tick "lunar" for a date in the lunar calendar.',
-    'Lưu thành phố, sinh nhật': 'Save city and birthdays',
+    'Lưu thành phố': 'Save city',
+    'Chọn một thành phố trong danh sách trước đã.': 'Choose a city from the list first.',
+    'Lưu sinh nhật': 'Save birthdays',
+    'Dòng {0}': 'Line {0}',
+    'Nhiều nhất {0} sinh nhật.': 'No more than {0} birthdays.',
+    '{0}: cần đủ tên, ngày (1–31) và tháng (1–12).': '{0}: needs a name, a day (1–31) and a month (1–12).',
     'Ảnh gia đình': 'Family photos',
     'Chọn một hay nhiều ảnh. Ảnh được thu nhỏ ngay trên máy này (1920×1080) rồi mới gửi lên TV; ảnh dọc được đặt khung trên nền mờ. Ảnh dùng làm hình nền: chọn "Ảnh gia đình" hoặc "Ảnh đẹp + ảnh gia đình" trong Cài đặt trên TV.': 'Pick one or more photos. They are resized on this device (1920×1080) before they go to the TV; portrait photos are framed on a blurred background. They are used as wallpaper: choose "Family photos" or "Daily photos + family photos" in Settings on the TV.',
     'Xóa hết ảnh gia đình trên TV': 'Delete all family photos on the TV',
@@ -356,14 +362,19 @@
     return t.replace(/\{(\d)\}/g, function (m, i) { return args[+i + 1]; });
   }
 
-  // Static text: data-t elements (their HTML is the key) and data-tp placeholders, kept in Vietnamese in data-vi.
-  function applyLang() {
-    document.documentElement.lang = lang;
-    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) {
+  /** Static text below el: data-t elements (their HTML is the key, kept in Vietnamese in data-vi), data-tp placeholders and data-hover titles. */
+  function translate(el) {
+    function each(q, fn) { Array.prototype.forEach.call(el.querySelectorAll(q), fn); }
+    each('[data-t]', function (el) {
       if (!el.hasAttribute('data-vi')) el.setAttribute('data-vi', el.innerHTML.replace(/\s+/g, ' ').trim());
       el.innerHTML = L(el.getAttribute('data-vi'));
     });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-tp]'), function (el) { el.placeholder = L(el.getAttribute('data-tp')); });
+    each('[data-tp]', function (el) { el.placeholder = L(el.getAttribute('data-tp')); });
+    each('[data-hover]', function (el) { el.title = L(el.getAttribute('data-hover')); });
+  }
+  function applyLang() {
+    document.documentElement.lang = lang;
+    translate(document);
     $('lang').textContent = lang === 'en' ? 'Tiếng Việt' : 'English';
   }
   $('lang').onclick = function (e) {
@@ -371,6 +382,7 @@
     lang = lang === 'en' ? 'vi' : 'en';
     localStorage.setItem('elegantframe.setupLang', lang);
     applyLang();
+    ['cityMsg', 'bdayMsg', 'photoMsg', 'backupMsg'].forEach(function (id) { sayIn(id, ''); });   // said in the other language
     if (state) show(state);
   };
   var state = null;
@@ -411,10 +423,25 @@
     var first = !state;
     state = s;
     if (s.version) $('intro').textContent = L('Phiên bản {0}', s.version);
-    $('cityNow').textContent = s.location ? L('Đang dùng: {0}', s.location.name) : '';
+    showCity();
     $('photoNow').textContent = L('Trên TV đang có {0} ảnh gia đình.', s.photos || 0);
     showThemes();
     if (first) showBdays(s.birthdays);
+  }
+
+  function showCity() {
+    $('cityNow').textContent = place ? L('Sẽ dùng: {0} (bấm Lưu)', place.name) : state.location ? L('Đang dùng: {0}', state.location.name) : '';
+  }
+
+  function sayIn(id, text, kind) { $(id).className = kind || ''; $(id).textContent = text; }
+
+  /** One part of the profile, the rest stays as the TV has it. id: where it says how it went; done(): it was sent. */
+  function sendPart(id, body, done) {
+    sayIn(id, L('Đang gửi…'));
+    api('POST', '/api/profile', body).then(function () {
+      done();
+      sayIn(id, L('Đã gửi. TV cập nhật sau vài giây.'), 'ok');
+    }).catch(function (e) { sayIn(id, L(e.message), 'err'); });
   }
 
   // ---- city search (Open-Meteo geocoding, straight from this browser) ----------------------------------
@@ -438,12 +465,25 @@
                 longitude: c.longitude, timezone: c.timezone || 'auto' };
               $('city').value = li.textContent;
               $('cities').innerHTML = '';
-              $('cityNow').textContent = L('Sẽ dùng: {0} (bấm Lưu)', place.name);
+              sayIn('cityMsg', '');
+              showCity();
             };
             $('cities').appendChild(li);
           });
         }).catch(function () { $('cities').innerHTML = '<li>' + L('Không tìm được, thử lại.') + '</li>'; });
     }, 350);
+  };
+
+  $('saveCity').onclick = function () {
+    var city = place;
+    if (!city) return sayIn('cityMsg', L('Chọn một thành phố trong danh sách trước đã.'), 'err');
+    sendPart('cityMsg', { location: city }, function () {
+      state.location = city;
+      if (place !== city) return;   // another one was picked meanwhile
+      place = null;
+      $('city').value = '';
+      showCity();
+    });
   };
 
   // ---- birthdays ---------------------------------------------------------------------------------------
@@ -452,13 +492,15 @@
     b = b || {};
     var row = document.createElement('div');
     row.className = 'bday';
-    row.innerHTML = '<input class="n" placeholder="' + L('Tên (Bà, Mẹ, Bé An…)') + '"><input class="d" type="number" min="1" max="31" placeholder="' +
-      L('Ngày') + '"><input class="m" type="number" min="1" max="12" placeholder="' + L('Tháng') + '"><label><input class="l" type="checkbox"> ' +
-      L('âm lịch') + '</label><button title="' + L('Bỏ') + '">✕</button>';
+    row.innerHTML = '<input class="n" data-tp="Tên (Bà, Mẹ, Bé An…)"><input class="d" type="number" min="1" max="31" data-tp="Ngày">' +
+      '<input class="m" type="number" min="1" max="12" data-tp="Tháng"><label><input class="l" type="checkbox"> <span data-t>âm lịch</span></label>' +
+      '<button data-hover="Bỏ">✕</button>';
+    translate(row);
     row.querySelector('.n').value = b.name || '';
     row.querySelector('.d').value = b.day || '';
     row.querySelector('.m').value = b.month || '';
     row.querySelector('.l').checked = !!b.lunar;
+    ['n', 'd', 'm'].forEach(function (c) { row.querySelector('.' + c).oninput = function () { this.className = c; }; });   // no longer .bad
     row.querySelector('button').onclick = function () { row.remove(); };
     $('bdays').appendChild(row);
   }
@@ -468,23 +510,29 @@
   }
   $('addBday').onclick = function () { addBday(); };
 
-  function birthdays() {
-    return Array.prototype.map.call(document.querySelectorAll('.bday'), function (r) {
-      return { name: r.querySelector('.n').value.trim(), day: +r.querySelector('.d').value, month: +r.querySelector('.m').value,
-        lunar: r.querySelector('.l').checked };
-    }).filter(function (b) { return b.name && b.day >= 1 && b.day <= 31 && b.month >= 1 && b.month <= 12; });
-  }
+  var BDAYS_MAX = 30;   // as in profile.js
 
-  $('save').onclick = function () {
-    var body = { birthdays: birthdays() };
-    if (place) body.location = place;
-    $('saveMsg').className = '';
-    $('saveMsg').textContent = L('Đang gửi…');
-    api('POST', '/api/profile', body).then(function () {
-      state.birthdays = body.birthdays;
-      $('saveMsg').className = 'ok';
-      $('saveMsg').textContent = L('Đã gửi. TV cập nhật sau vài giây.');
-    }).catch(function (e) { $('saveMsg').className = 'err'; $('saveMsg').textContent = L(e.message); });
+  $('saveBdays').onclick = function () {
+    var list = [], wrong = null, first = null;
+    function upTo(max, text) { return /^\d+$/.test(text) && +text >= 1 && +text <= max; }
+    Array.prototype.forEach.call(document.querySelectorAll('.bday'), function (r, i) {
+      var n = r.querySelector('.n'), d = r.querySelector('.d'), m = r.querySelector('.m'), name = n.value.trim();
+      var empty = !name && !d.value && !m.value, good = true;
+      [[n, 'n', !!name], [d, 'd', upTo(31, d.value)], [m, 'm', upTo(12, m.value)]].forEach(function (f) {
+        var ok = empty || f[2];
+        f[0].className = ok ? f[1] : f[1] + ' bad';
+        if (ok) return;
+        good = false;
+        if (!first) { first = f[0]; wrong = name || L('Dòng {0}', i + 1); }
+      });
+      if (good && !empty) list.push({ name: name, day: +d.value, month: +m.value, lunar: r.querySelector('.l').checked });
+    });
+    if (first) {
+      first.focus();
+      return sayIn('bdayMsg', L('{0}: cần đủ tên, ngày (1–31) và tháng (1–12).', wrong), 'err');
+    }
+    if (list.length > BDAYS_MAX) return sayIn('bdayMsg', L('Nhiều nhất {0} sinh nhật.', BDAYS_MAX), 'err');
+    sendPart('bdayMsg', { birthdays: list }, function () { state.birthdays = list; });
   };
 
   // ---- photos: resized here, before they are sent ------------------------------------------------------
