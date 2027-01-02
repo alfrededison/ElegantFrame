@@ -107,8 +107,7 @@ chắc Art Mode đã tắt thì nó không mở. Chi tiết trong [ghi chú kỹ
 Cài bằng **[Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung)**, công cụ miễn phí chạy trên máy tính và điện
 thoại. Cần TV Samsung đời 2020 (Tizen 5.5) trở lên.
 
-1. Tải file `ElegantFrame-<phiên bản>.wgt`, loại **không** có chữ `-signed`, ở
-   [trang phát hành](https://github.com/alfrededison/ElegantFrame/releases).
+1. Tải file `ElegantFrame-<phiên bản>.wgt` ở [trang phát hành](https://github.com/alfrededison/ElegantFrame/releases).
 2. Làm theo [hướng dẫn của Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung#how-it-works) để bật Developer
    Mode và kết nối TV.
 3. Trong Apps2Samsung, chọn cài từ file (install from file), rồi chọn file vừa tải.
