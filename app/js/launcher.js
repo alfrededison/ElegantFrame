@@ -652,6 +652,7 @@
     drawerEl.classList.add('open');
     document.body.classList.add('drOpen');   // drawer.css: the row under it is not drawn once it is up
     loadInputs();
+    Core.idle(load);       // an app installed meanwhile, on a TV that does not tell (Platform.onAppsChanged)
   }
 
   function openDrawer() { open(false); }
@@ -795,7 +796,8 @@
 
   function load() {
     setTimeout(showRow, ROW_WAIT_MS);   // a TV that is slow to list its apps: "Cài đặt" alone, rather than nothing
-    Platform.listApps(function (list) {
+    Platform.listApps(function (list, cached) {
+      if (cached && loaded) return;     // the kept list is for the start: what is on screen is as new, or newer
       all = Array.isArray(list) ? list : [];
       Platform.setKnownApps(all);
       apply();
@@ -862,6 +864,8 @@
     renderInputs();
     paintRow();
     paintHead();
+
+    Platform.onAppsChanged(load);
 
     // Another sort starts the grid from its top; another theme may have icons of another size on the row.
     Core.on('settings', function (what) {

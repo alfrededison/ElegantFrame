@@ -106,7 +106,7 @@ test('platform: off the TV the ids are the ones in config.xml, and what the new 
   assert.match(xml, /<tizen:service id="ElegantFrm\.WatchService"/);
   assert.equal(P.version(), 'preview');
   for (const gone of ['launchWithPayload', 'stats', 'ownAppId', 'startService', 'exit']) assert.equal(P[gone], undefined, gone);
-  for (const kept of ['getJSON', 'kv', 'listApps', 'mergeApps', 'launch', 'setKnownApps', 'setServiceOption', 'helloService', 'serviceKey', 'setTvScreenSaver',
+  for (const kept of ['getJSON', 'kv', 'listApps', 'onAppsChanged', 'mergeApps', 'launch', 'setKnownApps', 'setServiceOption', 'helloService', 'serviceKey', 'setTvScreenSaver',
     'listInputs', 'setInput', 'watchTv', 'network', 'deviceInfo', 'tvLoad', 'version', 'openTvSettings']) assert.ok(P[kept], kept);
 });
 
@@ -711,4 +711,47 @@ test('config.xml asks for the privileges the page\'s calls need', () => {
   assert.ok(has('http://developer.samsung.com/privilege/productinfo'), 'webapis.productinfo: model and firmware');
   assert.match(SRC, /tizen\.package\.getPackagesInfo\(/);
   assert.match(SRC, /productinfo\.getFirmware\(\)/);
+});
+
+// ---- installs while the page runs ---------------------------------------------------------------
+
+test('platform: an install, an update or a removal is told once it has settled; a TV without the event is no error', () => {
+  const tv = fakeTv([YOUTUBE]);
+  let listener = null, told = 0;
+  tv.tizen = Object.create(tv.tizen, { package: { value: { setPackageInfoEventListener: (l) => { listener = l; } } } });
+  const P = load(tv);
+  P.onAppsChanged(() => { told++; });
+  assert.deepEqual(Object.keys(listener).sort(), ['oninstalled', 'onuninstalled', 'onupdated']);
+  P.runTimers();
+  assert.equal(told, 0);
+  for (const event of Object.keys(listener)) {
+    told = 0;
+    listener[event]({});
+    assert.equal(told, 0, 'not at once');
+    P.runTimers();
+    assert.equal(told, 1, event);
+  }
+  load(fakeTv([YOUTUBE])).onAppsChanged(() => assert.fail('no such API'));
+  load(null).onAppsChanged(() => assert.fail('the preview has no installs'));
+});
+
+test('platform: of two questions for the list only the last is answered, whichever answer comes first', () => {
+  const storage = fakeStorage(), tv = fakeTv('later'), P = load(tv, storage), calls = [];
+  const ask = () => { P.listApps((apps, cached) => calls.push({ titles: apps.map((a) => a.title), cached })); return tv.pending; };
+  const before = ask(), after = ask();
+  after.ok([YOUTUBE, DISNEY]);
+  before.ok([YOUTUBE]);                                             // from before the install
+  assert.deepEqual(calls, [{ titles: ['YouTube', 'Disney+'], cached: false }]);
+  assert.equal(JSON.parse(storage.data['elegantframe.apps.v1']).length, 2);
+});
+
+test('platform: an answer is compared with the list kept by now, not with the one from when it was asked', () => {
+  const storage = fakeStorage(), tv = fakeTv('later'), P = load(tv, storage), calls = [];
+  const ask = () => { P.listApps((apps, cached) => calls.push([apps.map((a) => a.title).join(), cached])); return tv.pending; };
+  ask().ok([YOUTUBE]);
+  const before = ask();
+  calls.length = 0;
+  storage.data['elegantframe.apps.v1'] = JSON.stringify(JSON.parse(storage.data['elegantframe.apps.v1']).map((a) => Object.assign(a, { title: 'Khác' })));
+  before.ok([YOUTUBE]);
+  assert.deepEqual(calls, [['YouTube', false]]);
 });

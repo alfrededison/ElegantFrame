@@ -93,12 +93,15 @@
    *
    * What the TV reports is the truth; window.TV_APPS (apps.js) only adds artwork and store ids to well-known apps.
    * getAppsInfo can take seconds, so cb runs at once with the kept list (cached === true) and again only when the
-   * TV's answer differs.
+   * TV's answer differs. Asked again meanwhile, only the last question is answered: an older answer may lack the app
+   * that was just installed.
    */
   var APPS_KEY = 'apps.v1';
   var MIN_DATE = 946684800000;        // 2000-01-01: a date before it is a clock that was never set, not a date
   var PREVIEW_NOW = 1764547200000;    // 2025-12-01: the newest of the sample dates of the preview
   var DAY = 86400000;
+  var APPS_SETTLE_MS = 1500;          // one install comes as several events: the list is asked for once they stop
+  var listAsks = 0;                   // which call of listApps is the last one
 
   function cachedApps() {
     var list = store.get(APPS_KEY, null);
@@ -140,11 +143,13 @@
       catalog.forEach(function (a, i) { a.installedAt = PREVIEW_NOW - ((i * 37 + 11) % 400) * DAY - i * 3600000; });
       return cb(catalog, false);
     }
-    var cached = cachedApps();
+    var ask = ++listAsks, cached = cachedApps();
     if (cached) cb(cached, true);
     function fresh(apps) {
+      if (ask !== listAsks) return;
       if (!apps) { if (!cached) cb(catalog, false); return; }   // no answer: what is on screen stays
-      if (cached && JSON.stringify(apps) === JSON.stringify(cached)) return;
+      // Against what is kept by now: an earlier question may have been answered since this one was asked.
+      if (JSON.stringify(apps) === JSON.stringify(cachedApps())) return;
       store.set(APPS_KEY, apps);
       cb(apps, false);
     }
@@ -159,6 +164,16 @@
       tizen.application.getAppsInfo(function (list) { infos = list || []; both(); }, function () { failed = true; both(); });
     } catch (e) { failed = true; }
     packageDates(function (map) { dates = map; both(); });
+  }
+
+  /** cb() shortly after an app was installed, updated or removed while this page runs (it is not loaded again for it). */
+  function onAppsChanged(cb) {
+    if (!isTV) return;
+    var timer = null;
+    function changed() { clearTimeout(timer); timer = setTimeout(cb, APPS_SETTLE_MS); }
+    try {
+      tizen.package.setPackageInfoEventListener({ oninstalled: changed, onupdated: changed, onuninstalled: changed });
+    } catch (e) { /* the list is also read when the drawer opens and on every return */ }
   }
 
   // getAppsInfo also lists ~100 parts of the system. Store apps have a 10-character package id.
@@ -506,6 +521,7 @@
     store: store,
     kv: kv,
     listApps: listApps,
+    onAppsChanged: onAppsChanged,
     mergeApps: mergeApps,
     launch: launch,
     setKnownApps: setKnownApps,
