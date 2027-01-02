@@ -2545,7 +2545,7 @@ test('setup.html: a file without birthdays says how many on the TV will go, befo
     row.querySelector('.m').value = b.month;
   }
   await quick.press('saveBdays');
-  quick.state = { birthdays: [], config: BACKUP };
+  quick.state = { birthdays: quick.posts[0][1].birthdays, config: BACKUP };   // the service's answer has what waits in it
   quick.pending = 1;
   await quick.pick(none(null));
   assert.match(quick.asked[0], warned);

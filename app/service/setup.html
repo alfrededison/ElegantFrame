@@ -1218,8 +1218,8 @@
       var bdays = Array.isArray(config.birthdays) ? config.birthdays : [];
       say('');
       api('GET', '/api/state').then(function (j) {
-        // pending: the TV has not taken in yet what was sent, so this page knows better than its answer.
-        var lost = bdays.length ? 0 : (((j.pending ? state : j.state) || {}).birthdays || []).length;
+        var there = j.state || {};   // with what was sent and is still on its way to the TV
+        var lost = bdays.length ? 0 : (there.birthdays || []).length;
         var question = L('Thay toàn bộ cài đặt trên TV bằng cài đặt trong file {0}?', file.name);
         if (lost) question = L('File này không có sinh nhật. {0} sinh nhật đang có trên TV sẽ bị xóa.', lost) + '\n\n' + question;
         if (!confirm(question)) return;

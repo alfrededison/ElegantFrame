@@ -116,6 +116,8 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
   Đang mở ứng dụng khác thì không hiện gì, về màn hình chính mới lấy. Không lưu được thì TV chỉ báo ngắn gọn, lý do nằm
   trong [`/status`](#gỡ-lỗi-bằng-trang-status).
 - Ảnh được thu nhỏ còn 1920×1080 trên điện thoại trước khi gửi. TV giữ nhiều nhất 60 ảnh, ảnh cũ nhất nhường chỗ.
+- Những gì TV chưa kịp nhận vẫn có trong `GET /api/state` (dịch vụ nền ghép phần đang chờ vào), nên tải lại trang trên điện
+  thoại rồi lưu tiếp không làm mất lần lưu trước.
 - File sao lưu (JSON) tải từ trang này giữ cài đặt, hàng ứng dụng ở Trang chủ, thành phố, sinh nhật và chủ đề riêng (kèm
   ảnh của chúng); không có ảnh gia đình và mã PIN. Khôi phục thì thay toàn bộ những mục đó, ảnh trên TV giữ nguyên, rồi
   màn hình chính tự tải lại. File của bản cũ, chưa có chủ đề riêng, thì không đụng tới chủ đề riêng trên TV. Cần cả ảnh gia
