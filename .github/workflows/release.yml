@@ -1,7 +1,5 @@
 # Đẩy tag v<phiên bản>, trùng với version trong app/config.xml, là đóng gói và gắn vào GitHub Release:
-#   ElegantFrame-<phiên bản>.wgt          gói chưa ký, để cài bằng Apps2Samsung
-#   ElegantFrame-<phiên bản>-signed.wgt   dự phòng, ký bằng chứng chỉ tạo riêng cho lần chạy này nên không cài đè lên
-#                                         bản trước được; chỉ có khi cài được Tizen Studio CLI
+#   ElegantFrame-<phiên bản>.wgt   gói chưa ký, để cài bằng Apps2Samsung (nó ký lúc cài)
 name: Phát hành
 
 on:
@@ -38,26 +36,6 @@ jobs:
         run: python3 tools/tvdev.py check
       - name: Đóng gói bản chưa ký
         run: python3 tools/tvdev.py pack
-      - name: Bộ nhớ đệm Tizen Studio CLI
-        id: cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/tizen-studio
-          key: tizen-studio-6.1-web-cli-ubuntu
-      - name: Tizen Studio CLI và chứng chỉ ký
-        id: tizen
-        continue-on-error: true
-        run: python3 tools/tvdev.py setup --no-venv
-      - name: Giữ Tizen Studio CLI cho lần sau
-        if: steps.tizen.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/tizen-studio
-          key: tizen-studio-6.1-web-cli-ubuntu
-      - name: Đóng gói bản đã ký
-        if: steps.tizen.outcome == 'success'
-        continue-on-error: true
-        run: python3 tools/tvdev.py release
       - name: Các file phát hành
         run: ls -l dist/
       - name: Gắn vào Release
@@ -68,13 +46,9 @@ jobs:
           fail_on_unmatched_files: true
           generate_release_notes: true
           body: |
-            **Cài bằng Apps2Samsung: tải file `.wgt` KHÔNG có chữ `-signed`.** Apps2Samsung ký lại bằng chứng chỉ của bạn lúc cài, nên các bản sau cài đè lên được và giữ nguyên cài đặt, ảnh đã gửi. Hướng dẫn: [README](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#cài-lên-tv).
+            **Cài bằng Apps2Samsung:** tải file `.wgt` bên dưới. Apps2Samsung ký file bằng chứng chỉ của bạn lúc cài, nên các bản sau cài đè lên được và giữ nguyên cài đặt, ảnh đã gửi. Hướng dẫn: [README](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#cài-lên-tv).
 
-            File `-signed.wgt` (nếu có) chỉ là phương án dự phòng cho công cụ không nhận gói chưa ký. Nó được ký bằng một chứng chỉ tạo riêng cho bản phát hành này: bản sau mang chứng chỉ khác, nên muốn lên bản mới phải gỡ app trước (mất cài đặt và ảnh đã gửi).
-
-            **Installing with Apps2Samsung: take the `.wgt` WITHOUT `-signed`.** Apps2Samsung signs it with your own certificate as it installs, so later versions install over it and keep your settings and photos. Guide: [README.en.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.en.md#installing).
-
-            The `-signed.wgt` file (when present) is only a fallback for tools that refuse an unsigned package. It is signed with a certificate made for this release alone: the next release carries another one, so updating means uninstalling first (settings and photos sent from a phone are lost).
+            **Installing with Apps2Samsung:** take the `.wgt` below. Apps2Samsung signs it with your own certificate as it installs, so later versions install over it and keep your settings and photos. Guide: [README.en.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.en.md#installing).
       - name: Lưu file .wgt (chạy tay)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4

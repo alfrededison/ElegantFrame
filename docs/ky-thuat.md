@@ -58,11 +58,11 @@ Trên TV đời khác, nếu chuyển trang bị giật thì thử *Cài đặt 
 
 ## Gói cài và chứng chỉ
 
-| File | Dùng khi nào |
-|---|---|
-| `ElegantFrame-<phiên bản>.wgt` | Mặc định. Gói chưa ký, Apps2Samsung ký bằng chứng chỉ của bạn lúc cài, nên bản sau cài đè được. |
-| `ElegantFrame-<phiên bản>-signed.wgt` | Dự phòng, khi công cụ cài từ chối gói chưa ký. Mỗi bản phát hành ký bằng một chứng chỉ khác, nên lên bản mới phải gỡ bản cũ. |
+Mỗi bản phát hành có một file `ElegantFrame-<phiên bản>.wgt` chưa ký. Apps2Samsung ký file bằng chứng chỉ của bạn lúc
+cài, nên bản sau cài đè được.
 
+- **File `-signed` ở các bản 1.0.0 đến 1.2.0:** từ 1.3.0 không còn. Chứng chỉ gốc trong Tizen Studio (*Tizen Developers
+  CA*) hết hạn ngày 1/1/2027, nên lệnh `tizen certificate` không tạo được chứng chỉ ký nữa.
 - **"Author certificate not match":** app trên TV được ký bằng chứng chỉ khác. Phải gỡ rồi cài lại, và mất cài đặt cùng
   ảnh đã gửi. Trước khi gỡ, tải file sao lưu ở [trang cài đặt bằng điện thoại](#cài-đặt-bằng-điện-thoại-cổng-8702-và-mã-pin)
   để khôi phục sau; ảnh gia đình thì gửi lại, hoặc dùng `tvdev.py backup`.
@@ -244,5 +244,5 @@ node -e "require('./tools/walk.js').findPlaywright().chromium.launch().then(asyn
 ```
 
 **Phát hành.** Sửa `version` trong `app/config.xml` rồi đẩy tag `v<phiên bản>` trùng với nó.
-[release.yml](../.github/workflows/release.yml) chạy test, đóng gói và gắn các file vào GitHub Release; tag lệch phiên
+[release.yml](../.github/workflows/release.yml) chạy test, đóng gói và gắn file `.wgt` vào GitHub Release; tag lệch phiên
 bản thì dừng ngay.

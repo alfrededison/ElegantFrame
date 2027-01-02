@@ -267,7 +267,7 @@ test('release: a tag that is not the version in app/config.xml stops the workflo
   const wrong = run('v9.9.9');
   assert.equal(wrong.status, 1);
   assert.match(wrong.stdout, /::error::Tag v9\.9\.9 .*phiên bản /);
-  // Which of the two files is for whom is said on the release itself.
-  assert.match(yml, /KHÔNG có chữ `-signed`/);
-  assert.match(yml, /WITHOUT `-signed`/);
+  // One file, unsigned: the certificate authority in Tizen Studio ended on 2027-01-01.
+  assert.doesNotMatch(yml, /signed\.wgt|tvdev\.py (setup|release)/);
+  assert.match(yml, /files: dist\/ElegantFrame-\*\.wgt/);
 });

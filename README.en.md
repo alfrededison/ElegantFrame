@@ -114,8 +114,7 @@ way of Art Mode: unless it is sure Art Mode is off, it does not open. Details ar
 Install it with **[Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung)**, a free tool for computers and phones.
 You need a Samsung TV from 2020 (Tizen 5.5) or later.
 
-1. Download `ElegantFrame-<version>.wgt`, the one **without** `-signed`, from the
-   [releases page](https://github.com/alfrededison/ElegantFrame/releases).
+1. Download `ElegantFrame-<version>.wgt` from the [releases page](https://github.com/alfrededison/ElegantFrame/releases).
 2. Follow the [Apps2Samsung guide](https://github.com/Apps2Samsung/Apps2Samsung#how-it-works) to turn on Developer Mode
    and connect to the TV.
 3. In Apps2Samsung, choose to install from a file, then pick the file you downloaded.
