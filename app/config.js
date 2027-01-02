@@ -33,6 +33,9 @@ window.CONFIG = {
   // Sinh nhật người nhà: { name: 'Bà', day: 10, month: 11, lunar: false } — lunar: true nếu tính theo âm lịch.
   birthdays: [],
 
+  // Trang web trong Tất cả ứng dụng, mở bằng trình duyệt của TV: { name: 'VnExpress', url: 'https://vnexpress.net/' }.
+  sites: [],
+
   defaults: {
     language: 'auto',          // 'auto' (theo ngôn ngữ menu của TV) | 'vi' | 'en'
     theme: 'classic',          // chủ đề màu: 'classic' (mặc định) | 'aero' (kính mờ kiểu Windows Vista) | 'tvosCrystal' (kính trong mờ trắng) | 'tvosClear' (kính trong suốt) | 'tvos' (kính mờ kiểu Apple TV) | 'rainbow', 'rainbowNight' (dải màu nhòe kiểu macOS: trầm, gần như màu than) | 'rainbowWood' (khung gỗ) | 'own-…' (chủ đề riêng gửi từ điện thoại); xem css/themes.css

@@ -135,24 +135,29 @@ test('what waits for the TV is in the state a phone reads, later over earlier, u
   await run.publish();
   const state = async () => (await run.call('GET', '/api/state?pin=' + PIN)).json().state;
   const send = async (name, body) => assert.equal((await run.call('POST', '/api/' + name + '?pin=' + PIN, body)).code, 200);
-  const before = { location: { name: 'Huế' }, birthdays: [{ name: 'Bà' }], photos: 3, config: { settings: { wallpaper: 'mix' }, themes: [{ id: 't' }] } };
-  await run.local('POST', 'state', { pin: PIN, state: before });
+  const before = { location: { name: 'Huế' }, birthdays: [{ name: 'Bà' }], sites: [], photos: 3, config: { settings: { wallpaper: 'mix' }, sites: [], themes: [{ id: 't' }] } };
+  const tell = () => run.local('POST', 'state', { pin: PIN, state: before });
+  await tell();
   assert.deepEqual(await state(), before);
 
-  const set = { location: { name: 'Đà Lạt' }, birthdays: [{ name: 'Mẹ' }] };
-  await send('profile', { birthdays: [{ name: 'Mẹ' }] });
+  await send('profile', { sites: [{ name: 'A', url: 'https://a.vn/', was: 'https://old.vn/' }] });
   await send('photo', photo());
   await send('profile', { location: { name: 'Đà Lạt' } });
-  assert.deepEqual(await state(), Object.assign({}, before, set, { config: Object.assign({}, before.config, set) }));
+  const a = [{ name: 'A', url: 'https://a.vn/' }];
+  assert.deepEqual(await state(), Object.assign({}, before, { location: { name: 'Đà Lạt' }, sites: a,
+    config: Object.assign({}, before.config, { location: { name: 'Đà Lạt' }, sites: a }) }));
 
-  // A backup without birthdays leaves none; without themes it leaves those there are.
-  await send('restore', { settings: { wallpaper: 'black' }, location: null, birthdays: null });
+  // A backup without birthdays leaves none; without sites or themes it leaves those there are.
+  await send('restore', { settings: { wallpaper: 'black' }, location: null, birthdays: null, sites: null });
   const after = await state();
-  assert.deepEqual([after.birthdays, after.config.themes, after.config.settings.wallpaper, after.photos], [[], [{ id: 't' }], 'black', 3]);
-  await send('profile', { birthdays: [{ name: 'An' }] });
-  assert.deepEqual((await state()).birthdays, [{ name: 'An' }]);
+  assert.deepEqual([after.birthdays, after.sites, after.config.sites, after.config.themes, after.config.settings.wallpaper, after.photos],
+    [[], a, a, [{ id: 't' }], 'black', 3]);
+  await send('profile', { birthdays: [{ name: 'Mẹ' }], sites: [] });
+  assert.deepEqual([(await state()).birthdays, (await state()).sites], [[{ name: 'Mẹ' }], []]);
 
-  await run.local('POST', 'ack', { upto: (await run.local('GET', 'inbox')).json().upto });
+  const box = (await run.local('GET', 'inbox')).json();
+  assert.equal(box.items[0].data.sites[0].was, 'https://old.vn/', 'the TV gets it as it was sent');
+  await run.local('POST', 'ack', { upto: box.upto });
   assert.deepEqual(await state(), before);
 });
 

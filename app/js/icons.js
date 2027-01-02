@@ -4,6 +4,7 @@
  *   2. on a TV, Samsung's own artwork cache;
  *   3. the app's iconPath: fills the tile only when square and at least 200px, else shown inset;
  *   4. the app's name as text.
+ * A web site (an entry with a url) has the icon it keeps for phones, or its favicon if that is not tiny, else its name.
  * The artwork cache lookup is third-party work: see NOTICE.
  */
 (function (root) {
@@ -13,6 +14,7 @@
   var CACHE_PATH = /^\/opt\/share\/webappservice\/apps_icon\/(?:all|FirstScreen)\/(\d+)\//;
   var DIGITS = /^\d+$/;          // also what keeps "../.." out of the paths built below
   var TIMEOUT_MS = 2000;         // per source
+  var SITE_RETRY_MS = 60000;     // a web site that gave no icon is asked again by the first mount after this
   var NAME_AFTER_MS = 300;       // a tile still without a picture shows the app's name from here on
   var NEUTRAL = '#45382E';
   var INK = '#F7F0E4';
@@ -104,13 +106,18 @@
     return STORE_NAMES.hasOwnProperty(name) ? STORE_NAMES[name] : '';
   }
 
-  /** [{url, kind}] with kind 'bundled' | 'cache' | 'package'. */
+  /** [{url, kind}] with kind 'bundled' | 'cache' | 'package' | 'site'. */
   function chain(app, tv) {
     var out = [], seen = {};
     function add(url, kind) {
       if (url && !seen[url]) { seen[url] = true; out.push({ url: url, kind: kind }); }
     }
     if (!app) return out;
+    if (app.url) {
+      var site = /^https?:\/\/[^\/?#]+/i.exec(app.url);
+      if (site) { add(site[0] + '/apple-touch-icon.png', 'site'); add(site[0] + '/favicon.ico', 'site'); }
+      return out;
+    }
     if (typeof app.icon === 'string' && app.icon && !isFile(app.icon)) add(app.icon, 'bundled');
     if (!tv) return out;
     var sid = storeId(app);
@@ -128,10 +135,14 @@
     return chain(app, tv === undefined ? onTV() : !!tv).map(function (s) { return s.url; });
   }
 
-  /** 'cover' fills the tile, 'contain' shows all of it, 'inset' shows it at 56%: for small icons and banners. */
+  /**
+   * 'cover' fills the tile, 'contain' shows all of it, 'inset' shows it at 56%: for small icons and banners. '': too small
+   * to be shown at all (a favicon of 16 or 32px).
+   */
   function fit(kind, width, height) {
     var w = Number(width) || 0, h = Number(height) || 0;
     var square = w > 0 && h > 0 && Math.abs(w - h) <= 0.06 * Math.max(w, h);
+    if (kind === 'site') return Math.min(w, h) < 48 ? '' : square && w >= 120 ? 'cover' : 'inset';
     if (kind === 'package') return square && Math.min(w, h) >= 200 ? 'cover' : 'inset';
     return square ? 'cover' : 'contain';
   }
@@ -168,8 +179,9 @@
     var id = app && app.id != null ? String(app.id) : '';
     var key = size + '|' + nameOf(app) + '|' + list.map(function (s) { return s.url; }).join('|');
     var old = el._icon;
-    // The same picture is already there: nothing to load or decode again.
-    if (old && old.key === key && old.done && old.box.parentNode === el) return;
+    // The same picture is there or on its way: nothing to load or decode again. A site may only have been out of reach.
+    var again = old && old.failedAt && Math.abs(Date.now() - old.failedAt) >= SITE_RETRY_MS;
+    if (old && old.key === key && old.box.parentNode === el && !again) return;
     if (old) old.cancel();
 
     var known = id && last.hasOwnProperty(id) ? last[id] : undefined;
@@ -207,6 +219,7 @@
       clearTimeout(nameTimer);
       state.done = true;
       if (id) last[id] = source || false;
+      if (!source && app && app.url) state.failedAt = Date.now();
       if (!source) { drop(); showName(box, app, size); box.className = 'icBox icText'; return; }
       var how = fit(source.kind, img.naturalWidth, img.naturalHeight);
       var side = how === 'inset' ? Math.round(size * 0.56) : size;
@@ -216,11 +229,14 @@
         'px;object-fit:' + (how === 'cover' ? 'cover' : 'contain') + ';';
       var name = box.querySelector('.icName');
       if (name) box.removeChild(name);
-      if (how !== 'cover') box.style.background = NEUTRAL;
+      if (how !== 'cover' || source.kind === 'site') box.style.background = NEUTRAL;   // a site's icon may let through
       box.className = 'icBox ' + (how === 'cover' ? 'icFill' : 'icFit');
     }
 
-    function loaded() { return !!img && img.complete && img.naturalWidth > 0; }
+    /** There, and large enough to be shown. */
+    function loaded(source) {
+      return !!img && img.complete && img.naturalWidth > 0 && fit(source.kind, img.naturalWidth, img.naturalHeight) !== '';
+    }
 
     function next() {
       if (!live) return;
@@ -231,14 +247,14 @@
       img = document.createElement('img');
       img.alt = '';
       img.style.cssText = 'position:absolute;left:0;top:0;width:' + size + 'px;height:' + size + 'px;visibility:hidden;';
-      img.onload = function () { if (live) { if (loaded()) finish(source); else next(); } };
+      img.onload = function () { if (live) { if (loaded(source)) finish(source); else next(); } };
       img.onerror = function () { if (live) next(); };
       // A picture that neither loads nor fails must not hold the tile up.
-      timer = setTimeout(function () { if (live) { if (loaded()) finish(source); else next(); } }, TIMEOUT_MS);
+      timer = setTimeout(function () { if (live) { if (loaded(source)) finish(source); else next(); } }, TIMEOUT_MS);
       img.src = source.url;
       box.appendChild(img);
       // The TV's cached pictures can be complete before their load event is delivered.
-      if (loaded()) finish(source);
+      if (loaded(source)) finish(source);
     }
 
     if (!list.length || known === false) showName(box, app, size);

@@ -39,6 +39,7 @@
   .bday { display: grid; grid-template-columns: 1fr 64px 64px auto auto; grid-gap: 6px; gap: 6px; align-items: center; margin-bottom: 8px; }
   .bday .bad { border-color: var(--bad); outline-color: var(--bad); }
   .bday label { color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .site { display: grid; grid-template-columns: 2fr 3fr auto; grid-gap: 6px; gap: 6px; align-items: center; margin-bottom: 8px; }
   .now { color: var(--text); }
   .err { color: var(--bad); }
   .ok { color: #7bd88f; }
@@ -128,6 +129,15 @@
     </section>
 
     <section>
+      <h2 data-t>Trang web</h2>
+      <p data-t>Mỗi trang là một ô trong Tất cả ứng dụng trên TV, mở bằng trình duyệt của TV. Muốn đưa ra Trang chủ thì chọn như
+        một ứng dụng.</p>
+      <div id="sites"></div>
+      <div class="row"><button id="addSite" data-t>+ Thêm trang web</button><button id="saveSites" data-t>Lưu trang web</button></div>
+      <p id="siteMsg"></p>
+    </section>
+
+    <section>
       <h2 data-t>Ảnh gia đình</h2>
       <p data-t>Chọn một hay nhiều ảnh. Ảnh được thu nhỏ ngay trên máy này (1920×1080) rồi mới gửi lên TV; ảnh dọc được đặt khung
         trên nền mờ. Ảnh dùng làm hình nền: chọn "Ảnh gia đình" hoặc "Ảnh đẹp + ảnh gia đình" trong Cài đặt trên TV.</p>
@@ -149,7 +159,7 @@
 
     <section>
       <h2 data-t>Sao lưu và khôi phục</h2>
-      <p data-t>File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, hình nền, chủ đề riêng, hàng ứng dụng ở Trang chủ…
+      <p data-t>File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, trang web, hình nền, chủ đề riêng, hàng ứng dụng ở Trang chủ…
         Ảnh gia đình không nằm trong file.</p>
       <div class="row"><button id="backup" data-t>Tải file sao lưu</button><button id="restore" data-t>Khôi phục từ file…</button></div>
       <input type="file" id="restoreFile" accept=".json,application/json" hidden>
@@ -227,6 +237,16 @@
     'Dòng {0}': 'Line {0}',
     'Nhiều nhất {0} sinh nhật.': 'No more than {0} birthdays.',
     '{0}: cần đủ tên, ngày (1–31) và tháng (1–12).': '{0}: needs a name, a day (1–31) and a month (1–12).',
+    'Trang web': 'Websites',
+    'Mỗi trang là một ô trong Tất cả ứng dụng trên TV, mở bằng trình duyệt của TV. Muốn đưa ra Trang chủ thì chọn như một ứng dụng.': 'Each one is a tile in All apps on the TV and opens in the TV’s browser. Put it on Home the way you do with an app.',
+    '+ Thêm trang web': '+ Add a website',
+    'Lưu trang web': 'Save websites',
+    'Tên': 'Name',
+    'Địa chỉ: vnexpress.net': 'Address: bbc.com',
+    'Địa chỉ này không đúng: {0}': 'This address is not valid: {0}',
+    'Địa chỉ dài quá {0} ký tự: {1}': 'This address is longer than {0} characters: {1}',
+    'Địa chỉ này có hai lần: {0}': 'This address is there twice: {0}',
+    'Nhiều nhất {0} trang web.': 'No more than {0} websites.',
     'Ảnh gia đình': 'Family photos',
     'Chọn một hay nhiều ảnh. Ảnh được thu nhỏ ngay trên máy này (1920×1080) rồi mới gửi lên TV; ảnh dọc được đặt khung trên nền mờ. Ảnh dùng làm hình nền: chọn "Ảnh gia đình" hoặc "Ảnh đẹp + ảnh gia đình" trong Cài đặt trên TV.': 'Pick one or more photos. They are resized on this device (1920×1080) before they go to the TV; portrait photos are framed on a blurred background. They are used as wallpaper: choose "Family photos" or "Daily photos + family photos" in Settings on the TV.',
     'Xóa hết ảnh gia đình trên TV': 'Delete all family photos on the TV',
@@ -338,12 +358,13 @@
     '24 giờ tới': 'Next 24 hours',
     'Không khí': 'Air quality',
     'Sao lưu và khôi phục': 'Backup and restore',
-    'File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, hình nền, chủ đề riêng, hàng ứng dụng ở Trang chủ… Ảnh gia đình không nằm trong file.': 'The backup file holds every setting on the TV: city, birthdays, wallpaper, your own themes, the apps on Home… Family photos are not in it.',
+    'File sao lưu giữ mọi cài đặt trên TV: thành phố, sinh nhật, trang web, hình nền, chủ đề riêng, hàng ứng dụng ở Trang chủ… Ảnh gia đình không nằm trong file.': 'The backup file holds every setting on the TV: city, birthdays, websites, wallpaper, your own themes, the apps on Home… Family photos are not in it.',
     'Tải file sao lưu': 'Download a backup',
     'Khôi phục từ file…': 'Restore from a file…',
     'Đã tạo file {0}.': 'Created the file {0}.',
     'File này không phải file sao lưu tải từ trang này.': 'This is not a backup file downloaded from this page.',
     'Thay toàn bộ cài đặt trên TV bằng cài đặt trong file {0}?': 'Replace every setting on the TV with those in the file {0}?',
+    'File này không có trang web. {0} trang web đang có trên TV sẽ bị xóa.': 'This file has no websites. Websites on the TV that will be deleted: {0}.',
     'File này không có sinh nhật. {0} sinh nhật đang có trên TV sẽ bị xóa.': 'This file has no birthdays. Birthdays on the TV that will be deleted: {0}.',
     'Đã gửi. TV nhận sau vài giây rồi tự tải lại màn hình chính.': 'Sent. The TV takes it in a few seconds, then reloads its home screen.',
     'Sai mã PIN. Xem mã trên TV: Cài đặt → Điện thoại / máy tính.': 'Wrong PIN. See the code on the TV: Settings → Phone or computer.',
@@ -382,7 +403,7 @@
     lang = lang === 'en' ? 'vi' : 'en';
     localStorage.setItem('elegantframe.setupLang', lang);
     applyLang();
-    ['cityMsg', 'bdayMsg', 'photoMsg', 'backupMsg'].forEach(function (id) { sayIn(id, ''); });   // said in the other language
+    ['cityMsg', 'bdayMsg', 'siteMsg', 'photoMsg', 'backupMsg'].forEach(function (id) { sayIn(id, ''); });   // said in the other language
     if (state) show(state);
   };
   var state = null;
@@ -426,7 +447,7 @@
     showCity();
     $('photoNow').textContent = L('Trên TV đang có {0} ảnh gia đình.', s.photos || 0);
     showThemes();
-    if (first) showBdays(s.birthdays);
+    if (first) { showBdays(s.birthdays); showSites(s.sites); }
   }
 
   function showCity() {
@@ -533,6 +554,80 @@
     }
     if (list.length > BDAYS_MAX) return sayIn('bdayMsg', L('Nhiều nhất {0} sinh nhật.', BDAYS_MAX), 'err');
     sendPart('bdayMsg', { birthdays: list }, function () { state.birthdays = list; });
+  };
+
+  // ---- web sites ---------------------------------------------------------------------------------------
+
+  var SITES_MAX = 20, URL_MAX = 400, SITE_NAME_MAX = 40;   // as in profile.js
+
+  function addSite(s) {
+    s = s || {};
+    var row = document.createElement('div');
+    row.className = 'site';
+    row.innerHTML = '<input class="n" maxlength="' + SITE_NAME_MAX + '" data-tp="Tên"><input class="u" inputmode="url" autocapitalize="off" ' +
+      'autocorrect="off" spellcheck="false" data-tp="Địa chỉ: vnexpress.net"><button data-hover="Bỏ">✕</button>';
+    translate(row);
+    row.was = s.url || '';   // the address the TV knows this one by
+    row.querySelector('.n').value = s.name || '';
+    row.querySelector('.u').value = s.url || '';
+    row.querySelector('button').onclick = function () { row.remove(); };
+    $('sites').appendChild(row);
+  }
+  function showSites(list) {
+    $('sites').innerHTML = '';
+    (list || []).forEach(addSite);
+  }
+  $('addSite').onclick = function () { addSite(); };
+
+  /**
+   * What was typed as a whole address, or null. Without http(s):// it is https, but http for a machine at home, and a
+   * lone word is no address then.
+   */
+  function siteUrl(text) {
+    var whole = /^https?:\/\//i.test(text);
+    if (!whole) {
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return null;
+      text = (/^((\d{1,3}\.){3}\d{1,3}|[^\/:?#]+\.local|localhost)([:\/?#]|$)/i.test(text) ? 'http://' : 'https://') + text;
+    }
+    try {
+      var url = new URL(text);
+      return /^https?:$/.test(url.protocol) && (whole || /[.:]/.test(url.host)) ? url : null;
+    } catch (e) { return null; }
+  }
+
+  $('saveSites').onclick = function () {
+    var list = [], rows = [], seen = {}, wrong = '';
+    Array.prototype.forEach.call(document.querySelectorAll('.site'), function (r) {
+      var n = r.querySelector('.n'), u = r.querySelector('.u'), name = n.value.trim(), text = u.value.trim();
+      var row = { el: r, n: n, u: u, name: n.value, text: u.value, site: null };
+      rows.push(row);
+      if ((!name && !text) || wrong) return;
+      var url = siteUrl(text);
+      if (!url) wrong = L('Địa chỉ này không đúng: {0}', text || name);
+      else if (url.href.length > URL_MAX) wrong = L('Địa chỉ dài quá {0} ký tự: {1}', URL_MAX, name || url.hostname);
+      else if (seen['u ' + url.href]) wrong = L('Địa chỉ này có hai lần: {0}', url.href);
+      if (wrong) return;
+      seen['u ' + url.href] = true;
+      row.site = { name: name || url.hostname.replace(/^www\./, '').slice(0, SITE_NAME_MAX), url: url.href };
+      list.push(row.site);
+    });
+    if (wrong) return sayIn('siteMsg', wrong, 'err');
+    if (list.length > SITES_MAX) return sayIn('siteMsg', L('Nhiều nhất {0} trang web.', SITES_MAX), 'err');
+    // was: with it the TV knows a changed address for the same site, and keeps it on Home.
+    var body = rows.filter(function (row) { return row.site; }).map(function (row) {
+      return row.el.was && row.el.was !== row.site.url ? { name: row.site.name, url: row.site.url, was: row.el.was } : row.site;
+    });
+    sendPart('siteMsg', { sites: body }, function () {
+      state.sites = list;
+      // As the TV has them: with the whole address, and a name. What was typed since the click stays as it is.
+      rows.forEach(function (row) {
+        if (row.site) row.el.was = row.site.url;
+        if (row.n.value !== row.name || row.u.value !== row.text) return;
+        if (!row.site) return row.el.remove();
+        row.n.value = row.site.name;
+        row.u.value = row.site.url;
+      });
+    });
   };
 
   // ---- photos: resized here, before they are sent ------------------------------------------------------
@@ -1220,7 +1315,9 @@
       api('GET', '/api/state').then(function (j) {
         var there = j.state || {};   // with what was sent and is still on its way to the TV
         var lost = bdays.length ? 0 : (there.birthdays || []).length;
+        var lostSites = Array.isArray(config.sites) && !config.sites.length ? (there.sites || []).length : 0;
         var question = L('Thay toàn bộ cài đặt trên TV bằng cài đặt trong file {0}?', file.name);
+        if (lostSites) question = L('File này không có trang web. {0} trang web đang có trên TV sẽ bị xóa.', lostSites) + '\n\n' + question;
         if (lost) question = L('File này không có sinh nhật. {0} sinh nhật đang có trên TV sẽ bị xóa.', lost) + '\n\n' + question;
         if (!confirm(question)) return;
         say(L('Đang gửi…'));
@@ -1233,7 +1330,8 @@
         $('city').value = '';
         state.location = config.location;
         state.birthdays = bdays;
-        // A file from before there were themes leaves those on the TV as they are.
+        // A file from before there were sites or themes leaves those on the TV as they are.
+        if (Array.isArray(config.sites)) { state.sites = config.sites; showSites(config.sites); }
         state.config = Array.isArray(config.themes) ? config : Object.assign({}, config, { themes: ownThemes() });
         show(state);
         showBdays(bdays);
