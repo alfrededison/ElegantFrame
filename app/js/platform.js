@@ -15,6 +15,7 @@
   var KV_DB = 'elegantframe-kv';
   var SERVICE_URL = 'http://127.0.0.1:8702';
   var TV_VIEWER = 'org.tizen.tv-viewer';   // live TV and HDMI: the TV's own viewer
+  var BROWSER = 'org.tizen.browser', BROWSER_STORE_ID = '3201907018784';   // what opens a web site
 
   var isTV = !!(root.tizen && tizen.application);
 
@@ -351,8 +352,8 @@
     getJSON(SERVICE_URL + '/api/local/load?k=' + serviceToken, function (err, load) { cb(err ? null : load); }, 3000);
   }
 
-  /** Put an app in front. onError only when the TV refuses both ways of opening it. */
-  function open(id, onError) {
+  /** Put an app in front. onError only when the TV refuses both ways of opening it. url: what the browser is to show. */
+  function open(id, onError, url) {
     // Launched through an app control the other app has this page as its caller, so Tizen may hand the screen
     // straight back when it closes; launch() is the fallback for apps that refuse that.
     function plain() {
@@ -360,22 +361,27 @@
         tizen.application.launch(id, function () {}, function (e) { if (onError) onError(e); });
       } catch (e) { if (onError) onError(e); }
     }
+    // A browser opened without the address would show some other page: that is no fallback.
+    var instead = url ? function (e) { if (onError) onError(e); } : plain;
     try {
-      var ctl = new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/default', null, null, null, []);
-      tizen.application.launchAppControl(ctl, id, function () {}, plain, { onsuccess: function () {}, onfailure: function () {} });
-    } catch (e) { plain(); }
+      var ctl = new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/' + (url ? 'view' : 'default'), url || null, null, null, []);
+      tizen.application.launchAppControl(ctl, id, function () {}, instead, { onsuccess: function () {}, onfailure: function () {} });
+    } catch (e) { instead(e); }
   }
 
   /**
    * Open an app. ids: [storeId, tizenId], what the service knows it by. The service is told first, also when
    * returnHome is false: once the other app is in front this page is frozen and could not send anything.
    */
-  function launch(id, onError, ids, returnHome) {
+  function launch(id, onError, ids, returnHome, url) {
     if (!isTV) { if (onError) onError(new Error('preview')); return; }
     var told = ids.filter(Boolean);
     told = told.slice(0, -1).concat(otherIds(id), told.slice(-1));   // the Tizen id stays last: the log names the app by it
-    tellService(told, function () { open(id, refused(onError, returnHome)); }, !returnHome);
+    tellService(told, function () { open(id, refused(onError, returnHome), url); }, !returnHome);
   }
+
+  /** A web site in the TV's browser, which is then watched like any other app. */
+  function openSite(url, onError, returnHome) { launch(BROWSER, onError, [BROWSER_STORE_ID, BROWSER], returnHome, url); }
 
   /** The TV refused: the service must stop waiting for that app, or it would look at nothing else for a while. */
   function refused(onError, watched) {
@@ -524,6 +530,7 @@
     onAppsChanged: onAppsChanged,
     mergeApps: mergeApps,
     launch: launch,
+    openSite: openSite,
     setKnownApps: setKnownApps,
     setServiceOption: setServiceOption,
     helloService: helloService,

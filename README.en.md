@@ -2,7 +2,7 @@
 
 A home screen for Samsung The Frame TVs: the clock, a lunar calendar, the weather and your apps on a beautiful wallpaper.
 
-**[Installing](#installing)** · **[Make your own theme](#make-your-own-theme)** · **[Quick start](#quick-start)** · **[Tiếng Việt](README.md)**
+**[Installing](#installing)** · **[Make your own theme](#make-your-own-theme)** · **[Add websites](#add-websites)** · **[Quick start](#quick-start)** · **[Tiếng Việt](README.md)**
 
 ![Home: clock, lunar date, coming events, weather and the app row](docs/screens/home-en.jpg)
 
@@ -67,6 +67,24 @@ enter the PIN and go to *Your own themes*. To try it right away, download [cam-t
 the theme in the pictures, and press *Open a theme file…*. The TV keeps up to 4 themes of your own.
 [File format](docs/ky-thuat.md#chủ-đề-riêng) (in Vietnamese)
 
+## Add websites
+
+A website you open often can be a tile in *All apps* too, with the site's own icon, and can go on Home like any app.
+Press OK and it opens in the TV's browser.
+
+<table>
+<tr>
+<td rowspan="2" width="38%"><img src="docs/screens/sites-phone-en.jpg" alt="Adding websites on a phone"></td>
+<td><img src="docs/screens/drawer-sites-en.jpg" alt="The website Daily in All apps"></td>
+</tr>
+<tr>
+<td><img src="docs/screens/home-sites-en.jpg" alt="The website Daily in the app row on Home"></td>
+</tr>
+</table>
+
+Open *Settings → Apps → Add a website* on the TV, scan the QR code and enter the PIN. Under *Websites*, type a name and an
+address and press *Save websites*. An address at home, such as `192.168.1.5:8123`, works too. The TV keeps up to 20.
+
 ## Quick start
 
 | Key | On Home |
@@ -81,8 +99,9 @@ The colour keys are shortcuts, labelled on the screen. In *All apps*:
 In *Calendar* and *Weather*: 🔵 change the theme. In *Choose a wallpaper*: 🔴 delete the selected photo.
 
 **Setting up from a phone.** Open *Settings → Phone or computer*, scan the QR code with a phone on the same
-Wi-Fi, and enter the PIN shown on the TV. You can then set the city and birthdays, send family photos, and
-back up or restore the configuration as one file. This is also where you [make your own theme](#make-your-own-theme).
+Wi-Fi, and enter the PIN shown on the TV. You can then set the city and birthdays, send family photos, and back up or
+restore the configuration as one file. This is also where you [add websites](#add-websites) and
+[make your own theme](#make-your-own-theme).
 
 ![QR code and PIN for setting up from a phone](docs/screens/setup.jpg)
 

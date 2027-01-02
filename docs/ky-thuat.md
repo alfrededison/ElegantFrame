@@ -116,11 +116,17 @@ Mở `http://<IP TV>:8702/status` trên máy cùng mạng. Trang này không nê
   Đang mở ứng dụng khác thì không hiện gì, về màn hình chính mới lấy. Không lưu được thì TV chỉ báo ngắn gọn, lý do nằm
   trong [`/status`](#gỡ-lỗi-bằng-trang-status).
 - Ảnh được thu nhỏ còn 1920×1080 trên điện thoại trước khi gửi. TV giữ nhiều nhất 60 ảnh, ảnh cũ nhất nhường chỗ.
+- Trang web (nhiều nhất 20) là một ô trong *Tất cả ứng dụng*, xếp và đưa ra Trang chủ như ứng dụng. Mở nó là mở trình duyệt
+  của TV (`org.tizen.browser`) ở địa chỉ đó, và dịch vụ nền canh trình duyệt như mọi ứng dụng khác. Biểu tượng lấy từ
+  `/apple-touch-icon.png`, rồi `/favicon.ico` của chính trang đó; không có hoặc quá nhỏ thì ô hiện tên, và
+  được hỏi lại khi về màn hình chính hay mở *Tất cả ứng dụng* (cách nhau ít nhất một phút). Địa chỉ gõ thiếu `http://` thì
+  là `https://`, riêng địa chỉ IP và tên `.local` là `http://`; tên trơn như `nas` thì phải gõ đủ `http://nas/`. Sửa địa chỉ
+  của một trang thì trang giữ nguyên chỗ trên Trang chủ.
 - Những gì TV chưa kịp nhận vẫn có trong `GET /api/state` (dịch vụ nền ghép phần đang chờ vào), nên tải lại trang trên điện
   thoại rồi lưu tiếp không làm mất lần lưu trước.
-- File sao lưu (JSON) tải từ trang này giữ cài đặt, hàng ứng dụng ở Trang chủ, thành phố, sinh nhật và chủ đề riêng (kèm
+- File sao lưu (JSON) tải từ trang này giữ cài đặt, hàng ứng dụng ở Trang chủ, thành phố, sinh nhật, trang web và chủ đề riêng (kèm
   ảnh của chúng); không có ảnh gia đình và mã PIN. Khôi phục thì thay toàn bộ những mục đó, ảnh trên TV giữ nguyên, rồi
-  màn hình chính tự tải lại. File của bản cũ, chưa có chủ đề riêng, thì không đụng tới chủ đề riêng trên TV. Cần cả ảnh gia
+  màn hình chính tự tải lại. File không nói gì về trang web hay chủ đề riêng (bản cũ, hoặc TV chưa từng đặt trang web) thì không đụng tới những thứ đó trên TV. Cần cả ảnh gia
   đình thì dùng `tvdev.py backup` (hai loại file không dùng lẫn cho nhau).
 - Chủ đề riêng cũng làm ở trang này, xem [bên dưới](#chủ-đề-riêng).
 
@@ -165,6 +171,7 @@ App không có máy chủ riêng, không cần tài khoản và không gửi s�
 | `vi.wikipedia.org`, `en.wikipedia.org` | ngày này năm xưa | ngày đang xem |
 | `translate.googleapis.com` | dịch các mục lấy từ Wikipedia tiếng Anh | chính các mục đó |
 | `api.github.com` | hỏi có bản mới không | tên kho mã |
+| các trang web bạn tự thêm | biểu tượng của ô | không gì thêm |
 
 Sinh nhật, ảnh và cài đặt chỉ nằm trên TV. Muốn TV không hỏi GitHub thì để `repo: ''` trong `app/config.js` rồi tự đóng
 gói.

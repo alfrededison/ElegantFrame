@@ -943,12 +943,12 @@ function loadOf(full) {
 //   GET  /                      the setup page (sent here by the home screen)
 //   GET  /status                what the service is doing; app names only with ?pin=…
 //   GET  /api/state?pin=…       what is set now, or will be (stateNow); state.config is what a backup file holds
-//   POST /api/profile?pin=…     city, birthdays (JSON)
+//   POST /api/profile?pin=…     city, birthdays, web sites (JSON)
 //   POST /api/photo?pin=…       {kind: 'family', data: 'data:image/jpeg;base64,…'}
 //   POST /api/clear-photos?pin=…
 //   POST /api/theme?pin=…       a theme of the family's own (app/js/customtheme.js), its picture in it
 //   POST /api/drop-theme?pin=…  {id}
-//   POST /api/restore?pin=…     the configuration out of a backup file: {settings, home, location, birthdays, themes}
+//   POST /api/restore?pin=…     the configuration out of a backup file: {settings, home, location, birthdays, sites, themes}
 //   /api/local/…?k=…            only for the home screen: from the TV itself, with its token
 //     POST page                 the setup page, as text
 //     POST state                {pin, state}
@@ -1179,12 +1179,15 @@ function stateNow() {
   waiting.forEach(function (it) {
     var d = it.data, part = {};
     now.config = Object.assign({}, now.config);
-    if (it.type === 'restore') {   // as restore() in profile.js: without birthdays there are none, but themes stay
+    if (it.type === 'restore') {   // as restore() in profile.js: without birthdays there are none, but sites and themes stay
       now.birthdays = [];
-      Object.keys(d).forEach(function (k) { if (d[k] || k !== 'themes') now.config[k] = d[k]; });
+      Object.keys(d).forEach(function (k) { if (d[k] || (k !== 'sites' && k !== 'themes')) now.config[k] = d[k]; });
     }
     if (d.location && typeof d.location === 'object') part.location = d.location;
     if (Array.isArray(d.birthdays)) part.birthdays = d.birthdays;
+    if (Array.isArray(d.sites)) {
+      part.sites = d.sites.filter(function (s) { return s && typeof s === 'object'; }).map(function (s) { return { name: s.name, url: s.url }; });
+    }
     Object.assign(now, part);
     Object.assign(now.config, part);
   });

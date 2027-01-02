@@ -65,7 +65,7 @@ function boot(t, o) {
   if (t) t.mock.timers.enable({ apis: ['setTimeout'] });
   const data = {};
   Object.keys(o.stored || {}).forEach((k) => { data[k] = JSON.stringify(o.stored[k]); });
-  const calls = { known: [], launch: [], input: [], tv: [], exit: [], apps: [], mounts: [], listInputs: 0, listApps: 0 };
+  const calls = { known: [], launch: [], input: [], tv: [], exit: [], apps: [], mounts: [], listInputs: 0, listApps: 0, sites: [] };
   let answer = null;
   global.document = fakeDocument();
   const look = { size: '' };                              // --dkSize as the theme has it
@@ -80,6 +80,7 @@ function boot(t, o) {
     },
     listApps(cb) { answer = cb; calls.listApps++; },
     onAppsChanged(cb) { calls.appsChanged = cb; },
+    openSite(url, onError, returnHome) { calls.sites.push({ url, returnHome }); if (o.refuse) onError(new Error('refused')); },
     setKnownApps(list) { calls.known.push(list); },
     launch(id, onError, ids, returnHome) { calls.launch.push({ id, ids, returnHome }); if (o.refuse) onError(new Error('refused')); },
     listInputs(cb) { calls.listInputs++; cb(o.inputs || [{ label: 'HDMI 1', connected: true, source: 'h1' }, { label: 'HDMI 2', connected: false, source: 'h2' }]); },
@@ -1716,7 +1717,7 @@ test('launcher: a TV that does not list its apps in time gets the row with "Cài
   assert.equal(h.dockNames().length, 4);
 });
 
-// ---- apps installed meanwhile -----------------------------------------------------
+// ---- apps installed meanwhile, and web sites -----------------------------------------------------
 
 test('launcher: an app installed while the drawer is open appears in it, and the focus stays on its app', (t) => {
   const h = boot(t);
@@ -1741,4 +1742,44 @@ test('launcher: the list is read again when the drawer opens; the kept list does
   assert.equal(h.gridNames().length, 3);
   h.answer(many(4), false);
   assert.equal(h.gridNames().length, 4);
+});
+
+test('launcher: web sites are in the drawer, never on Home by themselves, and the TV is not told of them', (t) => {
+  const h = boot(t, { config: { hidden: ['vn'], sites: [{ name: 'VnExpress', url: 'https://vnexpress.net/', added: 5 * DAY }] } });
+  h.load([dated('a', 'App', 9 * DAY), dated('z', 'Zing', DAY)]);
+  assert.deepEqual(h.gridNames(), ['App', 'VnExpress', 'Zing']);
+  assert.deepEqual(h.dockNames(), ['App', 'Zing', 'Cài đặt']);
+  assert.deepEqual(h.calls.known.pop().map((a) => a.id), ['a', 'z']);
+
+  // Picked for Home and opened from there, like an app.
+  h.Launcher.pick();
+  h.tap('right');
+  h.tap('ok');
+  assert.deepEqual(h.home(), ['a', 'z', 'web:https://vnexpress.net/']);
+  h.Launcher.closeDrawer();
+  h.Launcher.openDock(3);
+  assert.deepEqual(h.calls.sites, [{ url: 'https://vnexpress.net/', returnHome: true }]);
+  assert.deepEqual(h.calls.launch, []);
+
+  h.Core.settings.drawerSort = 'recent';
+  h.Core.emit('settings', 'drawerSort');
+  t.mock.timers.tick(2100);                               // the closed drawer is drawn again in idle time
+  assert.deepEqual(h.gridNames(), ['App', 'VnExpress', 'Zing']);
+
+  // Taken away on the phone: gone from both.
+  global.CONFIG.sites = [];
+  h.Core.emit('settings', 'profile');
+  t.mock.timers.tick(2100);
+  assert.deepEqual(h.dockNames(), ['App', 'Zing', 'Cài đặt']);
+  assert.deepEqual(h.gridNames(), ['App', 'Zing']);
+});
+
+test('launcher: a site asks for its icon again on the next load of the same list, on the row and in the grid; an app does not', (t) => {
+  const url = 'https://vnexpress.net/', id = 'web:' + url;
+  const h = boot(t, { config: { sites: [{ name: 'VnExpress', url }] }, stored: { home: ['a0', id] } });
+  h.load(many(1));
+  assert.deepEqual(h.dockNames(), ['App 00', 'VnExpress', 'Cài đặt']);
+  h.calls.mounts.length = 0;
+  h.load(many(1));
+  assert.deepEqual(h.calls.mounts, [id + '@160', id + '@152']);
 });

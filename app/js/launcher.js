@@ -6,7 +6,8 @@
  *           owner changes it: until then it is the start of the default order (CONFIG.dock, then the most used).
  *           Ids of apps that are not installed are skipped, and dropped at the next save.
  * Drawer    every app the TV reports, minus CONFIG.hidden / hiddenIds, sorted by settings.drawerSort: 'name' or
- *           'recent' (installedAt, newest first). An app taken off the row stays here.
+ *           'recent' (installedAt, newest first). An app taken off the row stays here. The family's web sites
+ *           (CONFIG.sites, sent from a phone) are among them: an entry with a url, its id 'web:' + url.
  *
  * Pick mode (in the drawer): OK adds an app to the row or takes it off. Arrange mode (on the row): OK picks an app
  * up and puts it down, Left / Right move it. Both save at every step.
@@ -122,6 +123,13 @@
     var rest = apps.filter(function (a) { return !used[a.id]; });
     rest.sort(function (a, b) { return (b.uses || 0) - (a.uses || 0) || byName(a, b); });
     return dock.concat(rest);
+  }
+
+  /** CONFIG.sites as entries of the drawer. Not for the TV or the service: they know no app by such an id. */
+  function siteApps(sites) {
+    return (Array.isArray(sites) ? sites : []).map(function (s) {
+      return { id: 'web:' + s.url, storeId: '', title: s.name, url: s.url, installedAt: s.added || 0 };
+    });
   }
 
   /** The Home row for stored ids: the apps of `apps` they name, in their order; unknown and repeated ids skipped. */
@@ -286,10 +294,12 @@
   // ---- opening things --------------------------------------------------------------------------
 
   function launch(app) {
-    Platform.launch(app.id, function () {
+    function failed() {
       // Off the TV nothing can open: say what would have happened instead of reporting a failure.
       Core.toast(Platform.isTV ? T('Không mở được {0}', app.title) : T('Xem thử: mở {0}', app.title));
-    }, [app.storeId || Icons.ownStoreId(app), app.id], Core.settings.returnHome);
+    }
+    if (app.url) Platform.openSite(app.url, failed, Core.settings.returnHome);
+    else Platform.launch(app.id, failed, [app.storeId || Icons.ownStoreId(app), app.id], Core.settings.returnHome);
   }
 
   function inputName(input) { return (C.inputNames || {})[input.label] || input.label; }
@@ -763,10 +773,10 @@
 
   /** Work both lists out again and redraw if they are other ones. The focus stays on its app where it can. */
   function apply() {
-    var base = defaultOrder(all, C);
+    var base = defaultOrder(all, C), every = base.concat(siteApps(C.sites));
     var ids = storedHome();
-    var nextHome = ids ? homeOf(ids, base) : base.slice(0, DOCK_MAX);
-    var nextApps = sorted(base, Core.settings.drawerSort);
+    var nextHome = ids ? homeOf(ids, every) : base.slice(0, DOCK_MAX);
+    var nextApps = sorted(every, Core.settings.drawerSort);
     if (loaded && same(nextApps, apps) && same(nextHome, home)) return;
 
     var rowId = !rowOnSettings && home[rowIndex] ? home[rowIndex].id : null;
@@ -794,7 +804,14 @@
   /** The row fades in with its apps (drawer.css). */
   function showRow() { document.body.classList.add('dkUp'); }
 
+  /** The TV may have had no network yet, or the site was slow: Icons asks again for what is missing. */
+  function remountSites() {
+    home.forEach(function (a) { if (a.url && dockTiles[a.id]) Icons.mount(dockTiles[a.id].icon, a, dockSize()); });
+    apps.forEach(function (a) { if (a.url && gridTiles[a.id]) Icons.mount(gridTiles[a.id].icon, a, GRID_SIZE); });
+  }
+
   function load() {
+    if (loaded) remountSites();
     setTimeout(showRow, ROW_WAIT_MS);   // a TV that is slow to list its apps: "Cài đặt" alone, rather than nothing
     Platform.listApps(function (list, cached) {
       if (cached && loaded) return;     // the kept list is for the start: what is on screen is as new, or newer

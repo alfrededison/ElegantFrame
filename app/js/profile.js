@@ -1,14 +1,14 @@
 /*
- * What a household sets from a phone: city, birthdays, family photos, themes of its own; and the backup file of the
+ * What a household sets from a phone: city, birthdays, web sites, family photos, themes of its own; and the backup file of the
  * whole configuration (everything but the photos), which the phone downloads and sends back.
  *
- * The phone's page → the watch service (kept in memory) → sync() fetches and stores it here: city and birthdays in
+ * The phone's page → the watch service (kept in memory) → sync() fetches and stores it here: city, birthdays and sites in
  * localStorage (elegantframe.profile), photos in IndexedDB (elegantframe-photos, addressed as "idb:<id>"), themes with
  * their small pictures in localStorage (elegantframe.themes: index.html needs them before the first frame). It is then
  * laid over CONFIG. The service drops nothing until it is told "stored" (ack).
  *
  * Everything is checked when it arrives and again when it is read back: a place is {name, latitude, longitude}, a
- * birthday {name, day, month, lunar}, a theme what CustomTheme.clean() makes of it; anything else is left out.
+ * birthday {name, day, month, lunar}, a site {name, url, added}, a theme what CustomTheme.clean() makes of it; anything else is left out.
  */
 (function (root) {
   'use strict';
@@ -16,6 +16,8 @@
   var C = root.CONFIG, KEY = 'profile', THEMES_KEY = 'themes', SERVICE = 'http://127.0.0.1:8702';
   var store = root.Platform && Platform.store;
   var NAME_MAX = 60, PERSON_MAX = 40, BIRTHDAYS_MAX = 30;
+  var SITES_MAX = 20, URL_MAX = 400;   // on the Home row a site goes by its address, which must fit in TEXT_MAX
+  var SITE = /^https?:\/\/[^\s\/?#\\]+([\/?#]\S*)?$/i;
   var TEXT_MAX = 500, HOME_MAX = 7;
   var RELOAD_MS = 2000;  // after a restore: long enough to read what the screen says about it
   var PHOTOS_MAX = 60;   // phone photos kept on the TV; past that the oldest make room
@@ -49,6 +51,39 @@
     return out;
   }
 
+  /** The entries that are a web site, each address once; at most SITES_MAX. added: epoch ms, 0 when it is not said. */
+  function cleanSites(list) {
+    var out = [], seen = {};
+    if (!Array.isArray(list)) return out;
+    for (var i = 0; i < list.length && out.length < SITES_MAX; i++) {
+      var s = list[i], name = s && typeof s === 'object' ? text(s.name, PERSON_MAX) : '';
+      if (!name || typeof s.url !== 'string' || s.url.length > URL_MAX || !SITE.test(s.url) || seen['u ' + s.url]) continue;
+      seen['u ' + s.url] = true;
+      out.push({ name: name, url: s.url, added: whole(s.added, 1, 1e14) ? s.added : 0 });
+    }
+    return out;
+  }
+
+  /**
+   * The phone's list in the place of ours. A site that was there keeps its date, a new one is from now. was: the address
+   * it had until the phone changed it; it is the same site then, also on the Home row, which knows it by its address.
+   */
+  function keepSites(list) {
+    var dates = {}, was = {}, moves = {}, moved = false;
+    (p.sites || cleanSites(C && C.sites)).forEach(function (s) { dates['u ' + s.url] = s.added; });
+    list.forEach(function (s) {
+      if (s && typeof s.was === 'string' && s.was !== s.url && dates['u ' + s.was] !== undefined && !was['u ' + s.url]) was['u ' + s.url] = s.was;
+    });
+    p.sites = cleanSites(list).map(function (s) {
+      var from = was['u ' + s.url], old = dates['u ' + (from || s.url)];
+      if (from) { moves['web:' + from] = 'web:' + s.url; moved = true; }   // launcher.js, siteApps: the id of a site
+      return { name: s.name, url: s.url, added: old === undefined ? Date.now() : old };
+    });
+    var home = moved ? cleanHome(store.get('home', null)) : null;
+    if (!home) return;
+    store.set('home', home.map(function (id) { return moves[id] || id; }).filter(function (id, i, all) { return all.indexOf(id) === i; }));
+  }
+
   /** The stored profile, read back: a TV that once kept a malformed entry must not stay broken by it. */
   function cleanProfile(raw) {
     var out = { photos: [] };
@@ -56,6 +91,7 @@
     if (Array.isArray(raw.photos)) out.photos = raw.photos.filter(function (id) { return typeof id === 'string' && id !== ''; });
     if (cleanLocation(raw.location)) out.location = cleanLocation(raw.location);
     if (Array.isArray(raw.birthdays)) out.birthdays = cleanBirthdays(raw.birthdays);   // [] = the family has none
+    if (Array.isArray(raw.sites)) out.sites = cleanSites(raw.sites);
     if (typeof raw.updated === 'number') out.updated = raw.updated;
     return out;
   }
@@ -92,6 +128,7 @@
       C.locations = [p.location].concat(baseLocations.filter(function (l) { return l.name !== p.location.name; }));
     }
     if (p.birthdays) C.birthdays = p.birthdays;
+    if (p.sites) C.sites = p.sites;
     if (p.photos.length) {
       // Phone photos replace the sample pictures, and join any others listed in config.js.
       var own = basePhotos.filter(function (u) { return u.indexOf('img/sample/') === -1; });
@@ -237,15 +274,15 @@
     return keepThemes(CustomTheme.all().filter(function (theme) { return theme.id !== id; }));
   }
 
-  /** What the backup file holds. Not the photos (too large) and not the PIN. */
+  /** What the backup file holds. Not the photos (too large) and not the PIN. null: never set here, so a restore leaves it. */
   function backup() {
     return { settings: cleanSettings(store.get('settings', null)), home: cleanHome(store.get('home', null)),
-      location: p.location || null, birthdays: p.birthdays || null, themes: CustomTheme.all() };
+      location: p.location || null, birthdays: p.birthdays || null, sites: p.sites || null, themes: CustomTheme.all() };
   }
 
   /**
    * Puts a backup in the place of what is stored; what the file leaves out is at its default again. The photos stay,
-   * and so do the family's own themes when the file is from a version that had none. Null when it is not a backup, else
+   * and so do the family's own themes and sites when the file is from a version that had none. Null when it is not a backup, else
    * {themes: false when there was no room for its themes: those of the TV are still there}.
    */
   function restore(config) {
@@ -260,11 +297,12 @@
     var kept = { themes: !Array.isArray(config.themes) || keepThemes(config.themes) };
     if (from.location) p.location = from.location; else delete p.location;
     if (from.birthdays) p.birthdays = from.birthdays; else delete p.birthdays;
+    if (from.sites) p.sites = from.sites;
     return kept;
   }
 
   function state() {
-    return { location: C.location, birthdays: C.birthdays || [], photos: p.photos.length,
+    return { location: C.location, birthdays: C.birthdays || [], sites: C.sites || [], photos: p.photos.length,
       version: root.Platform ? Platform.version() : '', config: backup() };
   }
 
@@ -359,6 +397,7 @@
     if (what.restored) stored.push('cấu hình');
     if (what.city) stored.push('thành phố');
     if (what.birthdays) stored.push('sinh nhật');
+    if (what.sites) stored.push('trang web');
     if (what.photos) stored.push(what.photos + ' ảnh');
     if (what.cleared) stored.push('xóa ảnh gia đình');
     if (what.theme) stored.push('chủ đề');
@@ -384,7 +423,7 @@
   var restored = null;                 // {run, seq} of a backup taken from the inbox: the page loads again for it
 
   /**
-   * Takes what the phone sent. When something arrived: cb(list of names, {city, birthdays, photos, cleared, lost?,
+   * Takes what the phone sent. When something arrived: cb(list of names, {city, birthdays, photos, cleared, sites?, lost?,
    * restored?, theme?, themeGone?, themeLost?}). A new city is first in CONFIG.locations: the caller sets
    * Core.settings.location = 0. theme: the id of a theme that came, to be put on; themeGone: one was deleted;
    * themeLost: one could not be kept.
@@ -480,6 +519,7 @@
             got.push(T('thành phố'));
           }
           if (Array.isArray(d.birthdays)) { p.birthdays = cleanBirthdays(d.birthdays); what.birthdays = true; got.push(T('sinh nhật')); }
+          if (Array.isArray(d.sites)) { keepSites(d.sites); what.sites = true; got.push(T('trang web')); }
           return next();
         }
         if (it.type === 'restore') {

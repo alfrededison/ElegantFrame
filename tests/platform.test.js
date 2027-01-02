@@ -106,7 +106,7 @@ test('platform: off the TV the ids are the ones in config.xml, and what the new 
   assert.match(xml, /<tizen:service id="ElegantFrm\.WatchService"/);
   assert.equal(P.version(), 'preview');
   for (const gone of ['launchWithPayload', 'stats', 'ownAppId', 'startService', 'exit']) assert.equal(P[gone], undefined, gone);
-  for (const kept of ['getJSON', 'kv', 'listApps', 'onAppsChanged', 'mergeApps', 'launch', 'setKnownApps', 'setServiceOption', 'helloService', 'serviceKey', 'setTvScreenSaver',
+  for (const kept of ['getJSON', 'kv', 'listApps', 'onAppsChanged', 'mergeApps', 'launch', 'openSite', 'setKnownApps', 'setServiceOption', 'helloService', 'serviceKey', 'setTvScreenSaver',
     'listInputs', 'setInput', 'watchTv', 'network', 'deviceInfo', 'tvLoad', 'version', 'openTvSettings']) assert.ok(P[kept], kept);
 });
 
@@ -713,7 +713,7 @@ test('config.xml asks for the privileges the page\'s calls need', () => {
   assert.match(SRC, /productinfo\.getFirmware\(\)/);
 });
 
-// ---- installs while the page runs ---------------------------------------------------------------
+// ---- installs while the page runs, and web sites ---------------------------------------------------------------
 
 test('platform: an install, an update or a removal is told once it has settled; a TV without the event is no error', () => {
   const tv = fakeTv([YOUTUBE]);
@@ -754,4 +754,28 @@ test('platform: an answer is compared with the list kept by now, not with the on
   storage.data['elegantframe.apps.v1'] = JSON.stringify(JSON.parse(storage.data['elegantframe.apps.v1']).map((a) => Object.assign(a, { title: 'Khác' })));
   before.ok([YOUTUBE]);
   assert.deepEqual(calls, [['YouTube', false]]);
+});
+
+test('platform: a web site opens in the browser at its address, watched as the browser; refused, no other page opens', () => {
+  const tv = fakeTv([YOUTUBE, NETFLIX]), P = load(tv), opened = [], service = tv.tizen.application.launchAppControl;
+  tv.tizen.ApplicationControl = function (operation, uri, mime, category, data) { Object.assign(this, { operation, uri, data }); };
+  tv.tizen.application.launchAppControl = (ctl, id, ok, err) => {
+    if (/operation\/service$/.test(ctl.operation)) return service(ctl, id, ok);
+    opened.push([ctl.operation.split('/').pop(), ctl.uri, id]);
+    if (tv.refuse) err(new Error('refused'));
+  };
+  P.setKnownApps([{ id: 'org.tizen.browser', storeId: '3201907018784' }, { id: 'org.tizen.netflix-app', storeId: '3201907018807' }]);
+  P.openSite('https://vnexpress.net/', () => assert.fail('opened'), true);
+  assert.deepEqual(opened, [['view', 'https://vnexpress.net/', 'org.tizen.browser']]);
+  assert.deepEqual(tv.messages[0].launched, ['3201907018784', '3202010022079', '3202406035883', 'org.tizen.browser']);
+  assert.deepEqual(tv.messages[0].others, ['3201907018807']);
+
+  tv.refuse = true;
+  let failed = 0;
+  P.openSite('https://vnexpress.net/', () => { failed++; }, true);
+  assert.equal(failed, 1);
+  assert.deepEqual(tv.messages.pop().stop, ['1']);
+  assert.deepEqual(tv.launches, [], 'the browser alone, without the address, is not opened instead');
+  const config = fs.readFileSync(path.join(__dirname, '..', 'app', 'config.xml'), 'utf8');
+  assert.match(config, /privilege\/package\.info"/);
 });

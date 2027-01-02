@@ -28,7 +28,7 @@ const GROUPS = {
   'Giao diện': ['Chủ đề', 'Đồng hồ 24 giờ', 'Hiện ngày âm', 'Chuyển trang'],
   'Hình nền': ['Kiểu hình nền', 'Chọn hình nền', 'Đổi hình nền mỗi'],
   'Thời tiết': ['Vị trí', 'Hiện thời tiết ở Trang chủ'],
-  'Ứng dụng': ['Ứng dụng ở Trang chủ', 'Sắp xếp Trang chủ', 'Xếp Tất cả ứng dụng'],
+  'Ứng dụng': ['Ứng dụng ở Trang chủ', 'Sắp xếp Trang chủ', 'Xếp Tất cả ứng dụng', 'Thêm trang web'],
   'TV và Art Mode': ['Về màn hình này khi thoát ứng dụng', 'Đóng ứng dụng chạy ẩn sau', 'The Frame: chờ hết Art Mode', 'Cài đặt của TV'],
   'Ngôn ngữ / Language': ['Theo ngôn ngữ của TV', 'Tiếng Việt', 'English'],
   'Thông tin': null
@@ -195,7 +195,7 @@ test('settings: each group has these rows, in this order, and none of a dropped 
   const s = boot(t);
   s.Settings.open();
   const kinds = { 'Hình nền': ['cycle', 'run', 'cycle'], 'Thời tiết': ['open', 'cycle'], 'Giao diện': ['open', 'cycle', 'cycle', 'cycle'],
-    'Ứng dụng': ['run', 'run', 'cycle'], 'TV và Art Mode': ['cycle', 'cycle', 'cycle', 'run'] };
+    'Ứng dụng': ['run', 'run', 'cycle', 'run'], 'TV và Art Mode': ['cycle', 'cycle', 'cycle', 'run'] };
   for (const group of Object.keys(kinds)) {
     s.goTo(group);
     s.press('ok');
@@ -1242,7 +1242,7 @@ test('settings: on the setup panel the ring is on its line, not over it; it goes
   s.news(1, 0, 1);
   assert.deepEqual(line(), ['busy', ARRIVING]);
   s.news(0, 0, 1);
-  assert.deepEqual(line(), ['Đặt được thành phố, sinh nhật và ảnh gia đình.']);
+  assert.deepEqual(line(), ['Đặt được thành phố, sinh nhật, trang web và ảnh gia đình.']);
   s.news(1, 0, 1);
   s.Settings.reset();                                  // the app is shown again: the sheet and its panel are gone
   assert.equal(ring(s), ARRIVING);
@@ -1406,7 +1406,7 @@ test('settings: the setup panel shows link, QR and PIN, and belongs to Settings 
   assert.equal(s.$('settings').classList.contains('under'), true);
   assert.equal(s.$('spUrl').textContent, 'http://192.168.1.7:8702/');
   assert.equal(s.$('spPin').textContent, '778 543');
-  assert.equal(s.$('spGot').textContent, 'Đặt được thành phố, sinh nhật và ảnh gia đình.');
+  assert.equal(s.$('spGot').textContent, 'Đặt được thành phố, sinh nhật, trang web và ảnh gia đình.');
   assert.equal(s.$('spGot').classList.contains('got'), false);
   assert.equal(s.calls.publish, 1);
   assert.equal(s.calls.sync, 1);
@@ -1478,7 +1478,7 @@ test('settings: the open panel asks every 20 s, says what arrived, and stops whe
   // Opened again: the line starts over.
   s.goTo(SETUP);
   s.press('ok');
-  assert.equal(s.$('spGot').textContent, 'Đặt được thành phố, sinh nhật và ảnh gia đình.');
+  assert.equal(s.$('spGot').textContent, 'Đặt được thành phố, sinh nhật, trang web và ảnh gia đình.');
   assert.equal(s.$('spGot').classList.contains('got'), false);
 });
 
@@ -1509,7 +1509,7 @@ function panel(t, o) {
   return s;
 }
 
-const IDLE = 'Đặt được thành phố, sinh nhật và ảnh gia đình.';
+const IDLE = 'Đặt được thành phố, sinh nhật, trang web và ảnh gia đình.';
 const SILENT = /^Dịch vụ nền của TV chưa trả lời/;
 
 test('settings: the panel says when the service does not answer, after one more try, and keeps trying', (t) => {
@@ -2293,10 +2293,10 @@ test('profile: a service that was started anew (ready: false) is given the setup
 
 const DALAT = { name: 'Đà Lạt', latitude: 11.94, longitude: 108.44, timezone: 'Asia/Bangkok' };
 const BACKUP = { settings: { language: 'en', wallpaper: 'mix', wallpaperEvery: 15, wallpaperPin: '', clock24: false, location: 1 },
-  home: ['app.one', 'app.two'], location: DALAT, birthdays: ME, themes: [] };
+  home: ['app.one', 'app.two'], location: DALAT, birthdays: ME, sites: [{ name: 'VnExpress', url: 'https://vnexpress.net/', added: 1764547200000 }], themes: [] };
 
 test('profile: a backup taken from one TV and restored on another gives the same configuration, then one reload', () => {
-  const from = loadProfile({ settings: BACKUP.settings, home: BACKUP.home, stored: { location: DALAT, birthdays: ME, photos: ['p-1'] } });
+  const from = loadProfile({ settings: BACKUP.settings, home: BACKUP.home, stored: { location: DALAT, birthdays: ME, sites: BACKUP.sites, photos: ['p-1'] } });
   from.Profile.publish();
   assert.deepEqual(from.net.state.config, BACKUP);                 // neither photos nor the PIN
   assert.doesNotMatch(JSON.stringify(from.net.state), new RegExp(from.Profile.pin()));
@@ -2435,11 +2435,11 @@ function themeParts(phone) {
 async function setupPhone(state, o = {}) {
   const vm = require('node:vm');
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'app', 'service', 'setup.html'), 'utf8');
-  const els = {}, rows = [];
+  const els = {}, rows = [], sites = [];
   const element = () => {
     const parts = {};
     return { style: {}, value: '', focus() { phone.focused = this; }, appendChild() {}, setAttribute() {},
-      remove() { const i = rows.indexOf(this); if (i !== -1) rows.splice(i, 1); },
+      remove() { for (const list of [rows, sites]) if (list.includes(this)) list.splice(list.indexOf(this), 1); },
       /** '[data-x]': the parts of a row that have it in the row's HTML, by class or else by tag. */
       querySelectorAll(q) {
         return [...String(this.innerHTML || '').matchAll(/<(\w+)([^>]*)>/g)].filter((m) => m[2].includes(q.slice(1, -1) + '="')).map((m) => {
@@ -2454,10 +2454,13 @@ async function setupPhone(state, o = {}) {
   const bdays = phone.el('bdays');
   bdays.appendChild = (row) => rows.push(row);
   Object.defineProperty(bdays, 'innerHTML', { set() { rows.length = 0; } });
+  phone.sites = sites;
+  phone.el('sites').appendChild = (row) => sites.push(row);
+  Object.defineProperty(phone.el('sites'), 'innerHTML', { set() { sites.length = 0; } });
   const settle = phone.settle = async () => { for (let i = 0; i < 20; i++) await null; };
   const extra = o.themes ? themeParts(phone) : {};
   vm.runInNewContext(/<script>([\s\S]*)<\/script>/.exec(html)[1], {
-    document: { documentElement: {}, body: element(), get activeElement() { return phone.focused; }, contains: (e) => e !== phone.gone, getElementById: phone.el, querySelectorAll: (q) => (q === '.bday' ? rows.slice() : rows.flatMap((r) => r.querySelectorAll(q))),
+    document: { documentElement: {}, body: element(), get activeElement() { return phone.focused; }, contains: (e) => e !== phone.gone, getElementById: phone.el, querySelectorAll: (q) => (q === '.bday' ? rows.slice() : q === '.site' ? sites.slice() : rows.concat(sites).flatMap((r) => r.querySelectorAll(q))),
       createElement: (tag) => {
         const e = Object.assign(element(), tag === 'a' ? { click() { phone.downloads.push(this.download); } } : tag === 'canvas' ? extra.canvas() : {});
         (phone.made = phone.made || []).push(e);
@@ -2474,7 +2477,7 @@ async function setupPhone(state, o = {}) {
       if (phone.down) throw new Error('Mất mạng');
       return { ok: true, status: 200, json: async () => ({ state: phone.state, pending: phone.pending, results: phone.results }) };
     },
-    Blob: function (parts) { phone.blobs.push(parts.join('')); }, URL: { createObjectURL: (file) => 'blob:' + (file.name || 1), revokeObjectURL() {} },
+    Blob: function (parts) { phone.blobs.push(parts.join('')); }, URL: Object.assign(function (u) { return new URL(u); }, { createObjectURL: (file) => 'blob:' + (file.name || 1), revokeObjectURL() {} }),
     FileReader: function () { this.readAsText = (file) => { this.result = file.text; this.onload(); }; },
     confirm: (text) => { phone.asked.push(text); return phone.no ? false : o.confirm !== false; }, setTimeout(fn) { phone.timers.push(fn); }, clearTimeout() {}
   });
@@ -3209,6 +3212,156 @@ test('setup.html: without customtheme.js in it the page has no themes, and all t
   assert.equal(phone.rows.length, 1);
 });
 
+// ---- web sites -------------------------------------------------------------------------------------------
+
+test('profile: the sites a phone sends are checked, dated when they are new, and laid over CONFIG', () => {
+  const p = loadProfile({ stored: { photos: [], sites: [{ name: 'Cũ', url: 'https://old.vn/', added: 1600000000000 }] }, items: [{ type: 'profile', data: { sites: [
+    { name: 'Tên mới', url: 'https://old.vn/' }, { name: ' VnExpress ', url: 'https://vnexpress.net/' }, { name: 'Lần nữa', url: 'https://vnexpress.net/' },
+    { name: '', url: 'https://a.vn/' }, { name: 'x', url: 'javascript:alert(1)' }, { name: 'x', url: 'file:///etc' }, { name: 'x', url: 'https://' },
+    { name: 'x', url: 'https://a.vn/ b' }, { name: 'x', url: 'https://a.vn/' + 'x'.repeat(400) }, { name: 'x' }, null, 5] } }] });
+  const r = p.sync();
+  assert.deepEqual([r.got, r.what.sites, r.what.birthdays], [['trang web'], true, false]);
+  const kept = p.profile().sites;
+  assert.deepEqual(kept.map((s) => [s.name, s.url]), [['Tên mới', 'https://old.vn/'], ['VnExpress', 'https://vnexpress.net/']]);
+  assert.equal(kept[0].added, 1600000000000);
+  assert.ok(Math.abs(kept[1].added - Date.now()) < 60000);
+  assert.deepEqual(p.plain(p.CONFIG.sites), kept);
+  assert.deepEqual(p.net.state.sites, kept);
+
+  p.net.inbox = { items: [{ type: 'profile', data: { birthdays: [] } }] };
+  p.sync();
+  assert.equal(p.profile().sites.length, 2, 'what is not sent stays');
+  p.net.inbox = { items: [{ type: 'profile', data: { sites: [] } }] };
+  p.sync();
+  assert.deepEqual(p.plain(p.CONFIG.sites), []);
+  p.net.inbox = { items: [{ type: 'profile', data: { sites: Array.from({ length: 25 }, (x, i) => ({ name: 'n', url: 'https://a.vn/' + i })) } }] };
+  p.sync();
+  assert.equal(p.CONFIG.sites.length, 20);
+});
+
+test('profile: a backup brings its sites; one from before there were sites leaves those of the TV', () => {
+  const mine = [{ name: 'Của TV', url: 'https://tv.vn/', added: 1600000000000 }], old = Object.assign({}, BACKUP);
+  delete old.sites;
+  for (const [data, sites] of [[BACKUP, BACKUP.sites], [old, mine], [Object.assign({}, BACKUP, { sites: [] }), []]]) {
+    const p = loadProfile({ stored: { photos: [], sites: mine }, items: [{ type: 'restore', data }] });
+    p.sync();
+    assert.deepEqual(p.profile().sites, sites);
+  }
+});
+
+test('setup.html: web sites are sent as whole addresses; a wrong one is named, and nothing is sent', async () => {
+  const phone = await setupPhone({ birthdays: BA, sites: BACKUP.sites, config: BACKUP });
+  const row = (i, name, url) => { phone.sites[i].querySelector('.n').value = name; phone.sites[i].querySelector('.u').value = url; };
+  const says = () => phone.el('siteMsg').textContent;
+  assert.equal(phone.sites.length, 1);
+  assert.equal(phone.sites[0].querySelector('.u').value, 'https://vnexpress.net/');
+  for (let i = 0; i < 5; i++) await phone.press('addSite');
+  row(1, '', 'www.bbc.com/vietnamese');
+  row(2, 'Nhà', '192.168.1.5:8123');
+  row(3, 'Nas', 'nas.local');
+  row(4, 'Sai', 'ftp://a.vn');
+  await phone.press('saveSites');
+  assert.deepEqual([says(), phone.posts.length], ['Địa chỉ này không đúng: ftp://a.vn', 0]);
+  for (const bad of ['javascript:alert(1)', 'abc', 'a b.vn', '']) {
+    row(4, 'Sai', bad);
+    await phone.press('saveSites');
+    assert.equal(phone.posts.length, 0, bad);
+  }
+  row(4, '', '');
+  await phone.press('saveSites');
+  assert.deepEqual(phone.posts, [['/api/profile', { sites: [{ name: 'VnExpress', url: 'https://vnexpress.net/' }, { name: 'bbc.com', url: 'https://www.bbc.com/vietnamese' },
+    { name: 'Nhà', url: 'http://192.168.1.5:8123/' }, { name: 'Nas', url: 'http://nas.local/' }] }]]);
+  assert.equal(phone.sites.length, 4, 'the empty rows are gone');
+  assert.match(says(), /^Đã gửi/);
+});
+
+test('profile: a site whose address was changed on the phone is the same site: its date, and its place on Home', () => {
+  const A = 'https://a.vn/', B = 'https://b.vn/', C = 'https://c.vn/', web = (u) => 'web:' + u;
+  const two = [{ name: 'A', url: A, added: 1600000000000 }, { name: 'B', url: B, added: 1610000000000 }];
+  const run = (sent, home) => {
+    const p = loadProfile({ stored: { photos: [], sites: two }, home, items: [{ type: 'profile', data: { sites: sent } }] });
+    p.sync();
+    return [p.profile().sites.map((s) => [s.url, s.added]), p.data.home && JSON.parse(p.data.home)];
+  };
+  const home = ['app.one', web(A), web(B)];
+  assert.deepEqual(run([{ name: 'A', url: C, was: A }, { name: 'B', url: B }], home),
+    [[[C, 1600000000000], [B, 1610000000000]], ['app.one', web(C), web(B)]]);
+  assert.deepEqual(run([{ name: 'A', url: B, was: A }, { name: 'B', url: A, was: B }], home),      // swapped
+    [[[B, 1600000000000], [A, 1610000000000]], ['app.one', web(B), web(A)]]);
+  assert.deepEqual(run([{ name: 'A', url: B, was: A }], home),                                     // B taken away, A is there now
+    [[[B, 1600000000000]], ['app.one', web(B)]]);
+  assert.equal(run([{ name: 'A', url: C, was: A }], undefined)[1], undefined, 'the default row stays the default one');
+  const other = run([{ name: 'A', url: C, was: 'https://never.vn/' }], home);                      // the TV has no such site
+  assert.ok(Math.abs(other[0][0][1] - Date.now()) < 60000);
+  assert.deepEqual(other[1], home);
+});
+
+test('profile: the backup of a TV on which no sites were set says so, and takes none away elsewhere', () => {
+  const from = loadProfile({ stored: { photos: [] } });
+  from.Profile.publish();
+  assert.equal(from.net.state.config.sites, null);
+  const mine = [{ name: 'Của TV', url: 'https://tv.vn/', added: 1600000000000 }];
+  const to = loadProfile({ stored: { photos: [], sites: mine }, items: [{ type: 'restore', data: from.net.state.config }] });
+  to.sync();
+  assert.deepEqual(to.profile().sites, mine);
+});
+
+const typeSite = (phone, i, name, url) => { phone.sites[i].querySelector('.n').value = name; phone.sites[i].querySelector('.u').value = url; };
+const siteRows = (phone) => phone.sites.map((r) => [r.querySelector('.n').value, r.querySelector('.u').value]);
+
+test('setup.html: a changed address is sent with the one it had', async () => {
+  const phone = await setupPhone({ birthdays: BA, sites: BACKUP.sites, config: BACKUP });
+  const save = async (url) => { typeSite(phone, 0, 'Báo', url); await phone.press('saveSites'); return phone.posts.pop()[1].sites; };
+  assert.deepEqual(await save('tuoitre.vn'), [{ name: 'Báo', url: 'https://tuoitre.vn/', was: 'https://vnexpress.net/' }]);
+  assert.deepEqual(await save('tuoitre.vn'), [{ name: 'Báo', url: 'https://tuoitre.vn/' }]);
+  assert.deepEqual(await save('thanhnien.vn'), [{ name: 'Báo', url: 'https://thanhnien.vn/', was: 'https://tuoitre.vn/' }]);
+});
+
+test('setup.html: what is typed while the sites are being sent stays, and so does everything when sending fails', async () => {
+  const phone = await setupPhone({ birthdays: BA, sites: [], config: BACKUP });
+  for (let i = 0; i < 3; i++) await phone.press('addSite');
+  typeSite(phone, 0, '', 'a.vn');
+  typeSite(phone, 1, 'B', 'b.vn');
+  let arrive;
+  phone.slow = new Promise((r) => { arrive = r; });
+  await phone.press('saveSites');
+  typeSite(phone, 1, 'B mới', 'b.vn');
+  await phone.press('addSite');
+  typeSite(phone, 3, 'C', 'c.vn');
+  arrive();
+  await phone.settle();
+  assert.deepEqual(siteRows(phone), [['a.vn', 'https://a.vn/'], ['B mới', 'b.vn'], ['C', 'c.vn']]);
+  phone.down = true;
+  await phone.press('addSite');
+  await phone.press('saveSites');
+  assert.deepEqual([phone.el('siteMsg').className, phone.sites.length], ['err', 4]);
+});
+
+test('setup.html: a lone name needs its http://, and what the TV would drop is said here', async () => {
+  const phone = await setupPhone({ birthdays: BA, sites: [], config: BACKUP });
+  const says = async () => { await phone.press('saveSites'); return phone.el('siteMsg').textContent; };
+  await phone.press('addSite');
+  typeSite(phone, 0, 'Nas', 'nas');
+  assert.equal(await says(), 'Địa chỉ này không đúng: nas');
+  typeSite(phone, 0, 'Nas', 'http://nas/');
+  assert.match(await says(), /^Đã gửi/);
+  assert.deepEqual(phone.posts.pop()[1].sites, [{ name: 'Nas', url: 'http://nas/' }]);
+
+  typeSite(phone, 0, 'Dài', 'a.vn/' + 'x'.repeat(400));
+  assert.equal(await says(), 'Địa chỉ dài quá 400 ký tự: Dài');
+  await phone.press('addSite');
+  typeSite(phone, 0, 'Một', 'a.vn');
+  typeSite(phone, 1, 'Hai', 'https://A.vn/');
+  assert.equal(await says(), 'Địa chỉ này có hai lần: https://a.vn/');
+  for (let i = 2; i < 21; i++) await phone.press('addSite');
+  for (let i = 0; i < 21; i++) typeSite(phone, i, '', 'a.vn/' + i);
+  assert.equal(await says(), 'Nhiều nhất 20 trang web.');
+  assert.deepEqual(phone.posts, []);
+  phone.sites[20].remove();
+  assert.match(await says(), /^Đã gửi/);
+  assert.equal(phone.posts[0][1].sites.length, 20);
+});
+
 test('setup.html: more birthdays than the TV keeps are not sent', async () => {
   const phone = await setupPhone({ birthdays: Array.from({ length: 30 }, (x, i) => ({ name: 'n' + i, day: 1, month: 1, lunar: false })), config: BACKUP });
   await phone.press('addBday');
@@ -3220,14 +3373,36 @@ test('setup.html: more birthdays than the TV keeps are not sent', async () => {
   assert.equal(phone.posts[0][1].birthdays.length, 30);
 });
 
+test('setup.html: a restore fills in the sites of the file, and says first when it takes those of the TV away', async () => {
+  const file = (sites) => JSON.stringify({ app: 'ElegantFrame', config: Object.assign({}, BACKUP, { sites }) });
+  const phone = await setupPhone({ birthdays: BA, sites: [{ name: 'A', url: 'https://a.vn/' }, { name: 'B', url: 'https://b.vn/' }], config: BACKUP });
+  await phone.pick(file(null));                                      // from a TV that never had any: these stay
+  assert.match(phone.asked.pop(), /^Thay toàn bộ/);
+  assert.deepEqual(siteRows(phone), [['A', 'https://a.vn/'], ['B', 'https://b.vn/']]);
+  await phone.pick(file(BACKUP.sites));
+  assert.match(phone.asked.pop(), /^Thay toàn bộ/);
+  assert.deepEqual(siteRows(phone), [['VnExpress', 'https://vnexpress.net/']]);
+  await phone.pick(file([]));
+  assert.match(phone.asked.pop(), /^File này không có trang web\. 1 trang web đang có trên TV sẽ bị xóa\.\n\nThay toàn bộ/);
+  assert.deepEqual(siteRows(phone), []);
+});
+
 test('setup.html: the other language reaches the lines that are there, and what was said last goes', async () => {
-  const phone = await setupPhone({ location: DALAT, birthdays: BA, config: BACKUP });
-  const shown = () => [phone.rows[0].querySelector('.d').placeholder, phone.rows[0].querySelector('button').title];
-  assert.deepEqual(shown(), ['Ngày', 'Bỏ']);
-  phone.rows[0].querySelector('.d').value = '';
-  await phone.press('saveBdays');
-  assert.equal(phone.el('bdayMsg').className, 'err');
+  const phone = await setupPhone({ location: DALAT, birthdays: BA, sites: BACKUP.sites, config: BACKUP });
+  const shown = () => [phone.rows[0].querySelector('.d').placeholder, phone.sites[0].querySelector('.n').placeholder, phone.sites[0].querySelector('button').title];
+  assert.deepEqual(shown(), ['Ngày', 'Tên', 'Bỏ']);
+  typeSite(phone, 0, 'Đang gõ', 'abc');
+  await phone.press('saveSites');
+  assert.equal(phone.el('siteMsg').className, 'err');
   phone.el('lang').onclick({ preventDefault() {} });
-  assert.deepEqual(shown(), ['Day', 'Remove']);
-  assert.deepEqual([phone.el('bdayMsg').className, phone.el('bdayMsg').textContent], ['', '']);
+  assert.deepEqual(shown(), ['Day', 'Name', 'Remove']);
+  assert.deepEqual([phone.el('siteMsg').className, phone.el('siteMsg').textContent], ['', '']);
+  assert.deepEqual(siteRows(phone), [['Đang gõ', 'abc']]);
+});
+
+test('settings: sites that arrive are named', (t) => {
+  const s = boot(t);
+  arrives(s, { sites: true });
+  s.Settings.syncProfile();
+  assert.deepEqual(s.calls.toast, ['Đã nhận: trang web']);
 });

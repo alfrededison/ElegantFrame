@@ -2,7 +2,7 @@
 
 Màn hình chính cho TV Samsung The Frame: đồng hồ, lịch âm, thời tiết và ứng dụng của bạn trên một tấm hình nền đẹp.
 
-**[Cài lên TV](#cài-lên-tv)** · **[Tự làm chủ đề](#tự-làm-chủ-đề)** · **[Dùng nhanh](#dùng-nhanh)** · **[English](README.en.md)**
+**[Cài lên TV](#cài-lên-tv)** · **[Tự làm chủ đề](#tự-làm-chủ-đề)** · **[Thêm trang web](#thêm-trang-web)** · **[Dùng nhanh](#dùng-nhanh)** · **[English](README.en.md)**
 
 ![Trang chủ: đồng hồ, ngày âm, sự kiện sắp tới, thời tiết và hàng ứng dụng](docs/screens/home.jpg)
 
@@ -62,6 +62,24 @@ Mở *Cài đặt → Điện thoại / máy tính* trên TV, quét mã QR (ho�
 vào mục *Chủ đề riêng*. Muốn thử ngay thì tải [cam-thach.json](docs/themes/cam-thach.json), chủ đề trong ảnh, rồi bấm
 *Mở file chủ đề…*. TV giữ được tối đa 4 chủ đề riêng. [Định dạng file](docs/ky-thuat.md#chủ-đề-riêng)
 
+## Thêm trang web
+
+Trang web hay mở cũng thành một ô trong *Tất cả ứng dụng*, với biểu tượng của chính trang đó, và đưa ra Trang chủ được
+như một ứng dụng. Bấm OK là trang mở bằng trình duyệt của TV.
+
+<table>
+<tr>
+<td rowspan="2" width="38%"><img src="docs/screens/sites-phone.jpg" alt="Thêm trang web trên điện thoại"></td>
+<td><img src="docs/screens/drawer-sites.jpg" alt="Trang web Báo Sáng trong Tất cả ứng dụng"></td>
+</tr>
+<tr>
+<td><img src="docs/screens/home-sites.jpg" alt="Trang web Báo Sáng trong hàng ứng dụng ở Trang chủ"></td>
+</tr>
+</table>
+
+Mở *Cài đặt → Ứng dụng → Thêm trang web* trên TV, quét mã QR rồi nhập mã PIN. Trong mục *Trang web*, gõ tên và địa chỉ
+rồi bấm *Lưu trang web*. Địa chỉ trong nhà, như `192.168.1.5:8123`, cũng được. TV giữ được tối đa 20 trang.
+
 ## Dùng nhanh
 
 | Phím | Ở Trang chủ |
@@ -77,7 +95,7 @@ Trong *Lịch* và *Thời tiết*: 🔵 đổi chủ đề. Trong *Chọn hình
 
 **Cài đặt bằng điện thoại.** Mở *Cài đặt → Điện thoại / máy tính*, quét mã QR bằng điện thoại cùng Wi-Fi
 rồi nhập mã PIN trên TV. Từ đó bạn đặt thành phố, sinh nhật, gửi ảnh gia đình, và sao lưu hoặc khôi phục cấu hình bằng
-một file. Đây cũng là nơi [tự làm chủ đề](#tự-làm-chủ-đề).
+một file. Đây cũng là nơi [thêm trang web](#thêm-trang-web) và [tự làm chủ đề](#tự-làm-chủ-đề).
 
 ![Mã QR và mã PIN để cài đặt bằng điện thoại](docs/screens/setup.jpg)
 

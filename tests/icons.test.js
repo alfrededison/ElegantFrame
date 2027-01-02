@@ -311,3 +311,56 @@ test('mount: mounting again on the same element cancels what the first one was w
   assert.equal(x.name(), 'Hai');
   global.Platform.isTV = false;
 });
+
+test('a web site: its icon for phones, then its favicon, on the TV or not, and never an app\'s picture by its name', () => {
+  const site = { id: 'web:https://a.vn/x?y', title: 'YouTube', url: 'https://a.vn/x?y' };
+  const urls = ['https://a.vn/apple-touch-icon.png', 'https://a.vn/favicon.ico'];
+  assert.deepEqual(Icons.sources(site, true), urls);
+  assert.deepEqual(Icons.sources(site, false), urls);
+  assert.deepEqual(Icons.sources({ id: 'web', title: 'x', url: 'http://192.168.1.5:8123' }, true)[0], 'http://192.168.1.5:8123/apple-touch-icon.png');
+  assert.equal(Icons.fit('site', 180, 180), 'cover');
+  assert.equal(Icons.fit('site', 64, 64), 'inset');
+  assert.equal(Icons.fit('site', 32, 32), '');
+});
+
+test('mount: a favicon too small to show is passed over, and one that is shown has the neutral tile behind it', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const site = (n) => ({ id: 'web:https://s' + n + '.vn/', title: 'Trang', url: 'https://s' + n + '.vn/' });
+  const small = tile(site(1));
+  small.fail();
+  small.load(16, 16);
+  assert.equal(small.img(), null);
+  assert.equal(small.name(), 'Trang');
+  const clear = tile(site(2));
+  clear.load(180, 180);                               // may have a transparent ground: the wallpaper must not show
+  assert.match(clear.box().className, /icFill/);
+  assert.equal(clear.box().style.background, '#45382E');
+});
+
+test('mount: a site that gave no icon is asked again, a minute later at the soonest; one on its way is left alone', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1e12 });
+  const site = { id: 'web:https://late.vn/', title: 'Muộn', url: 'https://late.vn/' };
+  const x = tile(site), again = () => Icons.mount(x.el, site, 188);
+  const first = x.img();
+  again();
+  assert.equal(x.img(), first, 'still loading');
+  x.fail(); x.fail();
+  assert.equal(x.name(), 'Muộn');
+  t.mock.timers.tick(59000);
+  again();
+  assert.equal(x.img(), null);
+  t.mock.timers.tick(1000);
+  again();
+  assert.equal(x.img().src, 'https://late.vn/apple-touch-icon.png');
+  assert.equal(x.name(), 'Muộn', 'its name meanwhile');
+  x.load(180, 180);
+  const img = x.img();
+  t.mock.timers.tick(3600000);
+  again();
+  assert.equal(x.img(), img);
+
+  const app = { id: 'abcDEF1234.NoIcon', title: 'Ứng dụng' }, y = tile(app), box = y.box();
+  t.mock.timers.tick(3600000);
+  Icons.mount(y.el, app, 188);
+  assert.equal(y.box(), box, 'an app has its files here or not at all');
+});

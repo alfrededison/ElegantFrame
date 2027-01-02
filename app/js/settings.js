@@ -375,7 +375,9 @@
         { label: T('Sắp xếp Trang chủ'), run: function () { close('arrange'); },
           hint: T('Về Trang chủ để xếp lại hàng ứng dụng: OK nhấc một ứng dụng lên, Trái / Phải để dời, OK để đặt xuống.') },
         choice('drawerSort', T('Xếp Tất cả ứng dụng'), [['name', T('Theo tên')], ['recent', T('Mới cài trước')]], null,
-          T('Mới cài trước: ứng dụng vừa cài hoặc vừa cập nhật đứng đầu'))
+          T('Mới cài trước: ứng dụng vừa cài hoặc vừa cập nhật đứng đầu')),
+        { label: T('Thêm trang web'), run: openSetup,
+          hint: T('Gõ địa chỉ trên điện thoại / máy tính. Trang web nằm trong Tất cả ứng dụng, mở bằng trình duyệt của TV.') }
       ];
     }
   };
@@ -403,7 +405,7 @@
   var phonePage = {
     title: T('Cài đặt bằng điện thoại / máy tính'),
     rows: function () {
-      return [T('Đặt được thành phố, sinh nhật và ảnh gia đình.'), T('Tạo hoặc tải lên chủ đề của riêng bạn.'),
+      return [T('Đặt được thành phố, sinh nhật, trang web và ảnh gia đình.'), T('Tạo hoặc tải lên chủ đề của riêng bạn.'),
         T('Sao lưu và khôi phục cấu hình bằng một file.'),
         T('Bấm OK để hiện mã QR và mã PIN.')].map(function (text) { return { label: text, info: true }; });
     }
@@ -716,7 +718,7 @@
     else if (arriving) setGot(T('Đang nhận và xử lý dữ liệu…'), 'busy');
     else if (serviceSilent) setGot(T('Dịch vụ nền của TV chưa trả lời nên điện thoại chưa mở được địa chỉ trên. TV đang thử lại…'), 'bad');
     else if (result) setGot(result.text, result.state);
-    else setGot(T('Đặt được thành phố, sinh nhật và ảnh gia đình.'), '');
+    else setGot(T('Đặt được thành phố, sinh nhật, trang web và ảnh gia đình.'), '');
   }
 
   function setResult(text, bad) {
@@ -855,6 +857,7 @@
       var parts = [];
       if (what.city) parts.push(T('thành phố'));
       if (what.birthdays) parts.push(T('sinh nhật'));
+      if (what.sites) parts.push(T('trang web'));
       if (what.photos) parts.push(T('ảnh gia đình'));
       if (what.cleared) parts.push(T('xóa ảnh gia đình'));
       if (what.theme) parts.push(T('chủ đề'));
