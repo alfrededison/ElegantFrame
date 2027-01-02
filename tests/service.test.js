@@ -130,6 +130,32 @@ test('a backup goes into the inbox behind the PIN, and only when it holds settin
   assert.deepEqual(items.map((i) => [i.type, i.data]), [['restore', config]]);
 });
 
+test('what waits for the TV is in the state a phone reads, later over earlier, until the TV has it', async (t) => {
+  const run = await start(t);
+  await run.publish();
+  const state = async () => (await run.call('GET', '/api/state?pin=' + PIN)).json().state;
+  const send = async (name, body) => assert.equal((await run.call('POST', '/api/' + name + '?pin=' + PIN, body)).code, 200);
+  const before = { location: { name: 'Huế' }, birthdays: [{ name: 'Bà' }], photos: 3, config: { settings: { wallpaper: 'mix' }, themes: [{ id: 't' }] } };
+  await run.local('POST', 'state', { pin: PIN, state: before });
+  assert.deepEqual(await state(), before);
+
+  const set = { location: { name: 'Đà Lạt' }, birthdays: [{ name: 'Mẹ' }] };
+  await send('profile', { birthdays: [{ name: 'Mẹ' }] });
+  await send('photo', photo());
+  await send('profile', { location: { name: 'Đà Lạt' } });
+  assert.deepEqual(await state(), Object.assign({}, before, set, { config: Object.assign({}, before.config, set) }));
+
+  // A backup without birthdays leaves none; without themes it leaves those there are.
+  await send('restore', { settings: { wallpaper: 'black' }, location: null, birthdays: null });
+  const after = await state();
+  assert.deepEqual([after.birthdays, after.config.themes, after.config.settings.wallpaper, after.photos], [[], [{ id: 't' }], 'black', 3]);
+  await send('profile', { birthdays: [{ name: 'An' }] });
+  assert.deepEqual((await state()).birthdays, [{ name: 'An' }]);
+
+  await run.local('POST', 'ack', { upto: (await run.local('GET', 'inbox')).json().upto });
+  assert.deepEqual(await state(), before);
+});
+
 test('the home screen the service launches is the literal id of config.xml', () => {
   // Written out in the service, not worked out from the package it runs in.
   const xml = fs.readFileSync(path.join(__dirname, '..', 'app', 'config.xml'), 'utf8');

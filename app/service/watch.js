@@ -942,7 +942,7 @@ function loadOf(full) {
 //
 //   GET  /                      the setup page (sent here by the home screen)
 //   GET  /status                what the service is doing; app names only with ?pin=…
-//   GET  /api/state?pin=…       what is set now; state.config is what a backup file holds
+//   GET  /api/state?pin=…       what is set now, or will be (stateNow); state.config is what a backup file holds
 //   POST /api/profile?pin=…     city, birthdays (JSON)
 //   POST /api/photo?pin=…       {kind: 'family', data: 'data:image/jpeg;base64,…'}
 //   POST /api/clear-photos?pin=…
@@ -1168,6 +1168,29 @@ function inboxBatch() {
     run: started };
 }
 
+/**
+ * What is set, for the setup page: with what still waits here laid over it. Without that a page opened again would fill
+ * its form with the old lists, and the next save would undo what was sent before.
+ */
+function stateNow() {
+  var waiting = inbox.filter(function (it) { return it.type === 'profile' || it.type === 'restore'; });
+  if (!waiting.length) return tvState;
+  var now = Object.assign({}, tvState);
+  waiting.forEach(function (it) {
+    var d = it.data, part = {};
+    now.config = Object.assign({}, now.config);
+    if (it.type === 'restore') {   // as restore() in profile.js: without birthdays there are none, but themes stay
+      now.birthdays = [];
+      Object.keys(d).forEach(function (k) { if (d[k] || k !== 'themes') now.config[k] = d[k]; });
+    }
+    if (d.location && typeof d.location === 'object') part.location = d.location;
+    if (Array.isArray(d.birthdays)) part.birthdays = d.birthdays;
+    Object.assign(now, part);
+    Object.assign(now.config, part);
+  });
+  return now;
+}
+
 function inboxAck(upto) {
   var before = inbox.length;
   while (inbox.length && inbox[0].seq <= upto) inboxBytes -= inbox.shift().size;
@@ -1331,7 +1354,7 @@ function handle(req, res) {
   if (path.indexOf('/api/') === 0) {
     if (!sameSite(req)) return json(res, 403, { error: 'Không hiểu yêu cầu' });
     if (!pinOk(req, res, query(url, 'pin'))) return;
-    if (method === 'GET' && path === '/api/state') return json(res, 200, { state: tvState, pending: inbox.length });
+    if (method === 'GET' && path === '/api/state') return json(res, 200, { state: stateNow(), pending: inbox.length });
     if (method !== 'POST') return json(res, 405, { error: 'Không hiểu yêu cầu' });
     if (!isJson(req)) return json(res, 415, { error: 'Dữ liệu không hợp lệ' });
     var bodyDone = receive(req);
