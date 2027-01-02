@@ -691,7 +691,9 @@ test('weatherpage: init builds the page into #pageWx; without a forecast it show
   assert.equal(p.press('back'), true);
   assert.deepEqual(p.exits, ['left']);
   // a forecast arrives, then goes again
-  p.WeatherPage.render(mockup());
+  const data = mockup();
+  p.WeatherPage.tick(data.at);                                      // the evening it is for, whatever today is
+  p.WeatherPage.render(data);
   assert.equal(p.$('wpBody').classList.contains('hidden'), false);
   assert.equal(p.$('wpEmpty').classList.contains('hidden'), true);
   p.WeatherPage.render(null);
