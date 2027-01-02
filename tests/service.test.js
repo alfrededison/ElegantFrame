@@ -372,6 +372,20 @@ test('wrong PINs: five from one device close the PIN routes for a while, longer 
   assert.equal((await state('777777')).code, 200);
 });
 
+test('wrong PINs: the wait is the whole lock, also when the clock moves on while the request is answered', async (t) => {
+  const run = await start(t, { speed: 100 });
+  await run.publish();
+  const real = Date.now;
+  let ms = real();
+  t.after(() => { Date.now = real; });
+  Date.now = () => ++ms;   // every look at the clock is a millisecond later
+  let last;
+  for (let i = 0; i < 5; i++) last = await run.call('GET', '/api/state?pin=00000' + i);
+  Date.now = real;
+  assert.equal(last.code, 429);
+  assert.equal(last.json().retryAfterS, 30);
+});
+
 test('wrong PINs from many addresses: twenty in all close the PIN routes for everybody; /status?pin= counts too', async (t) => {
   const run = await start(t, { speed: 100 });
   await run.publish();

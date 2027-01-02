@@ -1103,8 +1103,8 @@ function missBucket(req) {
   return (missBy[key] = { n: 0, level: 0, until: 0, at: 0 });
 }
 
-function missed(b, limit, who) {
-  var now = Date.now();
+/** now: the time the request is judged by, so that the wait it is told is the whole lock. */
+function missed(b, limit, who, now) {
   if (b.at && now - b.at > LOCK_FORGET_MS) { b.n = 0; b.level = 0; }
   b.at = now;
   if (++b.n < limit) return;
@@ -1126,8 +1126,8 @@ function pinOk(req, res, given) {
   if (now >= until) {
     if (given === pin) { mine.n = 0; mine.level = 0; return true; }
     if (given) {   // (asking without a PIN is not a guess)
-      missed(mine, PIN_TRIES, 'một máy');
-      missed(missAll, PIN_TOTAL, 'mọi máy');
+      missed(mine, PIN_TRIES, 'một máy', now);
+      missed(missAll, PIN_TOTAL, 'mọi máy', now);
       until = Math.max(mine.until, missAll.until);
     }
   }
