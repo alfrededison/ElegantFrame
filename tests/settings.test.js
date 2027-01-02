@@ -2438,8 +2438,17 @@ async function setupPhone(state, o = {}) {
   const els = {}, rows = [];
   const element = () => {
     const parts = {};
-    return { style: {}, value: '', focus() { phone.focused = this; }, appendChild() {}, setAttribute() {}, remove() { const i = rows.indexOf(this); if (i !== -1) rows.splice(i, 1); },
-      querySelector: (q) => parts[q] || (parts[q] = {}) };
+    return { style: {}, value: '', focus() { phone.focused = this; }, appendChild() {}, setAttribute() {},
+      remove() { const i = rows.indexOf(this); if (i !== -1) rows.splice(i, 1); },
+      /** '[data-x]': the parts of a row that have it in the row's HTML, by class or else by tag. */
+      querySelectorAll(q) {
+        return [...String(this.innerHTML || '').matchAll(/<(\w+)([^>]*)>/g)].filter((m) => m[2].includes(q.slice(1, -1) + '="')).map((m) => {
+          const cls = /class="(\w+)"/.exec(m[2]), part = this.querySelector(cls ? '.' + cls[1] : m[1]);
+          part.getAttribute = (name) => new RegExp(name + '="([^"]*)"').exec(m[2])[1];
+          return part;
+        });
+      },
+      querySelector: (q) => parts[q] || (parts[q] = { value: '', focus() { phone.focused = this; } }) };
   };
   const phone = { state, pending: 0, listeners: {}, entries: 0, timers: [], posts: [], blobs: [], asked: [], downloads: [], el: (id) => els[id] || (els[id] = element()), rows };
   const bdays = phone.el('bdays');
@@ -2448,7 +2457,7 @@ async function setupPhone(state, o = {}) {
   const settle = phone.settle = async () => { for (let i = 0; i < 20; i++) await null; };
   const extra = o.themes ? themeParts(phone) : {};
   vm.runInNewContext(/<script>([\s\S]*)<\/script>/.exec(html)[1], {
-    document: { documentElement: {}, body: element(), get activeElement() { return phone.focused; }, contains: (e) => e !== phone.gone, getElementById: phone.el, querySelectorAll: (q) => (q === '.bday' ? rows : []),
+    document: { documentElement: {}, body: element(), get activeElement() { return phone.focused; }, contains: (e) => e !== phone.gone, getElementById: phone.el, querySelectorAll: (q) => (q === '.bday' ? rows.slice() : rows.flatMap((r) => r.querySelectorAll(q))),
       createElement: (tag) => {
         const e = Object.assign(element(), tag === 'a' ? { click() { phone.downloads.push(this.download); } } : tag === 'canvas' ? extra.canvas() : {});
         (phone.made = phone.made || []).push(e);
@@ -2459,11 +2468,11 @@ async function setupPhone(state, o = {}) {
     history: { state: o.entry || null, pushState() { phone.entries++; }, back() { phone.entries--; phone.listeners.popstate({}); } },
     navigator: { language: 'vi-VN' }, localStorage: { getItem: () => null, setItem() {} }, sessionStorage: { getItem: () => '123456', setItem() {} },
     AbortController, fetch: async (url, req) => {
-      phone.signal = req.signal;
-      if (req.method === 'POST') phone.posts.push([url.split('?')[0], JSON.parse(req.body)]);
+      phone.signal = req && req.signal;
+      if (req && req.method === 'POST') phone.posts.push([url.split('?')[0], JSON.parse(req.body)]);
       if (phone.slow) await phone.slow;
       if (phone.down) throw new Error('Mất mạng');
-      return { ok: true, status: 200, json: async () => ({ state: phone.state, pending: phone.pending }) };
+      return { ok: true, status: 200, json: async () => ({ state: phone.state, pending: phone.pending, results: phone.results }) };
     },
     Blob: function (parts) { phone.blobs.push(parts.join('')); }, URL: { createObjectURL: (file) => 'blob:' + (file.name || 1), revokeObjectURL() {} },
     FileReader: function () { this.readAsText = (file) => { this.result = file.text; this.onload(); }; },
@@ -2535,11 +2544,68 @@ test('setup.html: a file without birthdays says how many on the TV will go, befo
     row.querySelector('.d').value = b.day;
     row.querySelector('.m').value = b.month;
   }
-  await quick.press('save');
+  await quick.press('saveBdays');
   quick.state = { birthdays: [], config: BACKUP };
   quick.pending = 1;
   await quick.pick(none(null));
   assert.match(quick.asked[0], warned);
+});
+
+test('setup.html: the city and the birthdays have a button each, which sends that part only', async () => {
+  const phone = await setupPhone({ location: DALAT, birthdays: BA, sites: [], config: BACKUP });
+  const city = { name: 'Huế', latitude: 16.46, longitude: 107.59, timezone: 'Asia/Bangkok' };
+  const choose = async () => {
+    phone.timers.length = 0;
+    phone.results = [city];
+    phone.el('city').value = 'Huế';
+    phone.el('city').oninput();
+    phone.timers.pop()();
+    await phone.settle();
+    phone.made[phone.made.length - 1].onclick();
+  };
+  await phone.press('saveCity');                        // none was picked: nothing to send
+  assert.deepEqual([phone.posts, phone.el('cityMsg').className], [[], 'err']);
+
+  await choose();
+  assert.equal(phone.el('cityMsg').textContent, '');
+  await phone.press('saveBdays');                       // the picked city waits for its own button
+  assert.deepEqual(phone.posts.pop(), ['/api/profile', { birthdays: BA }]);
+  assert.deepEqual([phone.el('bdayMsg').className, phone.el('cityMsg').textContent], ['ok', '']);
+  assert.equal(phone.el('cityNow').textContent, 'Sẽ dùng: Huế (bấm Lưu)');
+
+  phone.down = true;                                    // not sent: it is still there to send again
+  await phone.press('saveCity');
+  assert.deepEqual([phone.el('cityMsg').className, phone.el('cityMsg').textContent], ['err', 'Mất mạng']);
+  phone.down = false;
+  phone.posts.length = 0;
+  await phone.press('saveCity');
+  assert.deepEqual(phone.posts, [['/api/profile', { location: city }]]);
+  assert.deepEqual([phone.el('cityMsg').className, phone.el('cityNow').textContent, phone.el('city').value], ['ok', 'Đang dùng: Huế', '']);
+});
+
+test('setup.html: a birthday that lacks something is named and marked, and nothing is sent', async () => {
+  const phone = await setupPhone({ birthdays: BA, config: BACKUP });
+  const part = (i, q) => phone.rows[i].querySelector(q);
+  const fill = (i, name, day, month) => { part(i, '.n').value = name; part(i, '.d').value = day; part(i, '.m').value = month; };
+  const marked = (i) => ['.n', '.d', '.m'].filter((q) => / bad$/.test(part(i, q).className));
+  const says = () => [phone.el('bdayMsg').className, phone.el('bdayMsg').textContent];
+  const wants = (who) => ['err', who + ': cần đủ tên, ngày (1–31) và tháng (1–12).'];
+  await phone.press('addBday');
+  await phone.press('addBday');                         // the third line stays empty: that is no mistake
+  for (const [row, who, bad] of [[['Mẹ', '', ''], 'Mẹ', ['.d', '.m']], [['Mẹ', '4', ''], 'Mẹ', ['.m']], [['Mẹ', '45', '1'], 'Mẹ', ['.d']],
+    [['Mẹ', '4', '13'], 'Mẹ', ['.m']], [['Mẹ', '1.5', '1'], 'Mẹ', ['.d']], [[' ', '4', '1'], 'Dòng 2', ['.n']]]) {
+    fill(1, ...row);
+    await phone.press('saveBdays');
+    assert.deepEqual([says(), marked(0), marked(1), marked(2), phone.posts.length], [wants(who), [], bad, [], 0], row.join('|'));
+    assert.equal(phone.focused, part(1, bad[0]));
+  }
+  part(1, '.n').oninput();                              // being put right
+  assert.deepEqual(marked(1), []);
+  fill(1, 'Mẹ', '4', '1');
+  part(1, '.l').checked = true;
+  await phone.press('saveBdays');
+  assert.deepEqual(phone.posts, [['/api/profile', { birthdays: BA.concat(ME) }]]);
+  assert.equal(says()[0], 'ok');
 });
 
 // ---- themes of the family's own (customtheme.js) --------------------------------------------------------------------
@@ -3141,4 +3207,27 @@ test('setup.html: without customtheme.js in it the page has no themes, and all t
   const phone = await setupPhone({ birthdays: BA, config: BACKUP });
   assert.equal(phone.el('themes').hidden, true);
   assert.equal(phone.rows.length, 1);
+});
+
+test('setup.html: more birthdays than the TV keeps are not sent', async () => {
+  const phone = await setupPhone({ birthdays: Array.from({ length: 30 }, (x, i) => ({ name: 'n' + i, day: 1, month: 1, lunar: false })), config: BACKUP });
+  await phone.press('addBday');
+  for (const [q, v] of [['.n', 'Mẹ'], ['.d', 4], ['.m', 1]]) phone.rows[30].querySelector(q).value = v;
+  await phone.press('saveBdays');
+  assert.deepEqual([phone.posts, phone.el('bdayMsg').className, phone.el('bdayMsg').textContent], [[], 'err', 'Nhiều nhất 30 sinh nhật.']);
+  phone.rows[30].remove();
+  await phone.press('saveBdays');
+  assert.equal(phone.posts[0][1].birthdays.length, 30);
+});
+
+test('setup.html: the other language reaches the lines that are there, and what was said last goes', async () => {
+  const phone = await setupPhone({ location: DALAT, birthdays: BA, config: BACKUP });
+  const shown = () => [phone.rows[0].querySelector('.d').placeholder, phone.rows[0].querySelector('button').title];
+  assert.deepEqual(shown(), ['Ngày', 'Bỏ']);
+  phone.rows[0].querySelector('.d').value = '';
+  await phone.press('saveBdays');
+  assert.equal(phone.el('bdayMsg').className, 'err');
+  phone.el('lang').onclick({ preventDefault() {} });
+  assert.deepEqual(shown(), ['Day', 'Remove']);
+  assert.deepEqual([phone.el('bdayMsg').className, phone.el('bdayMsg').textContent], ['', '']);
 });
