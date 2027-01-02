@@ -3,7 +3,7 @@
  * Loaded after platform.js and i18n.js, before every other module of the page.
  *
  * Events: 'day' (data = Date), 'weather' (see weather.js), 'apps' (the list), 'settings' (the key that
- * changed, or 'profile' when the phone sent something), 'resume'.
+ * changed, or 'profile' when the phone sent something), 'resume', 'update' (the newer version of this app, or '').
  */
 (function (root) {
   'use strict';

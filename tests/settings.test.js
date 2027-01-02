@@ -941,6 +941,49 @@ test('settings: Thông tin tells of a newer release only when one is known and C
   assert.equal(same.view().rows.some((r) => r.label === 'Có bản mới'), false);
 });
 
+test('settings: a newer release is announced at the start and when GitHub answers, and no longer once it is installed', (t) => {
+  const config = { repo: 'someone/elegantframe' }, day = 86400000;
+  const start = (o) => { const s = boot(t, Object.assign({ config }, o)), told = []; s.Core.on('update', (v) => told.push(v)); return [s, told]; };
+  const hint = (s) => { s.Settings.open(); return s.view().rows.find((r) => r.label === 'Thông tin').hint; };
+  const shown = (s) => s.$('settingsGroups').children[MAIN.indexOf('Thông tin')].children[1].children[1].textContent;
+  const at = Date.UTC(2026, 0, 10);
+  const [s, told] = start({ update: { at, latest: '0.2.0' } });
+  s.Settings.boot();
+  assert.deepEqual(told, ['0.2.0']);
+  assert.equal(hint(s), 'Có bản mới: 0.2.0');
+  assert.equal(shown(s), 'Có bản mới: 0.2.0');
+
+  const [done, after] = start({ update: { at, latest: '0.2.0' }, version: '0.2.0' });
+  done.Settings.boot();
+  assert.deepEqual(after, ['']);
+  assert.equal(hint(done), 'Phiên bản, mạng, nguồn');
+  assert.equal(shown(done), 'Phiên bản, mạng, nguồn');
+
+  const [fresh, heard] = start({});
+  fresh.Settings.checkUpdate();
+  fresh.state.jsonCb(null, { tag_name: 'v0.3.0' });
+  fresh.tick(2 * day);
+  fresh.Settings.checkUpdate();
+  fresh.state.jsonCb(new Error('timeout'));              // not known to be gone: the mark stays
+  assert.deepEqual(heard, ['0.3.0']);
+  fresh.tick(day);
+  fresh.Settings.checkUpdate();
+  fresh.state.jsonCb(new Error('HTTP 404'));             // the release was taken back
+  fresh.tick(day);
+  fresh.Settings.checkUpdate();
+  fresh.state.jsonCb(null, { tag_name: 'v0.1.0' });      // the one that is installed
+  assert.deepEqual(heard, ['0.3.0', '', '']);
+  // While the sheet is open: at once, beside the groups and in Thông tin.
+  const answer = (tag) => { fresh.tick(day); fresh.Settings.checkUpdate(); fresh.state.jsonCb(null, { tag_name: tag }); };
+  fresh.Settings.open();
+  answer('v0.4.0');
+  assert.equal(shown(fresh), 'Có bản mới: 0.4.0');
+  fresh.goTo('Thông tin');
+  fresh.press('ok');
+  answer('v0.5.0');
+  assert.equal(fresh.view().rows[1].value, '0.5.0');
+});
+
 test('settings: newer() compares version numbers, not text', (t) => {
   const { Settings } = boot(t);
   assert.equal(Settings.newer('1.10.0', '1.9.2'), true);
@@ -950,6 +993,7 @@ test('settings: newer() compares version numbers, not text', (t) => {
   assert.equal(Settings.newer('1.0', '0.9.9'), true);
   assert.equal(Settings.newer('nightly', '0.1.0'), false);
   assert.equal(Settings.newer('', '0.1.0'), false);
+  assert.equal(Settings.newer('1.3.0', 'preview'), false);
 });
 
 test('settings: the update check does nothing with an empty repo', (t) => {
@@ -963,34 +1007,42 @@ test('settings: the update check does nothing with an empty repo', (t) => {
   assert.equal('update' in s.data, false);
 });
 
-test('settings: with a repo the check asks GitHub once a day and keeps the answer', (t) => {
+test('settings: with a repo the check asks GitHub, ten minutes apart at the least, and keeps the answer', (t) => {
   const s = boot(t, { config: { repo: 'someone/elegantframe' } });
   assert.equal(s.Settings.checkUpdate(), true);
   assert.deepEqual(s.calls.json, ['https://api.github.com/repos/someone/elegantframe/releases/latest']);
   assert.equal(s.Settings.checkUpdate(), false);      // one question at a time
   s.state.jsonCb(new Error('HTTP 403'));
-  assert.equal('update' in s.data, false);            // a failure keeps nothing: asked again next time
+  assert.equal('update' in s.data, false);            // a failure keeps nothing: asked again a minute later
+  s.tick(59000);
+  assert.equal(s.Settings.checkUpdate(), false);
+  s.tick(1000);
   assert.equal(s.Settings.checkUpdate(), true);
   s.state.jsonCb(new Error('network'));
   assert.equal('update' in s.data, false);
+  s.tick(60000);
   assert.equal(s.Settings.checkUpdate(), true);
   s.state.jsonCb(null, { name: 'no tag' });
   assert.equal('update' in s.data, false);
+  assert.equal(s.Settings.checkUpdate(), false);
+  s.tick(60000);
   assert.equal(s.Settings.checkUpdate(), true);
   s.state.jsonCb(null, { tag_name: 'v0.3.0' });
   assert.deepEqual(JSON.parse(s.data.update), { at: Date.now(), latest: '0.3.0' });
-  assert.equal(s.Settings.checkUpdate(), false);      // today's answer is there
-  s.tick(23 * 3600000);
+  assert.equal(s.Settings.checkUpdate(), false);      // the answer has just come
+  s.tick(9 * 60000);
   assert.equal(s.Settings.checkUpdate(), false);
-  s.tick(2 * 3600000);
-  assert.equal(s.Settings.checkUpdate(), true);
+  s.tick(2 * 60000);
+  s.Core.emit('resume');                              // back on Home
   assert.equal(s.calls.json.length, 5);
+  const ahead = boot(t, { config: { repo: 'someone/elegantframe' }, update: { at: Date.now() + 86400000, latest: '' } });
+  assert.equal(ahead.Settings.checkUpdate(), true, 'kept while the clock of the TV was wrong');
 });
 
 test('settings: a repository without a release, or one that cannot be reached, says nothing and shows no row', (t) => {
   const s = boot(t, { config: { repo: 'alfrededison/ElegantFrame' } });
   const rows = () => { s.Settings.open(); s.goTo('Thông tin'); s.press('ok'); const l = s.view().rows.map((r) => r.label); s.press('back'); s.press('back'); return l; };
-  // GitHub answers 404 for "no release yet" and for a repository that is not public: an answer, kept for a day.
+  // GitHub answers 404 for "no release yet" and for a repository that is not public: an answer, kept as one.
   assert.equal(s.Settings.checkUpdate(), true);
   s.state.jsonCb(new Error('HTTP 404'));
   assert.deepEqual(JSON.parse(s.data.update), { at: Date.now(), latest: '' });
@@ -1005,12 +1057,13 @@ test('settings: a repository without a release, or one that cannot be reached, s
   assert.deepEqual(JSON.parse(s.data.update).latest, '');
   assert.equal(rows().indexOf('Có bản mới'), -1);
   assert.deepEqual(s.calls.toast, []);
+  s.tick(60000);
   s.Core.emit('resume');
   assert.equal(s.calls.json.length, 3);
   s.state.jsonCb(null, { tag_name: 'v0.2.0' });       // the first release is out
   assert.notEqual(rows().indexOf('Có bản mới'), -1);
   s.Core.emit('resume');
-  assert.equal(s.calls.json.length, 3);               // and today's answer stands
+  assert.equal(s.calls.json.length, 3);               // and that answer stands
 });
 
 test('settings: "Hình nền" says so while a family mode has no photo of the family to show', (t) => {

@@ -838,6 +838,11 @@ async function main() {
     await step('from inside the drawer → Trang chủ, first icon', async () => { await tap('ArrowRight', 2); await tap('ArrowDown'); await tap('ArrowRight', 3); await resume(); },
       (s) => home0(s) && calm(s));
     await step('…and the keys work at once', () => tap('ArrowRight'), (s) => s.owner === 'dock' && s.dock === 1);
+    await step('a newer version: its badge shows on "Cài đặt", and goes again', async () => {
+      const badge = (version) => page.evaluate((v) => { Core.emit('update', v); return getComputedStyle(document.querySelector('.dkSettings .dkBadge')).display; }, version);
+      const seen = [await badge(''), await badge('9.9.9'), await badge('')].join();
+      if (seen !== 'none,block,none') throw new Error('badge: ' + seen);
+    }, (s) => s.owner === 'dock');
     await step('from arrange mode with an app in hand → the mode is off, Trang chủ at rest', async () => { await arrange(); await tap('Enter'); await resume(); },
       (s) => home0(s) && calm(s) && !s.dockMoving && s.legends.length === 0);
     await step('from pick mode → the drawer closed, the mode off', async () => { await pick(); await tap('ArrowRight', 2); await resume(); }, (s) => home0(s) && calm(s));

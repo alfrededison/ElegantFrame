@@ -861,6 +861,7 @@
     settingsTile.el.className = 'dkTile dkSettings';
     settingsTile.icon.innerHTML = ICON_SETTINGS;
     settingsTile.name.textContent = T('Cài đặt');
+    settingsTile.el.appendChild(el('div', 'dkBadge', T('Bản mới')));
     rowEl.appendChild(settingsTile.el);
 
     drawerEl.textContent = '';
@@ -883,6 +884,9 @@
     paintHead();
 
     Platform.onAppsChanged(load);
+
+    // A newer version of this app is out (settings.js), or '': marked until it is installed.
+    Core.on('update', function (version) { flag(settingsTile.el, 'dkNew', !!version); });
 
     // Another sort starts the grid from its top; another theme may have icons of another size on the row.
     Core.on('settings', function (what) {
